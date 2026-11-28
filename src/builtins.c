@@ -65,11 +65,15 @@ static int validate_argc(char **argv, size_t min, size_t max) {
     for (char **i = argv + 1; *i != nullptr; ++i)
         ++arg_n;
 
-    if (arg_n < min)
-        use_err("not enough arguments");
+    if (arg_n < min) {
+        use_err_imp(argv[0], "not enough arguments");
+        return -1;
+    }
 
-    if (arg_n > max)
-        use_err("too many arguments");
+    if (arg_n > max) {
+        use_err_imp(argv[0], "too many arguments");
+        return -1;
+    }
 
     return arg_n;
 }

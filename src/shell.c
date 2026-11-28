@@ -582,7 +582,7 @@ static int run_simple(ex_res *res) {
         subshell_setup(SUBSH_ASYNC);
 
         int status = run_func(tmp, false);
-        _exit((status) ? SIGINT + 128 : status);
+        _exit((status == -1) ? SIGINT + 128 : status);
     }
 
     execvp(res->argv.data[0], res->argv.data);

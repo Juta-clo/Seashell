@@ -1736,6 +1736,16 @@ TEST(shell, functions_can_have_persistent_redirects) {
     );
 }
 
+TEST(shell, run_builtin_with_too_many_arguments) {
+    vt_send_str("set foo bar bee; echo $?; echo -n $foo\n");
+    assert_term_clear(3, PROMPT_LEN,
+        PROMPT "set foo bar bee; echo $?; echo -n $foo",
+        "set: too many arguments",
+        "1",
+        PROMPT
+    );
+}
+
 // NOLINTEND(bugprone-suspicious-missing-comma)
 
 /************ Test runner ************/
@@ -1846,4 +1856,5 @@ TEST_GROUP_RUNNER(shell) {
     RUN_TEST_CASE(shell, if_immediately_after_if_body_is_not_consumed);
     RUN_TEST_CASE(shell, multiple_else_only_blocks_are_rejected);
     RUN_TEST_CASE(shell, functions_can_have_persistent_redirects);
+    RUN_TEST_CASE(shell, run_builtin_with_too_many_arguments);
 }
