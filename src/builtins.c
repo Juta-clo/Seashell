@@ -283,7 +283,7 @@ static int run_cd_builtin(char **argv, shell_env *env) {
     char cwd_buf[PATH_MAX];
 
     if (getcwd(cwd_buf, PATH_MAX))
-        add_var(&env->vars, "PWD", cwd_buf, false);
+        add_var(&env->vars, "PWD", cwd_buf, false, false);
 
     return EXIT_SUCCESS;
 }
@@ -292,7 +292,7 @@ static int run_export_builtin(char **argv, shell_env *env) {
     if (validate_argc(argv, 2, 2) == -1)
         return EXIT_FAILURE;
 
-    if (add_var(&env->vars, argv[1], argv[2], true) == -1)
+    if (add_var(&env->vars, argv[1], argv[2], true, false) == -1)
         use_err("failed to add variable");
 
     return EXIT_SUCCESS;
@@ -319,7 +319,7 @@ static int run_set_builtin(char **argv, shell_env *env) {
     if (validate_argc(argv, 2, 2) == -1)
         return EXIT_FAILURE;
 
-    if (add_var(&env->vars, argv[1], argv[2], false) == -1)
+    if (add_var(&env->vars, argv[1], argv[2], false, false) == -1)
         use_err("failed to add variable");
 
     return EXIT_SUCCESS;
@@ -360,7 +360,7 @@ static int run_unset_builtin(char **argv, shell_env *env) {
                 return EXIT_FAILURE;
         }
     } else {
-        if (delete_var(&env->vars, argv[optind]) == -1)
+        if (delete_var(&env->vars, argv[optind], false) == -1)
             use_err("failed to delete variable");
     }
 

@@ -1854,6 +1854,149 @@ TEST(shell, alias_sea_prompt_function) {
     );
 }
 
+TEST(shell, function_with_persistent_and_active_redirects) {
+    vt_send_str("foo() { echo foo; echo bar >&2 } 2>/tmp/shtest-err\n");
+    assert_term_clear(1, PROMPT_LEN,
+        PROMPT "foo() { echo foo; echo bar >&2 } 2>/tmp/shtest-err",
+        PROMPT
+    );
+
+    vt_send_str("foo >/tmp/shtest\n");
+    assert_term_clear(1, PROMPT_LEN,
+        PROMPT "foo >/tmp/shtest",
+        PROMPT
+    );
+
+    vt_send_str("cat /tmp/shtest; cat /tmp/shtest-err\n");
+    assert_term_clear(3, PROMPT_LEN,
+        PROMPT "cat /tmp/shtest; cat /tmp/shtest-err",
+        "foo",
+        "bar",
+        PROMPT
+    );
+}
+
+TEST(shell, positional_parameters_in_function) {
+    vt_send_str("foo() { echo $0; echo $1; echo $2 }; foo bar bee\n");
+    assert_term_clear(4, PROMPT_LEN,
+        PROMPT "foo() { echo $0; echo $1; echo $2 }; foo bar bee",
+        "foo",
+        "bar",
+        "bee",
+        PROMPT
+    );
+
+    vt_send_str("echo -n $0; echo -n $1; echo -n $2\n");
+    assert_term_clear(1, PROMPT_LEN,
+        PROMPT "echo -n $0; echo -n $1; echo -n $2",
+        PROMPT
+    );
+}
+
+TEST(shell, nested_positional_parameters) {
+    vt_send_str("bar() { echo $0 }\n");
+    assert_term_clear(1, PROMPT_LEN,
+        PROMPT "bar() { echo $0 }",
+        PROMPT
+    );
+
+    vt_send_str("foo() { echo $0; bar; echo $0 }\n");
+    assert_term_clear(1, PROMPT_LEN,
+        PROMPT "foo() { echo $0; bar; echo $0 }",
+        PROMPT
+    );
+
+    vt_send_str("foo\n");
+    assert_term_clear(4, PROMPT_LEN,
+        PROMPT "foo",
+        "foo",
+        "bar",
+        "foo",
+        PROMPT
+    );
+
+    vt_send_str("echo -n $0\n");
+    assert_term_clear(1, PROMPT_LEN,
+        PROMPT "echo -n $0",
+        PROMPT
+    );
+}
+
+TEST(shell, recursive_function_stack) {
+    vt_send_str("foo() { echo $1; $1 $2; echo $1 }; foo foo true\n");
+    assert_term_clear(5, PROMPT_LEN,
+        PROMPT "foo() { echo $1; $1 $2; echo $1 }; foo foo true",
+        "foo",
+        "true",
+        "true",
+        "foo",
+        PROMPT
+    );
+}
+
+TEST(shell, nested_function_call_early_return_restores_params){
+    vt_send_str("foo() { bar; echo $0 }; bar() { return; echo bad }\n");
+    assert_term_clear(1, PROMPT_LEN,
+        PROMPT "foo() { bar; echo $0 }; bar() { return; echo bad }",
+        PROMPT
+    );
+
+    vt_send_str("foo; echo -n $0\n");
+    assert_term_clear(2, PROMPT_LEN,
+        PROMPT "foo; echo -n $0",
+        "foo",
+        PROMPT
+    );
+}
+
+TEST(shell, higher_numbered_params_are_deleted) {
+    vt_send_str("bar() { echo $1 }; foo() { bar }\n");
+    assert_term_clear(1, PROMPT_LEN,
+        PROMPT "bar() { echo $1 }; foo() { bar }",
+        PROMPT
+    );
+
+    vt_send_str("foo a b\n");
+    assert_term_clear(2, PROMPT_LEN,
+        PROMPT "foo a b",
+        "",
+        PROMPT
+    );
+}
+
+TEST(shell, redirect_with_positional_parameter) {
+    vt_send_str("foo() { echo hi } >$1; foo /tmp/shtest\n");
+    assert_term_clear(1, PROMPT_LEN,
+        PROMPT "foo() { echo hi } >$1; foo /tmp/shtest",
+        PROMPT
+    );
+
+    vt_send_str("cat /tmp/shtest\n");
+    assert_term_clear(2, PROMPT_LEN,
+        PROMPT "cat /tmp/shtest",
+        "hi",
+        PROMPT
+    );
+}
+
+TEST(shell, if_statement_return_zero_when_no_body_runs) {
+    vt_send_str("if (false) { false }; echo $?\n");
+    assert_term_clear(2, PROMPT_LEN,
+        PROMPT "if (false) { false }; echo $?",
+        "0",
+        PROMPT
+    );
+}
+
+TEST(shell, while_statement_return_zero_when_no_body_runs) {
+    vt_send_str("while (false) { false }; echo $?\n");
+    assert_term_clear(2, PROMPT_LEN,
+        PROMPT "while (false) { false }; echo $?",
+        "0",
+        PROMPT
+    );
+}
+
 // NOLINTEND(bugprone-suspicious-missing-comma)
 
 /************ Test runner ************/
@@ -1973,4 +2116,13 @@ TEST_GROUP_RUNNER(shell) {
     RUN_TEST_CASE(shell, redirectiong_output_of_sea_prompt_function);
     RUN_TEST_CASE(shell, exit_status_is_restored_after_prompt_function);
     RUN_TEST_CASE(shell, alias_sea_prompt_function);
+    RUN_TEST_CASE(shell, function_with_persistent_and_active_redirects);
+    RUN_TEST_CASE(shell, positional_parameters_in_function);
+    RUN_TEST_CASE(shell, nested_positional_parameters);
+    RUN_TEST_CASE(shell, recursive_function_stack);
+    RUN_TEST_CASE(shell, nested_function_call_early_return_restores_params);
+    RUN_TEST_CASE(shell, higher_numbered_params_are_deleted);
+    RUN_TEST_CASE(shell, redirect_with_positional_parameter);
+    RUN_TEST_CASE(shell, if_statement_return_zero_when_no_body_runs);
+    RUN_TEST_CASE(shell, while_statement_return_zero_when_no_body_runs);
 }

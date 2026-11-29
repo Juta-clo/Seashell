@@ -40,6 +40,7 @@ typedef struct {
     map_t vars;
     map_t aliases;
     map_t funcs;
+    da_charp cur_params;
 
     linc_fatal_target shell_fatal;
     linc_log shell_log;

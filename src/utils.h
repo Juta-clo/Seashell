@@ -110,6 +110,7 @@ size_t argv_len(char **argv);
 void argv_free(char **argv);
 void argv_free_free(da_charp *arr);
 
+char *int_to_str(int num);
 char *string_combine(const char *s1, const char *s2, linc_allo *allo);
 char *string_combine_n(const char *s1, const char *s2, size_t n,
         linc_allo *allo);

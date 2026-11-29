@@ -6,6 +6,7 @@
 #include "input.h"
 #include "jobs.h"
 #include "linc/xsys.h"
+#include "linc/array.h"
 #include "parser.h"
 #include "sig_funcs.h"
 #include "utils.h"
@@ -454,53 +455,61 @@ static int apply_redirs(da_ex_redir *redirs, bool main_shell) {
 }
 
 static int run_if(ps_if *if_st) {
-    int status = EXIT_SUCCESS;
-
     for (size_t i = 0; i < if_st->parts.size; ++i) {
         ps_if_part *part = &if_st->parts.data[i];
 
-        status = EXIT_SUCCESS;
-
-        if (part->has_cond)
-            status = shell_run_ast(&part->cond);
+        int status = (part->has_cond)
+            ? shell_run_ast(&part->cond)
+            : EXIT_SUCCESS;
 
         if (status == -1)
-            break;
+            return -1;
 
-        if (status == EXIT_SUCCESS) {
-            status = shell_run_ast(&part->body);
-            break;
-        }
+        if (status == EXIT_SUCCESS)
+            return shell_run_ast(&part->body);
     }
 
-    return status;
+    return EXIT_SUCCESS;;
 }
 
 static int run_while(ps_while *while_st) {
-    int status;
+    int status = EXIT_SUCCESS;
 
     env.loop_level += 1;
 
     while (true) {
-        status = shell_run_ast(&while_st->cond);
+        int cond_status = shell_run_ast(&while_st->cond);
+
+        if (cond_status == -1) {
+            status = -1;
+            break;
+        }
+
+        if (env.continuing) {
+            env.continuing = false;
+            continue;
+        }
+
+        if (env.breaking) {
+            env.breaking = false;
+            break;
+        }
+
+        if (cond_status != EXIT_SUCCESS)
+            break;
+
+        status = shell_run_ast(&while_st->body);
 
         if (status == -1)
             break;
 
-        if (status == EXIT_SUCCESS) {
-            status = shell_run_ast(&while_st->body);
+        if (env.continuing) {
+            env.continuing = false;
+            continue;
+        }
 
-            if (env.breaking) {
-                env.breaking = false;
-                break;
-            }
-
-            if (env.continuing)
-                env.continuing = false;
-
-            if (status == -1)
-                break;
-        } else {
+        if (env.breaking) {
+            env.breaking = false;
             break;
         }
     }
@@ -518,7 +527,7 @@ static int run_for(ex_res *res, ps_for *for_st) {
     for (size_t i = 0; i < res->vals.size; ++i) {
         char *part = res->vals.data[i];
 
-        int rv = add_var(&env.vars, res->ind, part, false);
+        int rv = add_var(&env.vars, res->ind, part, false, false);
         if (rv == -1) {
             err_msg("bad index variable: %s", res->ind);
             status =  EXIT_FAILURE;
@@ -527,6 +536,9 @@ static int run_for(ex_res *res, ps_for *for_st) {
 
         status = shell_run_ast(&for_st->body);
 
+        if (status == -1)
+            break;
+
         if (env.breaking) {
             env.breaking = false;
             break;
@@ -534,9 +546,6 @@ static int run_for(ex_res *res, ps_for *for_st) {
 
         if (env.continuing)
             env.continuing = false;
-
-        if (status == -1)
-            break;
     }
 
     env.loop_level -= 1;
@@ -544,25 +553,72 @@ static int run_for(ex_res *res, ps_for *for_st) {
     return status;
 }
 
-static int run_func(ps_cmd *cmd, bool main_shell) {
-    ex_res res = {0};
+static void set_param_list(da_charp *params) {
+    for (size_t i = 0; i < params->size; ++i) {
+        char *param = params->data[i];
 
-    if (expand_cmd(cmd, &res) == -1)
-        return EXIT_FAILURE;
+        if (add_var(&env.vars, int_to_str(i), param, false, true) == -1)
+            fatal("add_var() failed to add positional parameter");
+    }
+}
 
-    if (apply_redirs(&res.redirs, main_shell) == -1) {
-        expand_free(&res);
-        return EXIT_FAILURE;
+static void unset_param_list(da_charp *params) {
+    for (size_t i = 0; i < params->size; ++i) {
+        char *param = params->data[i];
+
+        if (delete_var(&env.vars, int_to_str(i), param) == -1)
+            fatal("add_var() failed to add positional parameter");
+    }
+}
+
+static da_charp create_param_list(int argc, char **argv) {
+    da_charp out = {0};
+
+    for (int i = 0; i < argc; ++i) {
+        if (add_var(&env.vars, int_to_str(i), argv[i], false, true) == -1)
+            fatal("add_var() failed to add positional parameter");
+
+        *linc_array_push(&out) = argv[i];
     }
 
+    LOG_INFO("pushed param list: %s", argv[0]);
+    return out;
+}
+
+static void destroy_param_list(da_charp *params) {
+    for (size_t i = 0; i < params->size; ++i) {
+        if (delete_var(&env.vars, int_to_str(i), true) == -1)
+            fatal("delete_var() failed to delete positional parameter");
+    }
+
+    LOG_INFO("destroyed param list: %s", params->data[0]);
+    linc_array_free(params);
+}
+
+static int run_func(ps_cmd *cmd, const ex_res *res, bool main_shell) {
+    int status = EXIT_FAILURE;
+    ex_res func_res = {0};
+    da_charp previous = env.cur_params;
+
+    unset_param_list(&previous);
+    env.cur_params = create_param_list(res->argc, res->argv.data);
+
+    if (expand_cmd(cmd, &func_res) == -1)
+        goto cleanup;
+
+    if (apply_redirs(&func_res.redirs, main_shell) == -1)
+        goto cleanup;
+
     env.func_level += 1;
-
-    int status = shell_run_ast(&cmd->func.body);
-
+    status = shell_run_ast(&cmd->func.body);
     env.returning = false;
     env.func_level -= 1;
 
-    expand_free(&res);
+cleanup:
+    expand_free(&func_res);
+    destroy_param_list(&env.cur_params);
+    set_param_list(&previous);
+    env.cur_params = previous;
     return status;
 }
 
@@ -585,12 +641,12 @@ static int run_simple(ex_res *res) {
     if (builtin)
         _exit(builtin->func(res->argv.data, &env));
 
-    void *tmp = nullptr;
+    void *func = nullptr;
 
-    if (mp_str_lookup(&env.funcs, res->argv.data[0], &tmp) == 0) {
+    if (mp_str_lookup(&env.funcs, res->argv.data[0], &func) == 0) {
         subshell_setup(SUBSH_ASYNC);
 
-        int status = run_func(tmp, false);
+        int status = run_func(func, res, false);
         _exit((status == -1) ? SIGINT + 128 : status);
     }
 
@@ -637,7 +693,7 @@ static int run_pline(ps_pline *pline, bool bg, int jid) {
             if (builtin) {
                 status = builtin->func(res.argv.data, &env);
             } else if (func) {
-                status = run_func(func, true);
+                status = run_func(func, &res, true);
             } else {
                 switch (cmd->kind) {
                 case PS_CMD_IF:

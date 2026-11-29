@@ -8,7 +8,7 @@
 #include "map.h"
 #include "utils.h"
 
-static bool verify_key(const void *key) {
+static bool verify_key(const void *key, bool param) {
     ASSERT(key);
 
     if (strlen(key) >= VAR_KEY_SIZE)
@@ -22,6 +22,9 @@ static bool verify_key(const void *key) {
                 *c == '-' || *c == '_' ||
                 *c == '?');
 
+        if (valid_key && c == key && !param)
+            valid_key = !(*c >= '0' && *c <= '9');
+
         if (!valid_key)
             return false;
     }
@@ -29,8 +32,8 @@ static bool verify_key(const void *key) {
     return true;
 }
 
-int add_var(map_t *vars, char *key, char *value, bool export) {
-    if (!verify_key(key))
+int add_var(map_t *vars, char *key, char *value, bool export, bool param) {
+    if (!verify_key(key, param))
         return -1;
 
     sh_var *var = lookup_var(vars, key);
@@ -64,7 +67,7 @@ int get_last_status(void) {
 void update_status_variable(int status) {
     char exit_stat[64];
     snprintf(exit_stat, 64, "%d", status);
-    add_var(&env.vars, "?", exit_stat, false);
+    add_var(&env.vars, "?", exit_stat, false, false);
 }
 
 sh_var *lookup_var(map_t *vars, const char *key) {
@@ -87,8 +90,8 @@ sh_var *lookup_var_n(map_t *vars, const char *key, size_t key_len) {
     return value;
 }
 
-int delete_var(map_t *vars, char *key) {
-    if (!verify_key(key))
+int delete_var(map_t *vars, char *key, bool param) {
+    if (!verify_key(key, param))
         return -1;
 
     sh_var *var = lookup_var(vars, key);

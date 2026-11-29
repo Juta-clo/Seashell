@@ -140,6 +140,15 @@ void trim_newlines(linc_string *data) {
     }
 }
 
+char *int_to_str(int num) {
+    static char out[BUFSIZ];
+
+    if (snprintf(out, BUFSIZ - 1, "%d", num) < 0)
+        err_exit("snprintf");
+
+    return out;
+}
+
 /* Block endlessly until EOF. All poll errors are fatal
  * including EAGAIN and EINTR. */
 

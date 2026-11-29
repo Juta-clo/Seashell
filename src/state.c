@@ -153,7 +153,7 @@ static void var_init(void) {
         char *lhs = strndup(*ep, match - *ep);
         char *rhs = xstrdup(match + 1);
                 /* no need to re-export, already in env */
-        if (add_var(&env.vars, lhs, rhs, false) == -1)
+        if (add_var(&env.vars, lhs, rhs, false, false) == -1)
             LOG_ERR("Failed to add environment variable");
 
         free(lhs);
@@ -163,9 +163,9 @@ static void var_init(void) {
     char cwd_buf[PATH_MAX];
 
     if (getcwd(cwd_buf, PATH_MAX))
-        add_var(&env.vars, "PWD", cwd_buf, false);
+        add_var(&env.vars, "PWD", cwd_buf, false, false);
 
-    add_var(&env.vars, "?", "0", false);
+    add_var(&env.vars, "?", "0", false, false);
 }
 
 void save_shell_fds(void) {
