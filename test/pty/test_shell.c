@@ -1997,6 +1997,22 @@ TEST(shell, while_statement_return_zero_when_no_body_runs) {
     );
 }
 
+TEST(shell, returning_from_inside_a_loop) {
+    vt_send_str("foo() { for i; a b c { return 37 } };\n");
+    assert_term_clear(1, PROMPT_LEN,
+        PROMPT "foo() { for i; a b c { return 37 } };",
+        PROMPT
+    );
+
+    vt_send_str("foo; echo $?; echo $i\n");
+    assert_term_clear(3, PROMPT_LEN,
+        PROMPT "foo; echo $?; echo $i",
+        "37",
+        "a",
+        PROMPT
+    );
+}
+
 // NOLINTEND(bugprone-suspicious-missing-comma)
 
 /************ Test runner ************/
@@ -2125,4 +2141,5 @@ TEST_GROUP_RUNNER(shell) {
     RUN_TEST_CASE(shell, redirect_with_positional_parameter);
     RUN_TEST_CASE(shell, if_statement_return_zero_when_no_body_runs);
     RUN_TEST_CASE(shell, while_statement_return_zero_when_no_body_runs);
+    RUN_TEST_CASE(shell, returning_from_inside_a_loop);
 }

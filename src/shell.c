@@ -465,6 +465,9 @@ static int run_if(ps_if *if_st) {
         if (status == -1)
             return -1;
 
+        if (env.returning)
+            break;
+
         if (status == EXIT_SUCCESS)
             return shell_run_ast(&part->body);
     }
@@ -495,6 +498,9 @@ static int run_while(ps_while *while_st) {
             break;
         }
 
+        if (env.returning)
+            break;
+
         if (cond_status != EXIT_SUCCESS)
             break;
 
@@ -512,6 +518,9 @@ static int run_while(ps_while *while_st) {
             env.breaking = false;
             break;
         }
+
+        if (env.returning)
+            break;
     }
 
     env.loop_level -= 1;
@@ -546,6 +555,9 @@ static int run_for(ex_res *res, ps_for *for_st) {
 
         if (env.continuing)
             env.continuing = false;
+
+        if (env.returning)
+            break;
     }
 
     env.loop_level -= 1;
@@ -560,6 +572,8 @@ static void set_param_list(da_charp *params) {
         if (add_var(&env.vars, int_to_str(i), param, false, true) == -1)
             fatal("add_var() failed to add positional parameter");
     }
+
+    env.cur_params = *params;
 }
 
 static void unset_param_list(da_charp *params) {
@@ -574,24 +588,13 @@ static void unset_param_list(da_charp *params) {
 static da_charp create_param_list(int argc, char **argv) {
     da_charp out = {0};
 
-    for (int i = 0; i < argc; ++i) {
-        if (add_var(&env.vars, int_to_str(i), argv[i], false, true) == -1)
-            fatal("add_var() failed to add positional parameter");
-
+    for (int i = 0; i < argc; ++i)
         *linc_array_push(&out) = argv[i];
-    }
 
-    LOG_INFO("pushed param list: %s", argv[0]);
     return out;
 }
 
 static void destroy_param_list(da_charp *params) {
-    for (size_t i = 0; i < params->size; ++i) {
-        if (delete_var(&env.vars, int_to_str(i), true) == -1)
-            fatal("delete_var() failed to delete positional parameter");
-    }
-
-    LOG_INFO("destroyed param list: %s", params->data[0]);
     linc_array_free(params);
 }
 
@@ -601,7 +604,8 @@ static int run_func(ps_cmd *cmd, const ex_res *res, bool main_shell) {
     da_charp previous = env.cur_params;
 
     unset_param_list(&previous);
-    env.cur_params = create_param_list(res->argc, res->argv.data);
+    da_charp current = create_param_list(res->argc, res->argv.data);
+    set_param_list(&current);
 
     if (expand_cmd(cmd, &func_res) == -1)
         goto cleanup;
@@ -616,9 +620,9 @@ static int run_func(ps_cmd *cmd, const ex_res *res, bool main_shell) {
 
 cleanup:
     expand_free(&func_res);
+    unset_param_list(&env.cur_params);
     destroy_param_list(&env.cur_params);
     set_param_list(&previous);
-    env.cur_params = previous;
     return status;
 }
 

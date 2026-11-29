@@ -36,8 +36,6 @@ void config_init(void) {
             linc_string_appendf(&config, "%s/.searc", home);
             shell_run_file(config.cstr, true);
             linc_string_free(&config);
-
-            LOG_INFO("sourced config: %s", config.cstr);
         }
     }
 
