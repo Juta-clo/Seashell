@@ -147,6 +147,10 @@ char *make_cmd_str(ps_cmd *cmd) {
         char *ast_str = make_ast_str(&cmd->subsh);
         linc_string_appendf(&out, "(%s)", ast_str);
         free(ast_str);
+    } else if (cmd->kind == PS_CMD_BGROUP) {
+        char *ast_str = make_ast_str(&cmd->bgroup);
+        linc_string_appendf(&out, "{ %s }", ast_str);
+        free(ast_str);
     } else if (cmd->kind == PS_CMD_IF) {
         for (size_t i = 0; i < cmd->if_st.parts.size; ++i) {
             ps_if_part *part = &cmd->if_st.parts.data[i];
@@ -643,6 +647,9 @@ static int run_pline(ps_pline *pline, bool bg, int jid) {
                 case PS_CMD_FUNC:
                     status = register_func(cmd);
                     break;
+                case PS_CMD_BGROUP:
+                    status = shell_run_ast(&cmd->bgroup);
+                    break;
                 default:
                     fatal("unexpected command type: %d", cmd->kind);
                 }
@@ -726,16 +733,31 @@ static int run_pline(ps_pline *pline, bool bg, int jid) {
 
             subshell_setup(SUBSH_ASYNC);
 
+            int status;
+
             switch (cmd->kind) {
-            case PS_CMD_IF:    _exit(run_if(&cmd->if_st));
-            case PS_CMD_WHILE: _exit(run_while(&cmd->while_st));
-            case PS_CMD_FOR:   _exit(run_for(&res, &cmd->for_st));
+            case PS_CMD_IF:
+                status = run_if(&cmd->if_st);
+                break;
+            case PS_CMD_WHILE:
+                status = run_while(&cmd->while_st);
+                break;
+            case PS_CMD_FOR:
+                status = run_for(&res, &cmd->for_st);
+                break;
             case PS_CMD_SUBSH:
-                rv = shell_run_ast(&cmd->subsh);
-                _exit((rv == -1) ? SIGINT + 128 : rv);
-            default:           fatal("unexpected command type");
+                status = shell_run_ast(&cmd->subsh);
+                break;
+            case PS_CMD_BGROUP:
+                status = shell_run_ast(&cmd->bgroup);
+                break;
+            default:
+                fatal("unexpected command type");
             }
+
+            _exit((status == -1) ? SIGINT + 128 : status);
         }
+
 
         if (env.job_ctrl)
             if (setpgid(cpid, pld.pgid) == -1 && errno != EACCES)

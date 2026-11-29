@@ -1746,6 +1746,63 @@ TEST(shell, run_builtin_with_too_many_arguments) {
     );
 }
 
+TEST(shell, brace_group_runs_in_main_shell) {
+    vt_send_str("{ set foo bar }; echo $foo\n");
+    assert_term_clear(2, PROMPT_LEN,
+        PROMPT "{ set foo bar }; echo $foo",
+        "bar",
+        PROMPT
+    );
+}
+
+TEST(shell, brace_group_running_in_subshell) {
+    vt_send_str("{ set foo bar } | true; echo $foo\n");
+    assert_term_clear(2, PROMPT_LEN,
+        PROMPT "{ set foo bar } | true; echo $foo",
+        "",
+        PROMPT
+    );
+}
+
+TEST(shell, redirecting_brace_group_output) {
+    vt_send_str("{ echo -n hello' '; echo 'world!' } >/tmp/shtest\n");
+    assert_term_clear(1, PROMPT_LEN,
+        PROMPT "{ echo -n hello' '; echo 'world!' } >/tmp/shtest",
+        PROMPT
+    );
+
+    vt_send_str("cat /tmp/shtest\n");
+    assert_term_clear(2, PROMPT_LEN,
+        PROMPT "cat /tmp/shtest",
+        "hello world!",
+        PROMPT
+    );
+}
+
+TEST(shell, brace_group_with_trailing_semi_colon) {
+    vt_send_str("{ echo foo; };\n");
+    assert_term_clear(2, PROMPT_LEN,
+        PROMPT "{ echo foo; };",
+        "foo",
+        PROMPT
+    );
+}
+
+TEST(shell, redirecting_output_of_source_builtin) {
+    vt_send_str("echo \"echo -n hello' '; echo world!\" >/tmp/shtest\n");
+    assert_term_clear(1, PROMPT_LEN,
+        PROMPT "echo \"echo -n hello' '; echo world!\" >/tmp/shtest",
+        PROMPT
+    );
+
+    vt_send_str("source /tmp/shtest >/tmp/shtest2; cat /tmp/shtest2\n");
+    assert_term_clear(2, PROMPT_LEN,
+        PROMPT "source /tmp/shtest >/tmp/shtest2; cat /tmp/shtest2",
+        "hello world!",
+        PROMPT
+    );
+}
+
 // NOLINTEND(bugprone-suspicious-missing-comma)
 
 /************ Test runner ************/
@@ -1857,4 +1914,9 @@ TEST_GROUP_RUNNER(shell) {
     RUN_TEST_CASE(shell, multiple_else_only_blocks_are_rejected);
     RUN_TEST_CASE(shell, functions_can_have_persistent_redirects);
     RUN_TEST_CASE(shell, run_builtin_with_too_many_arguments);
+    RUN_TEST_CASE(shell, brace_group_runs_in_main_shell);
+    RUN_TEST_CASE(shell, brace_group_running_in_subshell);
+    RUN_TEST_CASE(shell, redirecting_brace_group_output);
+    RUN_TEST_CASE(shell, brace_group_with_trailing_semi_colon);
+    RUN_TEST_CASE(shell, redirecting_output_of_source_builtin);
 }

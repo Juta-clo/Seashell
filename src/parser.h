@@ -21,6 +21,7 @@ typedef enum {
 typedef enum {
     PS_CMD_SIMPLE,
     PS_CMD_SUBSH,
+    PS_CMD_BGROUP,
     PS_CMD_IF,
     PS_CMD_WHILE,
     PS_CMD_FOR,
@@ -143,6 +144,7 @@ struct ps_cmd {
     union {
         ps_simple simple;
         ps_ast subsh;
+        ps_ast bgroup;
         ps_if if_st;
         ps_while while_st;
         ps_for for_st;
@@ -170,6 +172,7 @@ struct ps_info {
     linc_allo allo;
 
     ps_ast *subsh;
+    ps_ast *bgroup;
     ps_chain *chain;
     ps_andor *andor;
     ps_cmd *cmd;

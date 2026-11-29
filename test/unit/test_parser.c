@@ -151,6 +151,15 @@ TEST_GROUP(parser);
 #define SUBSH(_i, _n, _ast) \
     SUBSH_R(_i, _n, _ast, NO_REDIRS)
 
+#define BGROUP(_i, _n, _ast, ...) \
+    ((ps_cmd){ \
+        .i = _i, \
+        .n = _n, \
+        .kind = PS_CMD_BGROUP, \
+        .subsh = (_ast), \
+        .redirs = (REDIRS(__VA_ARGS__)), \
+    })
+
 #define PIPELINE(_i, _n, ...) \
     ((ps_pline){ \
         .i = _i, .n = _n, \
@@ -292,6 +301,9 @@ static void validate_cmd(const ps_cmd *exp, const ps_cmd *act) {
     } else if (exp->kind == PS_CMD_SUBSH) {
         TEST_ASSERT_EQUAL(PS_CMD_SUBSH, act->kind);
         validate_ast(&exp->subsh, &act->subsh);
+    } else if (exp->kind == PS_CMD_BGROUP) {
+        TEST_ASSERT_EQUAL(PS_CMD_BGROUP, act->kind);
+        validate_ast(&exp->bgroup, &act->bgroup);
     } else if (exp->kind == PS_CMD_FOR) {
         TEST_ASSERT_EQUAL(PS_CMD_FOR, act->kind);
         validate_ast(&exp->for_st.body, &act->for_st.body);
@@ -1599,6 +1611,21 @@ TEST(parser, parsing_function) {
     validate("foo() { a }", &exp);
 }
 
+TEST(parser, parsing_brace_group) {
+    ps_ast bgroup = AST(CHAIN(I(2), N(6), SYNC,
+        NOIF(I(2), N(6),
+            CMD(I(2), N(6), WORD_SIMPLE(I(2), N(4), "echo"),
+                WORD_SIMPLE(I(7), N(1), "x"))
+        )
+    ));
+
+    ps_ast exp = AST(CHAIN(I(0), N(10), SYNC,
+        NOIF(I(0), N(10), BGROUP(I(0), N(10), bgroup))
+    ));
+
+    validate("{ echo x }", &exp);
+}
+
 /************ Test runner ************/
 
 TEST_GROUP_RUNNER(parser) {
@@ -1679,4 +1706,5 @@ TEST_GROUP_RUNNER(parser) {
     RUN_TEST_CASE(parser, parsing_if_else_statement);
     RUN_TEST_CASE(parser, parsing_while_statement);
     RUN_TEST_CASE(parser, parsing_for_statement);
+    RUN_TEST_CASE(parser, parsing_brace_group);
 }

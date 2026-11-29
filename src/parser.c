@@ -231,6 +231,19 @@ static int parse_redir(ps_redir *redir) {
     return 0;
 }
 
+static int parse_bgroup(ps_ast *ast) {
+    if (tok_expect(LX_TOK_LBRACE) == -1)
+        return -1;
+
+    if (parse_ast(ast, LX_TOK_RBRACE) == -1)
+        return -1;
+
+    if (tok_expect(LX_TOK_RBRACE) == -1)
+        return -1;
+
+    return 0;
+}
+
 static int parse_subsh(ps_ast *ast) {
     if (tok_expect(LX_TOK_LPAREN) == -1)
         return -1;
@@ -497,6 +510,11 @@ static int parse_cmd_element(ps_cmd *cmd, bool first) {
         cmd->kind = PS_CMD_SUBSH;
 
         if (parse_subsh(&cmd->subsh) == -1)
+            return -1;
+    } else if (p_tok->kind == LX_TOK_LBRACE) {
+        cmd->kind = PS_CMD_BGROUP;
+
+        if (parse_bgroup(&cmd->bgroup) == -1)
             return -1;
     } else {
         ERR_TOK(p_tok);
@@ -836,6 +854,8 @@ void ps_get_info(int ind, ps_ast *ast, ps_info *info) {
                     in_segment(ind, &info->redir->target, info);
                 } else if (info->cmd->kind == PS_CMD_SUBSH) {
                     ps_get_info(ind, &info->cmd->subsh, info);
+                } else if (info->cmd->kind == PS_CMD_BGROUP) {
+                    ps_get_info(ind, &info->cmd->bgroup, info);
                 } else if (info->cmd->kind == PS_CMD_IF) {
                     ps_if *if_st = &info->cmd->if_st;
 
