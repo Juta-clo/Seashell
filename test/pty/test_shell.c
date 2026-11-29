@@ -1803,6 +1803,57 @@ TEST(shell, redirecting_output_of_source_builtin) {
     );
 }
 
+TEST(shell, redirectiong_output_of_sea_prompt_function) {
+    vt_send_str("sea_prompt() { echo hi } >/tmp/shtest\n");
+    assert_term_clear(1, 0,
+        PROMPT "sea_prompt() { echo hi } >/tmp/shtest",
+        ""
+    );
+
+    vt_send_str("cat /tmp/shtest\n");
+    assert_term_clear(2, 0,
+        "cat /tmp/shtest",
+        "hi",
+        ""
+    );
+}
+
+TEST(shell, exit_status_is_restored_after_prompt_function) {
+    vt_send_str("sea_prompt() { echo '> '; false }\n");
+    assert_term_clear(1, PROMPT_LEN,
+        PROMPT "sea_prompt() { echo '> '; false }",
+        PROMPT
+    );
+
+    vt_send_str("echo $?\n");
+    assert_term_clear(2, PROMPT_LEN,
+        PROMPT "echo $?",
+        "0",
+        PROMPT
+    );
+}
+
+TEST(shell, alias_sea_prompt_function) {
+    vt_send_str("sea_prompt() { echo '$ ' }\n");
+    assert_term_clear(1, PROMPT_LEN,
+        PROMPT "sea_prompt() { echo '$ ' }",
+        "$ "
+    );
+
+    vt_send_str("alias sea_prompt 'echo foo'\n");
+    assert_term_clear(1, PROMPT_LEN,
+        "$ alias sea_prompt 'echo foo'",
+        "$ "
+    );
+
+    vt_send_str("sea_prompt\n");
+    assert_term_clear(2, PROMPT_LEN,
+        "$ sea_prompt",
+        "foo",
+        "$ "
+    );
+}
+
 // NOLINTEND(bugprone-suspicious-missing-comma)
 
 /************ Test runner ************/
@@ -1919,4 +1970,7 @@ TEST_GROUP_RUNNER(shell) {
     RUN_TEST_CASE(shell, redirecting_brace_group_output);
     RUN_TEST_CASE(shell, brace_group_with_trailing_semi_colon);
     RUN_TEST_CASE(shell, redirecting_output_of_source_builtin);
+    RUN_TEST_CASE(shell, redirectiong_output_of_sea_prompt_function);
+    RUN_TEST_CASE(shell, exit_status_is_restored_after_prompt_function);
+    RUN_TEST_CASE(shell, alias_sea_prompt_function);
 }

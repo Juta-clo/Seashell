@@ -257,7 +257,7 @@ static int expand_seg(ps_segment *seg, da_charp *parts, bool *has_glob,
         } else if (tok->type == EXT_REGULAR) {
             add_part(parts, tok->str, tok->str_len, true);
         } else if (tok->type == EXT_CMD_SUB) {
-            ps_ast *ast = ast_acquire(&tok->str[2], tok->str_len - 2);
+            ps_ast *ast = ast_acquire(&tok->str[2], tok->str_len - 2, true);
             if (!ast)
                 goto cleanup;
 
@@ -293,7 +293,7 @@ static int expand_seg(ps_segment *seg, da_charp *parts, bool *has_glob,
                 goto cleanup;
             }
         } else if (tok->type == EXT_PROC_SUB) {
-            ps_ast *ast = ast_acquire(&tok->str[2], tok->str_len - 2);
+            ps_ast *ast = ast_acquire(&tok->str[2], tok->str_len - 2, true);
             if (!ast)
                 goto cleanup;
 

@@ -5,18 +5,18 @@
 #include "utils.h"
 
 void config_get_prompt(linc_string *prompt) {
-    void *prompt_func;
-    if (mp_str_lookup(&env.funcs, "sea_prompt", &prompt_func) == -1) {
+    if (mp_str_lookup(&env.funcs, "sea_prompt", nullptr) == -1) {
         linc_string_append(prompt, "> ");
         return;
     }
 
-    env.func_level += 1;
+    ps_ast *ast = ast_acquire("sea_prompt", sizeof("sea_prompt"), false);
+    if (!ast)
+        return;
 
-    int rfd = shell_run_capture(&((ps_cmd *)prompt_func)->func.body, nullptr);
+    int rfd = shell_run_capture(ast, nullptr);
 
-    env.returning = false;
-    env.func_level -= 1;
+    ast_release(ast);
 
     read_to_eof(rfd, prompt);
     trim_newlines(prompt);

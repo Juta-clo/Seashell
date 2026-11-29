@@ -34,9 +34,9 @@ void process_signals(void);
 void print_job_event(const job_event *jev, bool verbose);
 
 void seashell_shutdown(void);
-int line_to_ast(const char *line, size_t n, ps_ast *ast);
+int line_to_ast(const char *line, size_t n, ps_ast *ast, ps_scan *scan);
 void ast_release(ps_ast *ast);
-ps_ast *ast_acquire(const char *line, size_t n);
+ps_ast *ast_acquire(const char *line, size_t n, bool alias);
 
 int shell_run_file(const char *path, bool silent);
 int shell_run_chain(ps_chain *chain);

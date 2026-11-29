@@ -26,13 +26,18 @@ static ps_ast ast_nd = {
     ++ast->refs;
 }
 
-ps_ast *ast_acquire(const char *line, size_t n) {
+ps_ast *ast_acquire(const char *line, size_t n, bool alias) {
     ASSERT(line);
 
     ps_ast *out = xmalloc(sizeof(ps_ast));
     *out = (ps_ast){0};
 
-    if (line_to_ast(line, n, out) == -1) {
+    ps_scan scan = {
+        .print_err = true,
+        .alias = alias,
+    };
+
+    if (line_to_ast(line, n, out, &scan) == -1) {
         free(out);
         return nullptr;
     }
@@ -930,7 +935,7 @@ int shell_run_chain(ps_chain *chain) {
     return status;
 }
 
-int line_to_ast(const char *line, size_t n, ps_ast *ast) {
+int line_to_ast(const char *line, size_t n, ps_ast *ast, ps_scan *scan) {
     da_tok toks = {0};
     *ast = (ps_ast){0};
 
@@ -944,13 +949,9 @@ int line_to_ast(const char *line, size_t n, ps_ast *ast) {
     if (toks.size == 0)
         return 0;
 
-    ps_scan scan = {
-        .toks = &toks,
-        .print_err = true,
-        .alias = true,
-    };
+    scan->toks = &toks;
 
-    if (ps_parse(&scan, ast) == -1) {
+    if (ps_parse(scan, ast) == -1) {
         lx_free(&toks);
         ps_free(ast);
         return -1;
@@ -1011,11 +1012,15 @@ int shell_run_file(const char *path, bool silent) {
     read_to_eof(fd, &file_content);
     xclose(fd);
 
-    ps_ast *ast = ast_acquire(file_content.cstr, file_content.len);
+    ps_ast *ast = ast_acquire(file_content.cstr, file_content.len, true);
+    linc_string_free(&file_content);
+
     if (!ast)
         return EXIT_FAILURE;
 
-    return shell_run_ast(ast);
+    int status = shell_run_ast(ast);
+    ast_release(ast);
+    return status;
 }
 
 int shell_run_capture(const ps_ast *ast, int *pid) {
@@ -1068,7 +1073,7 @@ int shell_run_ast(const ps_ast *ast) {
 }
 
 int shell_run(const char *cmd) {
-    ps_ast *ast = ast_acquire(cmd, strlen(cmd));
+    ps_ast *ast = ast_acquire(cmd, strlen(cmd), true);
     if (!ast)
         return -1;
 
