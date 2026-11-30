@@ -11,10 +11,10 @@ int main(int argc, char *const *argv) {
     env_init(argc, argv);
 
     if (opts[OPT_SCRIPT].found)
-        exit(shell_run(opts[OPT_SCRIPT].val_str));
+        exit(shell_run(opts[OPT_SCRIPT].val_str).val);
 
     if (script_file)
-        exit(shell_run_file(script_file, false));
+        exit(shell_run_file(script_file, false).val);
 
     while (true) {
         char *line;
@@ -26,7 +26,6 @@ int main(int argc, char *const *argv) {
             fatal("input_get_line: EOF/Error");
 
         shell_run(line);
-        ASSERT(!env.subsh);
         process_signals();
 
         free(line);

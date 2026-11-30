@@ -1,11 +1,12 @@
 #ifndef BUILTINS_H
 #define BUILTINS_H
 
+#include "shell.h"
 #include "state.h"
 
 #define BUILTIN_COUNT 17
 
-typedef int (*builtin_func)(int, char **, shell_env *);
+typedef sh_status (*builtin_func)(int, char **, shell_env *);
 
 typedef struct {
     const char *name;

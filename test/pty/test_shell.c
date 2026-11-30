@@ -2169,6 +2169,29 @@ TEST(shell, wait_in_script_does_not_print_job_launch) {
     );
 }
 
+TEST(shell, return_from_while_condition_propagates_status) {
+    vt_send_str("foo() { while return 42 { true } }; foo; echo $?\n");
+    assert_term(2, PROMPT_LEN,
+        PROMPT "foo() { while return 42 { true } }; foo; echo $?",
+        "42",
+        PROMPT
+    );
+}
+
+IGNORE_TEST(shell, command_sub_interrupt_inside_function_redirection) {
+    vt_send_str("foo() { echo foo } >$(sleep 100); foo\n");
+    assert_term(1, 0,
+        PROMPT "foo() { echo foo } >$(sleep 100); foo"
+    );
+
+    vt_send_ch('c', VTERM_MOD_CTRL);
+    assert_term(2, PROMPT_LEN,
+        PROMPT "foo() { echo foo } >$(sleep 100); foo",
+        "^C",
+        PROMPT
+    );
+}
+
 // NOLINTEND(bugprone-suspicious-missing-comma)
 
 /************ Test runner ************/
@@ -2305,4 +2328,6 @@ TEST_GROUP_RUNNER(shell) {
     RUN_TEST_CASE(shell, job_stops_while_waiting_on_it);
     RUN_TEST_CASE(shell, wait_on_job_that_is_already_stopped);
     RUN_TEST_CASE(shell, wait_in_script_does_not_print_job_launch);
+    RUN_TEST_CASE(shell, return_from_while_condition_propagates_status);
+    RUN_TEST_CASE(shell, command_sub_interrupt_inside_function_redirection);
 }

@@ -454,37 +454,37 @@ static int apply_redirs(da_ex_redir *redirs, bool main_shell) {
     return 0;
 }
 
-static int run_if(ps_if *if_st) {
+static sh_status run_if(ps_if *if_st) {
     for (size_t i = 0; i < if_st->parts.size; ++i) {
         ps_if_part *part = &if_st->parts.data[i];
+        sh_status status = {0};
 
-        int status = (part->has_cond)
-            ? shell_run_ast(&part->cond)
-            : EXIT_SUCCESS;
+        if (part->has_cond)
+            status = shell_run_ast(&part->cond);
 
-        if (status == -1)
-            return -1;
+        if (status.intr)
+            return status;
 
         if (env.returning)
-            break;
+            return status;
 
-        if (status == EXIT_SUCCESS)
+        if (status.val == EXIT_SUCCESS)
             return shell_run_ast(&part->body);
     }
 
-    return EXIT_SUCCESS;;
+    return (sh_status){0};
 }
 
-static int run_while(ps_while *while_st) {
-    int status = EXIT_SUCCESS;
+static sh_status run_while(ps_while *while_st) {
+    sh_status status = {0};
 
     env.loop_level += 1;
 
     while (true) {
-        int cond_status = shell_run_ast(&while_st->cond);
+        sh_status cond_status = shell_run_ast(&while_st->cond);
 
-        if (cond_status == -1) {
-            status = -1;
+        if (cond_status.intr) {
+            status.intr = true;
             break;
         }
 
@@ -498,15 +498,17 @@ static int run_while(ps_while *while_st) {
             break;
         }
 
-        if (env.returning)
+        if (env.returning) {
+            status = cond_status;
             break;
+        }
 
-        if (cond_status != EXIT_SUCCESS)
+        if (cond_status.val != EXIT_SUCCESS)
             break;
 
         status = shell_run_ast(&while_st->body);
 
-        if (status == -1)
+        if (status.intr)
             break;
 
         if (env.continuing) {
@@ -528,8 +530,8 @@ static int run_while(ps_while *while_st) {
     return status;
 }
 
-static int run_for(ex_res *res, ps_for *for_st) {
-    int status = EXIT_SUCCESS;
+static sh_status run_for(ex_res *res, ps_for *for_st) {
+    sh_status status = {0};
 
     env.loop_level += 1;
 
@@ -539,13 +541,13 @@ static int run_for(ex_res *res, ps_for *for_st) {
         int rv = add_var(&env.vars, res->ind, part, false, false);
         if (rv == -1) {
             err_msg("bad index variable: %s", res->ind);
-            status =  EXIT_FAILURE;
+            status.val = EXIT_FAILURE;
             break;
         }
 
         status = shell_run_ast(&for_st->body);
 
-        if (status == -1)
+        if (status.intr)
             break;
 
         if (env.breaking) {
@@ -598,8 +600,8 @@ void destroy_param_list(da_charp *params) {
     linc_array_free(params);
 }
 
-static int run_func(ps_cmd *cmd, const ex_res *res, bool main_shell) {
-    int status = EXIT_FAILURE;
+static sh_status run_func(ps_cmd *cmd, const ex_res *res, bool main_shell) {
+    sh_status status = { .val = EXIT_FAILURE };
     ex_res func_res = {0};
     da_charp previous = env.cur_params;
 
@@ -643,15 +645,15 @@ static int run_simple(ex_res *res) {
 
     sh_builtin *builtin = get_builtin(res->argv.data[0]);
     if (builtin)
-        _exit(builtin->func(res->argc, res->argv.data, &env));
+        _exit(builtin->func(res->argc, res->argv.data, &env).val);
 
     void *func = nullptr;
 
     if (mp_str_lookup(&env.funcs, res->argv.data[0], &func) == 0) {
         subshell_setup(SUBSH_ASYNC);
 
-        int status = run_func(func, res, false);
-        _exit((status == -1) ? SIGINT + 128 : status);
+        sh_status status = run_func(func, res, false);
+        _exit(status.val);
     }
 
     execvp(res->argv.data[0], res->argv.data);
@@ -689,7 +691,7 @@ static int run_pline(ps_pline *pline, bool bg, int jid) {
 
     if (run_in_main) {
         int saved_jid = env.fg_jid;
-        int status;
+        sh_status status = {0};
 
         save_shell_fds();
 
@@ -710,7 +712,7 @@ static int run_pline(ps_pline *pline, bool bg, int jid) {
                     status = run_for(&res, &cmd->for_st);
                     break;
                 case PS_CMD_FUNC:
-                    status = register_func(cmd);
+                    status.val = register_func(cmd);
                     break;
                 case PS_CMD_BGROUP:
                     status = shell_run_ast(&cmd->bgroup);
@@ -720,24 +722,19 @@ static int run_pline(ps_pline *pline, bool bg, int jid) {
                 }
             }
         } else {
-            status = EXIT_FAILURE;
+            status.val = EXIT_FAILURE;
         }
 
         char *cmd_str = make_cmd_str(cmd);
 
-        if (builtin) {
-            /* fg "replaces" itself with the existing job. Because we
-            * don't queue fg's exit event we only reclaim the terminal
-            * when the job that was fg'd exits (or stops) */
-            if (!STREQ("fg", builtin->name) || status == EXIT_FAILURE)
-                job_queue_exit(jid, cmd_str, status);
-        } else {
+        if (!builtin)
             env.fg_jid = saved_jid;
 
-            if (status == -1) {
+        if (!builtin || !STREQ("fg", builtin->name) || status.val) {
+            if (status.intr) {
                 job_queue_interrupt(jid, cmd_str);
             } else {
-                job_queue_exit(jid, cmd_str, status);
+                job_queue_exit(jid, cmd_str, status.val);
             }
         }
 
@@ -798,7 +795,7 @@ static int run_pline(ps_pline *pline, bool bg, int jid) {
 
             subshell_setup(SUBSH_ASYNC);
 
-            int status;
+            sh_status status;
 
             switch (cmd->kind) {
             case PS_CMD_IF:
@@ -820,7 +817,7 @@ static int run_pline(ps_pline *pline, bool bg, int jid) {
                 fatal("unexpected command type");
             }
 
-            _exit((status == -1) ? SIGINT + 128 : status);
+            _exit(status.val);
         }
 
 
@@ -860,16 +857,17 @@ cleanup:
     return rv;
 }
 
-int shell_wait_pline(int jid, bool return_intr) {
+sh_status shell_wait_pline(int jid, bool return_intr) {
     job_event *jev = nullptr;
-    int status;
+    sh_status status = {0};
 
     while (true) {
         sigsuspend(&env.og_mask);
 
         if (return_intr && sigint_caught) {
             sigint_caught = false;
-            status = -1;
+            status.val = SIGINT + 128;
+            status.intr = true;
             break;
         }
 
@@ -882,25 +880,28 @@ int shell_wait_pline(int jid, bool return_intr) {
             if (jev->jid == jid) {
                 if (jev->type == JEXITED) {
                     if (jev->last->stat == PROC_EXIT) {
-                        status = jev->last->exit_stat;
+                        status.val = jev->last->exit_stat;
                     } else if (jev->last->stat == PROC_SIG) {
-                        status = jev->last->term_sig + 128;
+                        status.val = jev->last->term_sig + 128;
                     } else {
                         fatal("unexpected pline status");
                     }
 
                     if (jev->intr_sig)
-                        status = -1;
+                        status.intr = true;
 
                     goto cleanup;
                 }
 
                 if (!env.subsh && jev->type == JSTOPPED) {
                     if (jev->last->stat == PROC_STOP) {
-                        status = jev->last->stop_sig + 128;
+                        status.val = jev->last->stop_sig + 128;
                     } else {
-                        status = WAIT_EXIT;
+                        /* maybe this should be one of the procs stop sig */
+                        status.val = WAIT_EXIT;
                     }
+
+                    status.stop = true;
 
                     goto cleanup;
                 }
@@ -917,8 +918,8 @@ cleanup:
     return status;
 }
 
-int shell_run_chain(ps_chain *chain) {
-    int status = EXIT_SUCCESS;
+sh_status shell_run_chain(ps_chain *chain) {
+    sh_status status = {0};
     bool caller = true;
 
     if (chain->bg && chain->andors.size > 1) {
@@ -958,46 +959,46 @@ int shell_run_chain(ps_chain *chain) {
     for (size_t i = 0; i < chain->andors.size; ++i) {
         ps_andor *andor = &chain->andors.data[i];
 
-        if (andor_should_run(andor, status)) {
-            env.fg_jid = job_new_id();
+        if (!andor_should_run(andor, status.val))
+            continue;
 
-            if (!chain->bg && !env.subsh && env.job_ctrl)
-                xtcgetattr(env.tty_fd, &env.tio);
+        env.fg_jid = job_new_id();
 
-            if (run_pline(&andor->pline, chain->bg, env.fg_jid) == -1) {
-                status = (last_interrupted()) ? -1 : EXIT_FAILURE;
+        if (!chain->bg && !env.subsh && env.job_ctrl)
+            xtcgetattr(env.tty_fd, &env.tio);
 
-                if (last_interrupted()) {
-                    LOG_INFO("pline interrupted");
-                } else {
-                    LOG_INFO("pline failed");
-                }
+        if (run_pline(&andor->pline, chain->bg, env.fg_jid) == -1) {
+            if (last_interrupted()) {
+                status.val = SIGINT + 128;
+                status.intr = true;
             } else {
-                if (chain->bg) {
-                    if (!env.subsh && env.job_ctrl && !env.sourcing) {
-                        pid_t pgrp = job_lookup_pgrp(env.fg_jid);
-                        printf("[%d] %d\n", env.fg_jid, pgrp);
-                    }
-
-                    env.fg_jid = NOFG;
-                    break;
+                status.val = EXIT_FAILURE;
+            }
+        } else {
+            if (chain->bg) {
+                if (!env.subsh && env.job_ctrl && !env.sourcing) {
+                    pid_t pgrp = job_lookup_pgrp(env.fg_jid);
+                    printf("[%d] %d\n", env.fg_jid, pgrp);
                 }
 
-                status = shell_wait_pline(env.fg_jid, false);
-            }
-
-            update_status_variable((status == -1) ? SIGINT + 128 : status);
-            env.fg_jid = NOFG;
-
-            if (status == -1 && env.job_ctrl) {
-                cursor_left_anchor();
+                env.fg_jid = NOFG;
                 break;
             }
+
+            status = shell_wait_pline(env.fg_jid, false);
+        }
+
+        update_status_variable(status.val);
+        env.fg_jid = NOFG;
+
+        if (status.intr && env.job_ctrl) {
+            cursor_left_anchor();
+            break;
         }
     }
 
     if (!caller)
-        _exit(status);
+        _exit(status.val);
 
     return status;
 }
@@ -1063,7 +1064,7 @@ void process_signals(void) {
     }
 }
 
-int shell_run_file(const char *path, bool silent) {
+sh_status shell_run_file(const char *path, bool silent) {
     ASSERT(path);
 
     linc_string file_content = LINC_STRING_INIT;
@@ -1073,7 +1074,7 @@ int shell_run_file(const char *path, bool silent) {
         if (!silent)
             err_msg("%m: %s", path);
 
-        return EXIT_FAILURE;
+        return (sh_status){ .val = EXIT_FAILURE };
     }
 
     read_to_eof(fd, &file_content);
@@ -1083,9 +1084,9 @@ int shell_run_file(const char *path, bool silent) {
     linc_string_free(&file_content);
 
     if (!ast)
-        return EXIT_FAILURE;
+        return (sh_status){ .val = EXIT_FAILURE };
 
-    int status = shell_run_ast(ast);
+    sh_status status = shell_run_ast(ast);
     ast_release(ast);
     return status;
 }
@@ -1109,8 +1110,8 @@ int shell_run_capture(const ps_ast *ast, int *pid) {
         fd_move(pipe_fd[1], STDOUT_FILENO, false, true);
         xclose(pipe_fd[0]);
 
-        int status = shell_run_ast(ast);
-        _exit((status == -1) ? SIGINT + 128 : status);
+        sh_status status = shell_run_ast(ast);
+        _exit(status.val);
     }
 
     if (pid)
@@ -1121,33 +1122,31 @@ int shell_run_capture(const ps_ast *ast, int *pid) {
     return pipe_fd[0];
 }
 
-int shell_run_ast(const ps_ast *ast) {
+sh_status shell_run_ast(const ps_ast *ast) {
     ASSERT(ast);
 
-    int status = EXIT_SUCCESS;
+    sh_status status = {0};
 
     for (size_t i = 0; i < ast->chains.size; ++i) {
         if (env.breaking || env.continuing || env.returning)
             break;
 
         status = shell_run_chain(&ast->chains.data[i]);
-
-        if (status == -1)
+        if (status.intr)
             break;
     }
 
     return status;
 }
 
-int shell_run(const char *cmd) {
+sh_status shell_run(const char *cmd) {
     ps_ast *ast = ast_acquire(cmd, strlen(cmd), true);
     if (!ast)
-        return -1;
+        return (sh_status){ .val = EXIT_FAILURE };
 
-    int status = shell_run_ast(ast);
-    if (status == -1)
-        status = SIGINT + 128;
+    sh_status status = shell_run_ast(ast);
 
     ast_release(ast);
+
     return status;
 }
