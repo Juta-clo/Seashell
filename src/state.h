@@ -29,6 +29,7 @@ typedef struct {
     da_int saved_fds;
     int loop_level;
     int func_level;
+    bool sourcing;
     bool breaking;
     bool continuing;
     bool returning;

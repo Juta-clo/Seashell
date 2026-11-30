@@ -44,6 +44,7 @@ void unset_param_list(da_charp *params);
 da_charp create_param_list(int argc, char **argv);
 void destroy_param_list(da_charp *params);
 
+int shell_wait_pline(int jid, bool return_intr);
 int shell_run_file(const char *path, bool silent);
 int shell_run_chain(ps_chain *chain);
 int shell_run_ast(const ps_ast *ast);

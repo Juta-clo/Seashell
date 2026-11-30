@@ -406,9 +406,9 @@ static int run_source_builtin(int argc, char **argv, shell_env *env) {
     set_param_list(&current);
 
     int saved_jid = env->fg_jid;
-    env->func_level += 1;
+    env->sourcing = true;
     int status = shell_run_file(argv[1], false);
-    env->func_level -= 1;
+    env->sourcing = false;
     env->fg_jid = saved_jid;
 
     unset_param_list(&env->cur_params);
@@ -446,7 +446,7 @@ static int run_return_builtin(int argc, char **argv, shell_env *env) {
     if (arg_n == -1)
         return EXIT_FAILURE;
 
-    if (env->func_level == 0)
+    if (env->func_level == 0 && !env->sourcing)
         use_err("can only return from a function or script");
 
     env->returning = true;
@@ -459,6 +459,35 @@ static int run_return_builtin(int argc, char **argv, shell_env *env) {
 
         status %= 256;
     }
+
+    return status;
+}
+
+static int run_wait_builtin(int argc, char **argv, shell_env *env) {
+    if (env->subsh || !env->job_ctrl)
+        use_err("no job control in this shell");
+
+    if (validate_argc(argv[0], argc, 1, 1) == -1)
+        return EXIT_FAILURE;
+
+    if (argv[1][0] != '%')
+        use_err("invalid argument: %s", argv[1]);
+
+    int jid;
+
+    if (get_int(&argv[1][1], &jid, GET_INT_NON_NEG) == -1)
+        use_err("job not found: %s", argv[1]);
+
+    jc_job *job = job_lookup(jid);
+    if (!job)
+        use_err("no such job: %s", argv[1]);
+
+    if (job->stat == JOB_STOP)
+        use_err("Job is stopped.");
+
+    int status = shell_wait_pline(job->jid, true);
+    if (status == -1)
+        printf("\n");
 
     return status;
 }
@@ -479,7 +508,8 @@ static sh_builtin builtins[BUILTIN_COUNT] = {
     { .name = "break", .func = run_break_builtin },
     { .name = "continue", .func = run_continue_builtin },
     { .name = "return", .func = run_return_builtin },
-    { .name = "source", .func = run_source_builtin }
+    { .name = "source", .func = run_source_builtin },
+    { .name = "wait", .func = run_wait_builtin }
 };
 
 sh_builtin *get_builtin(const char *arg) {

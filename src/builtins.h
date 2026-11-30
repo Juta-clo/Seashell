@@ -3,7 +3,7 @@
 
 #include "state.h"
 
-#define BUILTIN_COUNT 16
+#define BUILTIN_COUNT 17
 
 typedef int (*builtin_func)(int, char **, shell_env *);
 

@@ -860,12 +860,19 @@ cleanup:
     return rv;
 }
 
-static int wait_pline(int jid) {
-    job_event *jev;
+int shell_wait_pline(int jid, bool return_intr) {
+    job_event *jev = nullptr;
     int status;
 
     while (true) {
         sigsuspend(&env.og_mask);
+
+        if (return_intr && sigint_caught) {
+            sigint_caught = false;
+            status = -1;
+            break;
+        }
+
         process_signals();
 
         while ((jev = job_event_pop())) {
@@ -938,7 +945,7 @@ int shell_run_chain(ps_chain *chain) {
             free(chain_str);
             job_add(jid, &pld);
 
-            if (!env.subsh && env.job_ctrl)
+            if (!env.subsh && env.job_ctrl && !env.sourcing)
                 printf("[%d] %d\n", jid, subsh_pgid);
 
             return status;
@@ -967,7 +974,7 @@ int shell_run_chain(ps_chain *chain) {
                 }
             } else {
                 if (chain->bg) {
-                    if (!env.subsh && env.job_ctrl) {
+                    if (!env.subsh && env.job_ctrl && !env.sourcing) {
                         pid_t pgrp = job_lookup_pgrp(env.fg_jid);
                         printf("[%d] %d\n", env.fg_jid, pgrp);
                     }
@@ -976,7 +983,7 @@ int shell_run_chain(ps_chain *chain) {
                     break;
                 }
 
-                status = wait_pline(env.fg_jid);
+                status = shell_wait_pline(env.fg_jid, false);
             }
 
             update_status_variable((status == -1) ? SIGINT + 128 : status);

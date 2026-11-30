@@ -2064,6 +2064,111 @@ TEST(shell, builtin_bad_argument_count) {
     );
 }
 
+TEST(shell, interrupting_wait_builtin) {
+    vt_send_str("sleep 100 &; while true { wait %1 }\n");
+    assert_term(2, 0,
+        PROMPT "sleep 100 &; while true { wait %%1 }",
+        "[1] %d"
+    );
+
+    test_pump_ms(3);
+
+    vt_send_ch('c', VTERM_MOD_CTRL);
+    assert_term_clear(3, PROMPT_LEN,
+        PROMPT "sleep 100 &; while true { wait %%1 }",
+        "[1] %d",
+        "^C",
+        PROMPT
+    );
+
+    vt_send_str("jobs\n");
+    assert_term_clear(2, PROMPT_LEN,
+        PROMPT "jobs",
+        "[1] running          sleep 100%s",
+        PROMPT
+    );
+}
+
+TEST(shell, job_stops_while_waiting_on_it) {
+    vt_send_str("sleep 100 &; wait %1\n");
+    assert_term(2, 0,
+        PROMPT "sleep 100 &; wait %%1",
+        "[1] %d"
+    );
+
+    test_pump_ms(3);
+
+    assert_kill(SIGSTOP, "sleep");
+    assert_term_clear(3, PROMPT_LEN,
+        PROMPT "sleep 100 &; wait %%1",
+        "[1] %d",
+        "[1] Stopped (signal) sleep 100%s",
+        PROMPT
+    );
+
+    vt_send_str("jobs\n");
+    assert_term_clear(2, PROMPT_LEN,
+        PROMPT "jobs",
+        "[1] Stopped (signal) sleep 100%s",
+        PROMPT
+    );
+}
+
+TEST(shell, wait_on_job_that_is_already_stopped) {
+    vt_send_str("sleep 100\n");
+    assert_term(1, 0,
+        PROMPT "sleep 100"
+    );
+
+    assert_pstate("sleep", PSTATE_SLEEPING);
+
+    vt_send_ch('z', VTERM_MOD_CTRL);
+    assert_term_clear(3, PROMPT_LEN,
+        PROMPT "sleep 100",
+        "^Z%s",
+        "[1] Stopped          sleep 100",
+        PROMPT
+    );
+
+    vt_send_str("wait %1\n");
+    assert_term(2, PROMPT_LEN,
+        PROMPT "wait %%1",
+        "wait: Job is stopped.",
+        PROMPT
+    );
+}
+
+TEST(shell, wait_in_script_does_not_print_job_launch) {
+    vt_send_str("echo 'sleep 100 &; echo running; wait %1' >/tmp/shtest\n");
+    assert_term_clear(1, PROMPT_LEN,
+        PROMPT "echo 'sleep 100 &; echo running; wait %%1' >/tmp/shtest",
+        PROMPT
+    );
+
+    vt_send_str("source /tmp/shtest\n");
+    assert_term(2, 0,
+        PROMPT "source /tmp/shtest",
+        "running"
+    );
+
+    test_pump_ms(3);
+
+    vt_send_ch('c', VTERM_MOD_CTRL);
+    assert_term_clear(3, PROMPT_LEN,
+        PROMPT "source /tmp/shtest",
+        "running",
+        "^C",
+        PROMPT
+    );
+
+    vt_send_str("jobs\n");
+    assert_term_clear(2, PROMPT_LEN,
+        PROMPT "jobs",
+        "[1] running          sleep 100%s",
+        PROMPT
+    );
+}
+
 // NOLINTEND(bugprone-suspicious-missing-comma)
 
 /************ Test runner ************/
@@ -2196,4 +2301,8 @@ TEST_GROUP_RUNNER(shell) {
     RUN_TEST_CASE(shell, source_builtin_sets_positional_parameters);
     RUN_TEST_CASE(shell, source_builtin_params_restored_after_function);
     RUN_TEST_CASE(shell, builtin_bad_argument_count);
+    RUN_TEST_CASE(shell, interrupting_wait_builtin);
+    RUN_TEST_CASE(shell, job_stops_while_waiting_on_it);
+    RUN_TEST_CASE(shell, wait_on_job_that_is_already_stopped);
+    RUN_TEST_CASE(shell, wait_in_script_does_not_print_job_launch);
 }
