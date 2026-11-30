@@ -2052,6 +2052,18 @@ TEST(shell, source_builtin_params_restored_after_function) {
     );
 }
 
+TEST(shell, builtin_bad_argument_count) {
+    vt_send_str("set a; echo $?; set a b c; echo $?\n");
+    assert_term_clear(5, PROMPT_LEN,
+        PROMPT "set a; echo $?; set a b c; echo $?",
+        "set: not enough arguments",
+        "1",
+        "set: too many arguments",
+        "1",
+        PROMPT
+    );
+}
+
 // NOLINTEND(bugprone-suspicious-missing-comma)
 
 /************ Test runner ************/
@@ -2183,4 +2195,5 @@ TEST_GROUP_RUNNER(shell) {
     RUN_TEST_CASE(shell, returning_from_inside_a_loop);
     RUN_TEST_CASE(shell, source_builtin_sets_positional_parameters);
     RUN_TEST_CASE(shell, source_builtin_params_restored_after_function);
+    RUN_TEST_CASE(shell, builtin_bad_argument_count);
 }

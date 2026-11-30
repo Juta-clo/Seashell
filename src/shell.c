@@ -643,7 +643,7 @@ static int run_simple(ex_res *res) {
 
     sh_builtin *builtin = get_builtin(res->argv.data[0]);
     if (builtin)
-        _exit(builtin->func(res->argv.data, &env));
+        _exit(builtin->func(res->argc, res->argv.data, &env));
 
     void *func = nullptr;
 
@@ -695,7 +695,7 @@ static int run_pline(ps_pline *pline, bool bg, int jid) {
 
         if (apply_redirs(&res.redirs, true) != -1) {
             if (builtin) {
-                status = builtin->func(res.argv.data, &env);
+                status = builtin->func(res.argc, res.argv.data, &env);
             } else if (func) {
                 status = run_func(func, &res, true);
             } else {

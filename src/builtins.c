@@ -57,32 +57,27 @@ static int arg_to_sig(char *sig_arg) {
     return -1;
 }
 
-static int validate_argc(char **argv, int min, int max) {
-    if (!argv || !argv[0])
-        fatal("bad builtin argv list");
-
-    int arg_n = 0;
-    for (char **i = argv + 1; *i != nullptr; ++i)
-        ++arg_n;
+static int validate_argc(char *name, int argc, int min, int max) {
+    int arg_n = argc - 1;
 
     if (arg_n < min) {
-        use_err_imp(argv[0], "not enough arguments");
+        use_err_imp(name, "not enough arguments");
         return -1;
     }
 
     if (max != -1 && arg_n > max) {
-        use_err_imp(argv[0], "too many arguments");
+        use_err_imp(name, "too many arguments");
         return -1;
     }
 
     return arg_n;
 }
 
-static int run_fg_builtin(char **argv, shell_env *env) {
+static int run_fg_builtin(int argc, char **argv, shell_env *env) {
     if (env->subsh || !env->job_ctrl)
         use_err("no job control in this shell");
 
-    if (validate_argc(argv, 1, 1) == -1)
+    if (validate_argc(argv[0], argc, 1, 1) == -1)
         return EXIT_FAILURE;
 
     if (argv[1][0] != '%')
@@ -126,11 +121,11 @@ static int run_fg_builtin(char **argv, shell_env *env) {
     return EXIT_SUCCESS;
 }
 
-static int run_bg_builtin(char **argv, shell_env *env) {
+static int run_bg_builtin(int argc, char **argv, shell_env *env) {
     if (env->subsh || !env->job_ctrl)
         use_err("no job control in this shell");
 
-    if (validate_argc(argv, 1, 1) == -1)
+    if (validate_argc(argv[0], argc, 1, 1) == -1)
         return EXIT_FAILURE;
 
     if (argv[1][0] != '%')
@@ -156,11 +151,11 @@ static int run_bg_builtin(char **argv, shell_env *env) {
 }
 
 /* default sig is TERM */
-static int run_kill_builtin(char **argv, shell_env *env) {
+static int run_kill_builtin(int argc, char **argv, shell_env *env) {
     if (env->subsh || !env->job_ctrl)
         use_err("no job control in this shell");
 
-    if (validate_argc(argv, 1, 2) == -1)
+    if (validate_argc(argv[0], argc, 1, 2) == -1)
         return EXIT_FAILURE;
 
     int jid;
@@ -208,11 +203,11 @@ static int run_kill_builtin(char **argv, shell_env *env) {
     return EXIT_SUCCESS;
 }
 
-static int run_jobs_builtin(char **argv, shell_env *env) {
+static int run_jobs_builtin(int argc, char **argv, shell_env *env) {
     if (env->subsh || !env->job_ctrl)
         use_err("no job control in this shell");
 
-    int arg_n = validate_argc(argv, 0, 1);
+    int arg_n = validate_argc(argv[0], argc, 0, 1);
     if (arg_n == -1)
         return EXIT_FAILURE;
 
@@ -242,8 +237,8 @@ static int run_jobs_builtin(char **argv, shell_env *env) {
     return EXIT_SUCCESS;
 }
 
-static int run_exit_builtin(char **argv, shell_env *_) {
-    int arg_n = validate_argc(argv, 0, 1);
+static int run_exit_builtin(int argc, char **argv, shell_env *_) {
+    int arg_n = validate_argc(argv[0], argc, 0, 1);
     if (arg_n == -1)
         return EXIT_FAILURE;
 
@@ -264,8 +259,8 @@ static int run_exit_builtin(char **argv, shell_env *_) {
     return EXIT_FAILURE;
 }
 
-static int run_cd_builtin(char **argv, shell_env *env) {
-    if (validate_argc(argv, 0, 1) == -1)
+static int run_cd_builtin(int argc, char **argv, shell_env *env) {
+    if (validate_argc(argv[0], argc, 0, 1) == -1)
         return EXIT_FAILURE;
 
     char *path;
@@ -288,8 +283,8 @@ static int run_cd_builtin(char **argv, shell_env *env) {
     return EXIT_SUCCESS;
 }
 
-static int run_export_builtin(char **argv, shell_env *env) {
-    if (validate_argc(argv, 2, 2) == -1)
+static int run_export_builtin(int argc, char **argv, shell_env *env) {
+    if (validate_argc(argv[0], argc, 2, 2) == -1)
         return EXIT_FAILURE;
 
     if (add_var(&env->vars, argv[1], argv[2], true, false) == -1)
@@ -298,8 +293,8 @@ static int run_export_builtin(char **argv, shell_env *env) {
     return EXIT_SUCCESS;
 }
 
-static int run_vars_builtin(char **argv, shell_env *env) {
-    if (validate_argc(argv, 0, 0) == -1)
+static int run_vars_builtin(int argc, char **argv, shell_env *env) {
+    if (validate_argc(argv[0], argc, 0, 0) == -1)
         return EXIT_FAILURE;
 
     for (size_t i = 0; i < env->vars.pairs.size; ++i) {
@@ -315,8 +310,8 @@ static int run_vars_builtin(char **argv, shell_env *env) {
     return EXIT_SUCCESS;
 }
 
-static int run_set_builtin(char **argv, shell_env *env) {
-    if (validate_argc(argv, 2, 2) == -1)
+static int run_set_builtin(int argc, char **argv, shell_env *env) {
+    if (validate_argc(argv[0], argc, 2, 2) == -1)
         return EXIT_FAILURE;
 
     if (add_var(&env->vars, argv[1], argv[2], false, false) == -1)
@@ -325,8 +320,8 @@ static int run_set_builtin(char **argv, shell_env *env) {
     return EXIT_SUCCESS;
 }
 
-static int run_unset_builtin(char **argv, shell_env *env) {
-    int arg_n = validate_argc(argv, 1, 2);
+static int run_unset_builtin(int argc, char **argv, shell_env *env) {
+    int arg_n = validate_argc(argv[0], argc, 1, 2);
     if (arg_n == -1)
         return EXIT_FAILURE;
 
@@ -367,8 +362,8 @@ static int run_unset_builtin(char **argv, shell_env *env) {
     return EXIT_SUCCESS;
 }
 
-static int run_alias_builtin(char **argv, shell_env *_) {
-    if (validate_argc(argv, 2, 2) == -1)
+static int run_alias_builtin(int argc, char **argv, shell_env *_) {
+    if (validate_argc(argv[0], argc, 2, 2) == -1)
         return EXIT_FAILURE;
 
     char *key = strdup(argv[1]);
@@ -383,8 +378,8 @@ static int run_alias_builtin(char **argv, shell_env *_) {
     return EXIT_SUCCESS;
 }
 
-static int run_unalias_builtin(char **argv, shell_env *_) {
-    if (validate_argc(argv, 1, 1) == -1)
+static int run_unalias_builtin(int argc, char **argv, shell_env *_) {
+    if (validate_argc(argv[0], argc, 1, 1) == -1)
         return EXIT_FAILURE;
 
     char *key = strdup(argv[1]);
@@ -399,8 +394,8 @@ static int run_unalias_builtin(char **argv, shell_env *_) {
     return status;
 }
 
-static int run_source_builtin(char **argv, shell_env *env) {
-    int arg_n = validate_argc(argv, 1, -1);
+static int run_source_builtin(int argc, char **argv, shell_env *env) {
+    int arg_n = validate_argc(argv[0], argc, 1, -1);
     if (arg_n == -1)
         return EXIT_FAILURE;
 
@@ -422,8 +417,8 @@ static int run_source_builtin(char **argv, shell_env *env) {
     return status;
 }
 
-static int run_break_builtin(char **argv, shell_env *env) {
-    if (validate_argc(argv, 0, 0) == -1)
+static int run_break_builtin(int argc, char **argv, shell_env *env) {
+    if (validate_argc(argv[0], argc, 0, 0) == -1)
         return EXIT_FAILURE;
 
     if (env->loop_level == 0)
@@ -434,8 +429,8 @@ static int run_break_builtin(char **argv, shell_env *env) {
     return EXIT_SUCCESS;
 }
 
-static int run_continue_builtin(char **argv, shell_env *env) {
-    if (validate_argc(argv, 0, 0) == -1)
+static int run_continue_builtin(int argc, char **argv, shell_env *env) {
+    if (validate_argc(argv[0], argc, 0, 0) == -1)
         return EXIT_FAILURE;
 
     if (env->loop_level == 0)
@@ -446,8 +441,8 @@ static int run_continue_builtin(char **argv, shell_env *env) {
     return EXIT_SUCCESS;
 }
 
-static int run_return_builtin(char **argv, shell_env *env) {
-    int arg_n = validate_argc(argv, 0, 1);
+static int run_return_builtin(int argc, char **argv, shell_env *env) {
+    int arg_n = validate_argc(argv[0], argc, 0, 1);
     if (arg_n == -1)
         return EXIT_FAILURE;
 
