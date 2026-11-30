@@ -565,7 +565,7 @@ static int run_for(ex_res *res, ps_for *for_st) {
     return status;
 }
 
-static void set_param_list(da_charp *params) {
+void set_param_list(da_charp *params) {
     for (size_t i = 0; i < params->size; ++i) {
         char *param = params->data[i];
 
@@ -576,7 +576,7 @@ static void set_param_list(da_charp *params) {
     env.cur_params = *params;
 }
 
-static void unset_param_list(da_charp *params) {
+void unset_param_list(da_charp *params) {
     for (size_t i = 0; i < params->size; ++i) {
         char *param = params->data[i];
 
@@ -585,7 +585,7 @@ static void unset_param_list(da_charp *params) {
     }
 }
 
-static da_charp create_param_list(int argc, char **argv) {
+da_charp create_param_list(int argc, char **argv) {
     da_charp out = {0};
 
     for (int i = 0; i < argc; ++i)
@@ -594,7 +594,7 @@ static da_charp create_param_list(int argc, char **argv) {
     return out;
 }
 
-static void destroy_param_list(da_charp *params) {
+void destroy_param_list(da_charp *params) {
     linc_array_free(params);
 }
 

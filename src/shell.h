@@ -6,6 +6,7 @@
 #include "linc/array.h"
 #include "jobs.h"
 #include "parser.h"
+#include "utils.h"
 
 typedef struct sh_pgrp sh_pgrp;
 typedef struct sh_proc sh_proc;
@@ -37,6 +38,11 @@ void seashell_shutdown(void);
 int line_to_ast(const char *line, size_t n, ps_ast *ast, ps_scan *scan);
 void ast_release(ps_ast *ast);
 ps_ast *ast_acquire(const char *line, size_t n, bool alias);
+
+void set_param_list(da_charp *params);
+void unset_param_list(da_charp *params);
+da_charp create_param_list(int argc, char **argv);
+void destroy_param_list(da_charp *params);
 
 int shell_run_file(const char *path, bool silent);
 int shell_run_chain(ps_chain *chain);

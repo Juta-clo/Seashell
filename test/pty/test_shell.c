@@ -2013,6 +2013,45 @@ TEST(shell, returning_from_inside_a_loop) {
     );
 }
 
+TEST(shell, source_builtin_sets_positional_parameters) {
+    vt_send_str("echo 'echo $0; echo $1' >/tmp/shtest\n");
+    assert_term_clear(1, PROMPT_LEN,
+        PROMPT "echo 'echo $0; echo $1' >/tmp/shtest",
+        PROMPT
+    );
+
+    vt_send_str("source /tmp/shtest foo\n");
+    assert_term_clear(3, PROMPT_LEN,
+        PROMPT "source /tmp/shtest foo",
+        "/tmp/shtest",
+        "foo",
+        PROMPT
+    );
+}
+
+TEST(shell, source_builtin_params_restored_after_function) {
+    vt_send_str("foo() { echo $0 }\n");
+    assert_term_clear(1, PROMPT_LEN,
+        PROMPT "foo() { echo $0 }",
+        PROMPT
+    );
+
+    vt_send_str("echo 'echo $0; foo; echo $0' >/tmp/shtest\n");
+    assert_term_clear(1, PROMPT_LEN,
+        PROMPT "echo 'echo $0; foo; echo $0' >/tmp/shtest",
+        PROMPT
+    );
+
+    vt_send_str("source /tmp/shtest\n");
+    assert_term_clear(4, PROMPT_LEN,
+        PROMPT "source /tmp/shtest",
+        "/tmp/shtest",
+        "foo",
+        "/tmp/shtest",
+        PROMPT
+    );
+}
+
 // NOLINTEND(bugprone-suspicious-missing-comma)
 
 /************ Test runner ************/
@@ -2142,4 +2181,6 @@ TEST_GROUP_RUNNER(shell) {
     RUN_TEST_CASE(shell, if_statement_return_zero_when_no_body_runs);
     RUN_TEST_CASE(shell, while_statement_return_zero_when_no_body_runs);
     RUN_TEST_CASE(shell, returning_from_inside_a_loop);
+    RUN_TEST_CASE(shell, source_builtin_sets_positional_parameters);
+    RUN_TEST_CASE(shell, source_builtin_params_restored_after_function);
 }

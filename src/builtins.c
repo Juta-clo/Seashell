@@ -57,11 +57,11 @@ static int arg_to_sig(char *sig_arg) {
     return -1;
 }
 
-static int validate_argc(char **argv, size_t min, size_t max) {
+static int validate_argc(char **argv, int min, int max) {
     if (!argv || !argv[0])
         fatal("bad builtin argv list");
 
-    size_t arg_n = 0;
+    int arg_n = 0;
     for (char **i = argv + 1; *i != nullptr; ++i)
         ++arg_n;
 
@@ -70,7 +70,7 @@ static int validate_argc(char **argv, size_t min, size_t max) {
         return -1;
     }
 
-    if (arg_n > max) {
+    if (max != -1 && arg_n > max) {
         use_err_imp(argv[0], "too many arguments");
         return -1;
     }
@@ -400,21 +400,29 @@ static int run_unalias_builtin(char **argv, shell_env *_) {
 }
 
 static int run_source_builtin(char **argv, shell_env *env) {
-    if (validate_argc(argv, 1, 1) == -1)
+    int arg_n = validate_argc(argv, 1, -1);
+    if (arg_n == -1)
         return EXIT_FAILURE;
+
+    da_charp previous = env->cur_params;
+
+    unset_param_list(&previous);
+    da_charp current = create_param_list(arg_n, &argv[1]);
+    set_param_list(&current);
 
     int saved_jid = env->fg_jid;
     env->func_level += 1;
-
     int status = shell_run_file(argv[1], false);
-
     env->func_level -= 1;
     env->fg_jid = saved_jid;
 
+    unset_param_list(&env->cur_params);
+    destroy_param_list(&env->cur_params);
+    set_param_list(&previous);
     return status;
 }
 
-int run_break_builtin(char **argv, shell_env *env) {
+static int run_break_builtin(char **argv, shell_env *env) {
     if (validate_argc(argv, 0, 0) == -1)
         return EXIT_FAILURE;
 
@@ -426,7 +434,7 @@ int run_break_builtin(char **argv, shell_env *env) {
     return EXIT_SUCCESS;
 }
 
-int run_continue_builtin(char **argv, shell_env *env) {
+static int run_continue_builtin(char **argv, shell_env *env) {
     if (validate_argc(argv, 0, 0) == -1)
         return EXIT_FAILURE;
 
@@ -438,7 +446,7 @@ int run_continue_builtin(char **argv, shell_env *env) {
     return EXIT_SUCCESS;
 }
 
-int run_return_builtin(char **argv, shell_env *env) {
+static int run_return_builtin(char **argv, shell_env *env) {
     int arg_n = validate_argc(argv, 0, 1);
     if (arg_n == -1)
         return EXIT_FAILURE;
