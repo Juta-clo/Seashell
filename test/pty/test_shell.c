@@ -2192,6 +2192,80 @@ IGNORE_TEST(shell, command_sub_interrupt_inside_function_redirection) {
     );
 }
 
+TEST(shell, breaking_multiple_times) {
+    char *str = PROMPT
+        "for i; first second { "
+            "echo $i; "
+            "while true { "
+                "while true { "
+                    "break 2 "
+                "} "
+            "} "
+        "}; echo $?";
+
+    vt_send_str(&str[2]);
+    vt_send_str("\n");
+
+    assert_term(4, PROMPT_LEN,
+        str,
+        "first",
+        "second",
+        "0",
+        PROMPT
+    );
+}
+
+TEST(shell, stopping_loop_body_breaks_out_of_loop) {
+    vt_send_str("while true { sleep 100; echo bad }\n");
+    assert_term(1, 0,
+        PROMPT "while true { sleep 100; echo bad }"
+    );
+
+    assert_pstate("sleep", PSTATE_SLEEPING);
+
+    vt_send_ch('z', VTERM_MOD_CTRL);
+    assert_term(3, PROMPT_LEN,
+        PROMPT "while true { sleep 100; echo bad }",
+        "^Z%s",
+        "[1] Stopped          sleep 100",
+        PROMPT
+    );
+}
+
+TEST(shell, stopping_loop_body_breaks_out_of_nested_loops) {
+    vt_send_str("while true { for i; foo { sleep 100; echo bad } }\n");
+    assert_term(1, 0,
+        PROMPT "while true { for i; foo { sleep 100; echo bad } }"
+    );
+
+    assert_pstate("sleep", PSTATE_SLEEPING);
+
+    vt_send_ch('z', VTERM_MOD_CTRL);
+    assert_term_clear(3, PROMPT_LEN,
+        PROMPT "while true { for i; foo { sleep 100; echo bad } }",
+        "^Z%s",
+        "[1] Stopped          sleep 100",
+        PROMPT
+    );
+
+
+    vt_send_str("echo $?\n");
+    assert_term(2, PROMPT_LEN,
+        PROMPT "echo $?",
+        "148",
+        PROMPT
+    );
+}
+
+TEST(shell, break_number_is_capped_to_loop_level) {
+    vt_send_str("while true { break 100 }; echo good\n");
+    assert_term(2, PROMPT_LEN,
+        PROMPT "while true { break 100 }; echo good",
+        "good",
+        PROMPT
+    );
+}
+
 // NOLINTEND(bugprone-suspicious-missing-comma)
 
 /************ Test runner ************/
@@ -2330,4 +2404,8 @@ TEST_GROUP_RUNNER(shell) {
     RUN_TEST_CASE(shell, wait_in_script_does_not_print_job_launch);
     RUN_TEST_CASE(shell, return_from_while_condition_propagates_status);
     RUN_TEST_CASE(shell, command_sub_interrupt_inside_function_redirection);
+    RUN_TEST_CASE(shell, breaking_multiple_times);
+    RUN_TEST_CASE(shell, stopping_loop_body_breaks_out_of_loop);
+    RUN_TEST_CASE(shell, stopping_loop_body_breaks_out_of_nested_loops);
+    RUN_TEST_CASE(shell, break_number_is_capped_to_loop_level);
 }

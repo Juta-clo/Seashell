@@ -30,7 +30,7 @@ typedef struct {
     int loop_level;
     int func_level;
     bool sourcing;
-    bool breaking;
+    int breaking;
     bool continuing;
     bool returning;
 

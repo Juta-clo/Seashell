@@ -418,13 +418,22 @@ static sh_status run_source_builtin(int argc, char **argv, shell_env *env) {
 }
 
 static sh_status run_break_builtin(int argc, char **argv, shell_env *env) {
-    if (validate_argc(argv[0], argc, 0, 0) == -1)
+    if (validate_argc(argv[0], argc, 0, 1) == -1)
         return STATUS_FAIL;
 
     if (env->loop_level == 0)
         use_err("can only break from inside a loop");
 
-    env->breaking = true;
+    int n = 1;
+
+    if (argc == 2) {
+        if (get_int(argv[1], &n, GET_INT_NON_NEG) == -1)
+            use_err("invalid argument: %s", argv[1]);
+
+        n = (env->loop_level < n) ? env->loop_level : n;
+    }
+
+    env->breaking += n;
 
     return STATUS_SUCCESS;
 }

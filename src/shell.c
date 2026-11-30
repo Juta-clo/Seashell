@@ -494,7 +494,7 @@ static sh_status run_while(ps_while *while_st) {
         }
 
         if (env.breaking) {
-            env.breaking = false;
+            env.breaking -= 1;
             break;
         }
 
@@ -517,7 +517,7 @@ static sh_status run_while(ps_while *while_st) {
         }
 
         if (env.breaking) {
-            env.breaking = false;
+            env.breaking -= 1;
             break;
         }
 
@@ -551,7 +551,7 @@ static sh_status run_for(ex_res *res, ps_for *for_st) {
             break;
 
         if (env.breaking) {
-            env.breaking = false;
+            env.breaking -= 1;
             break;
         }
 
@@ -901,7 +901,7 @@ sh_status shell_wait_pline(int jid, bool return_intr) {
                         status.val = WAIT_EXIT;
                     }
 
-                    status.stop = true;
+                    env.breaking = env.loop_level;
 
                     goto cleanup;
                 }
