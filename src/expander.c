@@ -236,8 +236,6 @@ static int expand_seg(ps_segment *seg, da_charp *parts, bool *has_glob,
         ex_res *res) {
     int status = -1;
     da_ex_tok toks = {0};
-    wait_event wev = {0};
-    int pid = 0;
     linc_string data = LINC_STRING_INIT;
 
     if (parts->size == 0)
@@ -261,9 +259,15 @@ static int expand_seg(ps_segment *seg, da_charp *parts, bool *has_glob,
             if (!ast)
                 goto cleanup;
 
-            int rfd = shell_run_capture(ast, &pid);
+            int rfd = shell_run_capture_internal(ast);
+            if (rfd == -1)
+                goto cleanup;
+
             read_to_eof(rfd, &data);
             trim_newlines(&data);
+
+            LOG_INFO("$(%.*s)=%s", (int)tok->str_len - 2, &tok->str[2],
+                    data.cstr);
 
             if (seg->quote == PS_Q_NONE) {
                 da_charp split_res = {0};
@@ -286,18 +290,12 @@ static int expand_seg(ps_segment *seg, da_charp *parts, bool *has_glob,
 
             linc_string_free(&data);
             xclose(rfd);
-
-            get_wstat(&wev, pid, 0);
-            if (wev.type == PSIGNALED && wev.term_sig == SIGINT) {
-                sig_consume(SIGINT);
-                goto cleanup;
-            }
         } else if (tok->type == EXT_PROC_SUB) {
             ps_ast *ast = ast_acquire(&tok->str[2], tok->str_len - 2, true);
             if (!ast)
                 goto cleanup;
 
-            int rfd = shell_run_capture(ast, NULL);
+            int rfd = shell_run_capture(ast, nullptr);
             linc_string path = LINC_STRING_INIT;
 
             linc_string_appendf(&path, "/dev/fd/%d", rfd);

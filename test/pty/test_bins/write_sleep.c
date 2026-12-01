@@ -3,10 +3,7 @@
 #include <signal.h>
 #include <stdlib.h>
 
-static volatile sig_atomic_t sigint_caught = 0;
-
 static void sigint_handler(int _) {
-    sigint_caught = 1;
 }
 
 int main(void) {

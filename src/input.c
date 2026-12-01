@@ -523,7 +523,7 @@ static bool is_name(const char *text) {
         argv_free_free(&candidates);
     }
 
-    if (mp_str_lookup(&env.aliases, text, NULL) != -1)
+    if (mp_str_lookup(&env.aliases, text, nullptr) != -1)
         name_found = true;
 
     return name_found;

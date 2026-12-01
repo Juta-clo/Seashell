@@ -8,6 +8,9 @@
 #include "linc/string.h"
 #include "linc/log.h" // IWYU pragma: export
 
+#define FD_MOVE_CLOEXEC 1
+#define FD_MOVE_EXACT   2
+
 #define LOG_INFO(...) \
     linc_log_write(env.shell_log, LINC_LOG_INFO, LINC_SITE, __VA_ARGS__)
 
@@ -117,7 +120,7 @@ char *string_combine_n(const char *s1, const char *s2, size_t n,
 void trim_newlines(linc_string *data);
 void read_to_eof(int fd, linc_string *data);
 int fd_dup(int fd, bool cloexec);
-int fd_move(int fd1, int fd2, bool cloexec, bool replace);
+int fd_move(int fd1, int fd2, uint64_t falgs);
 int get_int(const char *arg, int *num, int flags);
 bool is_bin(const char *path);
 bool is_file(const char *path);

@@ -188,20 +188,20 @@ int fd_dup(int fd, bool cloexec) {
     return newfd;
 }
 
-int fd_move(int fd1, int fd2, bool cloexec, bool replace) {
+int fd_move(int fd1, int fd2, uint64_t flags) {
     if (fd1 == fd2) {
-        if (cloexec) {
-            int flags = fcntl(fd1, F_GETFD);
-            if (flags == -1)
+        if (flags & FD_MOVE_CLOEXEC) {
+            int fd_flags = fcntl(fd1, F_GETFD);
+            if (fd_flags == -1)
                 err_exit("fcntl");
 
-            if (cloexec) {
-                flags |= FD_CLOEXEC;
+            if (fd_flags & FD_MOVE_CLOEXEC) {
+                fd_flags |= FD_CLOEXEC;
             } else {
-                flags &= ~FD_CLOEXEC;
+                fd_flags &= ~FD_CLOEXEC;
             }
 
-            if (fcntl(fd1, F_SETFD, flags) == -1)
+            if (fcntl(fd1, F_SETFD, fd_flags) == -1)
                 err_exit("fcntl");
         }
 
@@ -210,15 +210,15 @@ int fd_move(int fd1, int fd2, bool cloexec, bool replace) {
 
     int newfd;
 
-    if (replace) {
-        int flags = (cloexec) ? O_CLOEXEC : 0;
+    if (flags & FD_MOVE_EXACT) {
+        int dup3_flags = (flags & FD_MOVE_CLOEXEC) ? O_CLOEXEC : 0;
 
-        if (dup3(fd1, fd2, flags) == -1)
+        if (dup3(fd1, fd2, dup3_flags) == -1)
             err_exit("dup3");
 
         newfd = fd2;
     } else {
-        int type = (cloexec) ? F_DUPFD_CLOEXEC : F_DUPFD;
+        int type = (flags & FD_MOVE_CLOEXEC) ? F_DUPFD_CLOEXEC : F_DUPFD;
 
         newfd = fcntl(fd1, type, fd2);
         if (newfd == -1)

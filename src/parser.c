@@ -107,7 +107,7 @@ static int expand_alias(const char *alias, const char *value) {
         return -1;
     }
 
-    if (mp_str_lookup(&env.aliases, value, NULL) != -1) {
+    if (mp_str_lookup(&env.aliases, value, nullptr) != -1) {
         ERR_MSG("on recursive alias expansion");
         lx_free(&alias_toks);
         return -1;

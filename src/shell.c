@@ -447,7 +447,7 @@ static int apply_redirs(da_ex_redir *redirs, bool main_shell) {
                 return -1;
             }
 
-            fd_move(fd, redir->io_num, false, true);
+            fd_move(fd, redir->io_num, FD_MOVE_EXACT);
         }
     }
 
@@ -772,10 +772,10 @@ static int run_pline(ps_pline *pline, bool bg, int jid) {
             env.subsh |= SUBSH_PIPE;
 
             if (!first)
-                fd_move(prev_rfd, STDIN_FILENO, false, true);
+                fd_move(prev_rfd, STDIN_FILENO, FD_MOVE_EXACT);
 
             if (!last) {
-                fd_move(next_pipe[1], STDOUT_FILENO, false, true);
+                fd_move(next_pipe[1], STDOUT_FILENO, FD_MOVE_EXACT);
                 xclose(next_pipe[0]);
             }
 
@@ -1052,8 +1052,10 @@ void process_signals(void) {
         LOG_INFO("SIGINT caught");
         sigint_caught = false;
 
-        printf("^C\n");
-        input_reset_line_state();
+        if (env.input) {
+            printf("^C\n");
+            input_reset_line_state();
+        }
     }
 
     if (sighup_caught) {
@@ -1091,23 +1093,64 @@ sh_status shell_run_file(const char *path, bool silent) {
     return status;
 }
 
+int shell_run_capture_internal(const ps_ast *ast) {
+    char template[] = "/tmp/sea-capture-XXXXXX";
+
+    int tempfd = mkstemp(template);
+    if (tempfd == -1)
+        err_exit("mkstemp");
+
+    xunlink(template);
+
+    int saved_jid = env.fg_jid;
+    int saved_tempfd = fd_dup(tempfd, true);
+    int saved_out = fd_dup(STDOUT_FILENO, true);
+
+    fd_move(tempfd, STDOUT_FILENO, FD_MOVE_EXACT);
+
+    int job_ctrl = env.job_ctrl;
+    env.job_ctrl = false;
+
+    sig_handler *ttou = sig_set_handler(SIGTTOU, SIG_IGN);
+    sig_handler *ttin = sig_set_handler(SIGTTIN, SIG_IGN);
+    sig_handler *tstp = sig_set_handler(SIGTSTP, SIG_IGN);
+
+    sh_status status = shell_run_ast(ast);
+    fd_move(saved_out, STDOUT_FILENO, FD_MOVE_EXACT);
+
+    if (lseek(saved_tempfd, 0, SEEK_SET) == (off_t)-1)
+        err_exit("lseek");
+
+    env.job_ctrl = job_ctrl;
+    env.fg_jid = saved_jid;
+
+    sig_set_handler(SIGTTOU, ttou);
+    sig_set_handler(SIGTTIN, ttin);
+    sig_set_handler(SIGTSTP, tstp);
+
+    if (status.intr) {
+        LOG_INFO("command substitution interrupted");
+        xclose(saved_tempfd);
+        return -1;
+    }
+
+    return saved_tempfd;
+}
+
 int shell_run_capture(const ps_ast *ast, int *pid) {
     int pipe_fd[2];
     xpipe(pipe_fd);
 
-    pipe_fd[0] = fd_move(
-        pipe_fd[0],
-        STATE_FD_PRIVATE_BASE,
-        false, false
-    );
+    pipe_fd[0] = fd_move(pipe_fd[0], STATE_FD_PRIVATE_BASE, 0);
 
     pid_t cpid = xfork();
 
     if (cpid == 0) {
         subshell_setup(SUBSH_ASYNC | SUBSH_CAPTURE);
         ignore_job_ctrl_signals();
+        env.job_ctrl = false;
 
-        fd_move(pipe_fd[1], STDOUT_FILENO, false, true);
+        fd_move(pipe_fd[1], STDOUT_FILENO, FD_MOVE_EXACT);
         xclose(pipe_fd[0]);
 
         sh_status status = shell_run_ast(ast);

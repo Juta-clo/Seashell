@@ -129,7 +129,8 @@ static void log_init(void) {
 
     if (opts[OPT_LOG_FD].found) {
         int logfd = opts[OPT_LOG_FD].val_int;
-        env.log_fd = fd_move(logfd, STATE_FD_LOG, true, true);
+        env.log_fd = fd_move(logfd, STATE_FD_LOG,
+                FD_MOVE_CLOEXEC | FD_MOVE_EXACT);
     } else if (opts[OPT_LOG_FILE].found) {
         int logfd = open(opts[OPT_LOG_FILE].val_str, LOG_FILE_OPTS, 0666);
         if (logfd == -1) {
@@ -137,7 +138,8 @@ static void log_init(void) {
             exit(EXIT_FAILURE);
         }
 
-        env.log_fd = fd_move(logfd, STATE_FD_LOG, true, true);
+        env.log_fd = fd_move(logfd, STATE_FD_LOG,
+                FD_MOVE_CLOEXEC | FD_MOVE_EXACT);
     }
 
 }
@@ -180,9 +182,9 @@ void drop_shell_fds(bool all) {
     if (env.saved_fds.size >= 3) {
         if (!all) {
             int *fds = &env.saved_fds.data[env.saved_fds.size - 3];
-            fds[0] = fd_move(fds[0], STDIN_FILENO, false, true);
-            fds[1] = fd_move(fds[1], STDOUT_FILENO, false, true);
-            fds[2] = fd_move(fds[2], STDERR_FILENO, false, true);
+            fds[0] = fd_move(fds[0], STDIN_FILENO, FD_MOVE_EXACT);
+            fds[1] = fd_move(fds[1], STDOUT_FILENO, FD_MOVE_EXACT);
+            fds[2] = fd_move(fds[2], STDERR_FILENO, FD_MOVE_EXACT);
             linc_array_delete(&env.saved_fds, env.saved_fds.size - 3, 3);
         } else {
             for (size_t i = 0; i < env.saved_fds.size; ++i)
@@ -216,7 +218,8 @@ void env_init(int argc, char *const *argv) {
 
     if (env.job_ctrl) {
         env.tty_fd = xopen("/dev/tty", O_RDWR | O_CLOEXEC);
-        env.tty_fd = fd_move(env.tty_fd, STATE_FD_TTY, true, true);
+        env.tty_fd = fd_move(env.tty_fd, STATE_FD_TTY,
+                FD_MOVE_CLOEXEC | FD_MOVE_EXACT);
 
         input_init(STATE_FD_TTY);
         input_set_suspend_mask(env.og_mask);

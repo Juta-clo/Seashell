@@ -33,6 +33,7 @@ typedef struct {
     int breaking;
     bool continuing;
     bool returning;
+    bool input;
 
     int tty_fd;
     struct termios tio;

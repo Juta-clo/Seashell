@@ -22,8 +22,12 @@ int main(int argc, char *const *argv) {
 
         config_get_prompt(&prompt);
 
+        env.input = true;
+
         if (!(line = input_get_line(prompt.cstr)))
             fatal("input_get_line: EOF/Error");
+
+        env.input = false;
 
         shell_run(line);
         process_signals();
