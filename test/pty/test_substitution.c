@@ -295,6 +295,29 @@ TEST(substitution, cmd_sub_with_quoted_prefix_and_suffix) {
     );
 }
 
+TEST(substitution, interrupting_substitution_in_pipeline) {
+    vt_send_str("$(sleep 100) | echo foo\n");
+    assert_term(2, 0,
+        PROMPT "$(sleep 100) | echo foo",
+        "foo"
+    );
+
+    vt_send_ch('c', VTERM_MOD_CTRL);
+    assert_term_clear(3, PROMPT_LEN,
+        PROMPT "$(sleep 100) | echo foo",
+        "foo",
+        "^C%s",
+        PROMPT
+    );
+
+    vt_send_str("echo $?\n");
+    assert_term_clear(2, PROMPT_LEN,
+        PROMPT "echo $?",
+        "0",
+        PROMPT
+    );
+}
+
 // NOLINTEND(bugprone-suspicious-missing-comma)
 
 /************ Test runner ************/
@@ -323,4 +346,5 @@ TEST_GROUP_RUNNER(substitution) {
     RUN_TEST_CASE(substitution, word_split_with_prefix_and_suffix);
     RUN_TEST_CASE(substitution, word_split_seq_program);
     RUN_TEST_CASE(substitution, cmd_sub_with_quoted_prefix_and_suffix);
+    RUN_TEST_CASE(substitution, interrupting_substitution_in_pipeline);
 }

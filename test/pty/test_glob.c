@@ -72,7 +72,7 @@ TEST(glob, glob_star_only) {
     vt_send_str("echo *\n");
     assert_term_clear(2, PROMPT_LEN,
         PROMPT "echo *",
-        "./a",
+        "a",
         PROMPT
     );
 
@@ -93,7 +93,7 @@ TEST(glob, prefix_match) {
     vt_send_str("echo he*\n");
     assert_term(2, PROMPT_LEN,
         PROMPT "echo he*",
-        "./hello",
+        "hello",
         PROMPT
     );
 }
@@ -106,7 +106,7 @@ TEST(glob, suffix_match) {
     vt_send_str("echo *rn\n");
     assert_term(2, PROMPT_LEN,
         PROMPT "echo *rn",
-        "./horn",
+        "horn",
         PROMPT
     );
 }
@@ -120,7 +120,7 @@ TEST(glob, suffix_and_prefix_match) {
     vt_send_str("echo *b*\n");
     assert_term(2, PROMPT_LEN,
         PROMPT "echo *b*",
-        "./aba",
+        "aba",
         PROMPT
     );
 }
@@ -133,7 +133,7 @@ TEST(glob, single_substring_match) {
     vt_send_str("echo *foo*\n");
     assert_term(2, PROMPT_LEN,
         PROMPT "echo *foo*",
-        "./boofooboo",
+        "boofooboo",
         PROMPT
     );
 }
@@ -147,7 +147,7 @@ TEST(glob, multiple_substring_match) {
     vt_send_str("echo *foo*bar*\n");
     assert_term(2, PROMPT_LEN,
         PROMPT "echo *foo*bar*",
-        "./XfooXbarX",
+        "XfooXbarX",
         PROMPT
     );
 }
@@ -161,7 +161,7 @@ TEST(glob, substring_and_prefix_match) {
     vt_send_str("echo foo*bar*\n");
     assert_term(2, PROMPT_LEN,
         PROMPT "echo foo*bar*",
-        "./fooXbarX",
+        "fooXbarX",
         PROMPT
     );
 }
@@ -175,7 +175,7 @@ TEST(glob, substring_and_suffix_match) {
     vt_send_str("echo *foo*bar\n");
     assert_term(2, PROMPT_LEN,
         PROMPT "echo *foo*bar",
-        "./XfooXbar",
+        "XfooXbar",
         PROMPT
     );
 }
@@ -191,7 +191,7 @@ TEST(glob, multiple_substring_prefix_suffix_match) {
     vt_send_str("echo foo*bar*bee*zoo\n");
     assert_term(2, PROMPT_LEN,
         PROMPT "echo foo*bar*bee*zoo",
-        "./fooXbarXbeeXzoo",
+        "fooXbarXbeeXzoo",
         PROMPT
     );
 }
@@ -325,7 +325,7 @@ TEST(glob, relative_dirent_works) {
     vt_send_str("echo a/b/../*\n");
     assert_term(2, PROMPT_LEN,
         PROMPT "echo a/b/../*",
-        "./a/b/../b ./a/b/../foo",
+        "a/b/../b a/b/../foo",
         PROMPT
     );
 }
@@ -387,6 +387,24 @@ TEST(glob, quoted_star_does_not_glob) {
     );
 }
 
+TEST(glob, word_parts_have_independent_glob_eligibility) {
+    vt_send_str("touch \\*foo xfoo; echo '*'f*o\n");
+    assert_term(2, PROMPT_LEN,
+        PROMPT "touch \\*foo xfoo; echo '*'f*o",
+        "*foo",
+        PROMPT
+    );
+}
+
+TEST(glob, escaped_glob_does_not_glob) {
+    vt_send_str("touch \\*foo xfoo; echo \\**\n");
+    assert_term(2, PROMPT_LEN,
+        PROMPT "touch \\*foo xfoo; echo \\**",
+        "*foo",
+        PROMPT
+    );
+}
+
 /************ Test runner ************/
 
 TEST_GROUP_RUNNER(glob) {
@@ -413,4 +431,6 @@ TEST_GROUP_RUNNER(glob) {
     RUN_TEST_CASE(glob, redirect_target_glob_ambiguous);
     RUN_TEST_CASE(glob, glob_immediately_after_variable);
     RUN_TEST_CASE(glob, quoted_star_does_not_glob);
+    RUN_TEST_CASE(glob, word_parts_have_independent_glob_eligibility);
+    RUN_TEST_CASE(glob, escaped_glob_does_not_glob);
 }

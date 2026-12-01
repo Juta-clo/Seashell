@@ -14,6 +14,7 @@ typedef enum {
     EXT_VARIABLE,
     EXT_CMD_SUB,
     EXT_PROC_SUB,
+    EXT_ESCAPED,
     EXT_ERROR,
 } ex_tok_type;
 
@@ -36,6 +37,12 @@ typedef struct {
     };
 } ex_redir;
 
+typedef struct {
+    char *pattern;
+    char *literal;
+} word_part;
+
+LINC_ARRAY_TYPE(da_word_part, word_part);
 LINC_ARRAY_TYPE(da_ex_tok, ex_tok);
 LINC_ARRAY_TYPE(da_ex_redir, ex_redir);
 
@@ -55,6 +62,8 @@ typedef struct {
             da_charp vals;
         };
     };
+
+    bool interrupted;
 } ex_res;
 
 void text_has_glob(char *text, size_t n, bool *has_glob);

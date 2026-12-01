@@ -213,7 +213,7 @@ static void complete_command(const char *cmd, da_charp *hits) {
         char *glob = candidates.data[i];
         da_charp path_hits;
 
-        glob_pattern(glob, strlen(glob), &path_hits);
+        glob_sys(glob, &path_hits);
 
         memcpy(
             linc_array_insert(hits, hits->size, path_hits.size),
@@ -250,11 +250,11 @@ static void escape_spaces(linc_string *str) {
     *str = out;
 }
 
-static void complete_file(const char *glob, const char *cli, da_charp *hits) {
-    glob_pattern(glob, strlen(glob), hits);
+static void complete_file(const char *glob, char *cli, da_charp *hits) {
+    glob_sys(glob, hits);
 
     for (size_t i = 0; i < hits->size; ++i) {
-        const char *orig = cli;
+        char *orig = cli;
         linc_string result = LINC_STRING_INIT;
         char *orig_copy = xstrdup(cli);
         char *hit_copy = hits->data[i];
@@ -485,7 +485,7 @@ static bool is_path(const char *text) {
     bool path_found = false;
 
     linc_string_appendf(&glob, "%s*", text);
-    glob_pattern(glob.cstr, glob.len, &hits);
+    glob_sys(glob.cstr, &hits);
 
     for (size_t i = 0; i < hits.size; ++i) {
         if (is_dir(hits.data[i]) || is_file(hits.data[i])) {
@@ -871,7 +871,7 @@ static void input_complete_hits(ps_info *info, da_charp *hits, bool log) {
     }
 }
 
-static bool input_completion_shadow(input_buf *ibuf) {
+[[maybe_unused]] static bool input_completion_shadow(input_buf *ibuf) {
     ASSERT(ibuf);
 
     if (input.comp.cycling)
@@ -927,11 +927,8 @@ static void input_update(bool add_shadow) {
     if (add_shadow) {
         char *shadow = history_get_shadow();
 
-        if (shadow) {
+        if (shadow)
             input_shadow(shadow, strlen(shadow), &ibuf);
-        } else if (completion_shadow) {
-            input_completion_shadow(&ibuf);
-        }
     }
 
     input.prompt_len = ibuf.prompt_len;

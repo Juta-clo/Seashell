@@ -11,7 +11,6 @@
 #include "parser.h"
 #include "expander.h"
 #include "path_glob.h"
-#include "sig_funcs.h"
 #include "utils.h"
 #include "variable.h"
 #include "state.h"
@@ -38,7 +37,7 @@ static void push_key(da_ex_tok *toks, const char *start, size_t n) {
     tok->str_len = n;
 }
 
-int ex_tokenize(const char *s, da_ex_tok *toks, bool perr, bool *has_glob) {
+int ex_tokenize(const char *s, da_ex_tok *toks, bool perr) {
     *toks = (da_ex_tok){0};
 
     ex_tok_type type = EXT_REGULAR;
@@ -48,8 +47,6 @@ int ex_tokenize(const char *s, da_ex_tok *toks, bool perr, bool *has_glob) {
     for (size_t i = 0; *c != '\0'; ++c, ++i) {
         if (*c == '\\') {
             try_push_tok(toks, start, c, type);
-            type = EXT_REGULAR;
-            start = c + 1;
 
             ++c;
             ++i;
@@ -57,11 +54,15 @@ int ex_tokenize(const char *s, da_ex_tok *toks, bool perr, bool *has_glob) {
             if (*c == '\0')
                 break;
 
+            type = EXT_ESCAPED;
+            start = c;
+
+            try_push_tok(toks, start, &c[1], type);
+            start = c + 1;
+            type = EXT_REGULAR;
+
             continue;
         }
-
-        if (has_glob && *c == '*')
-            *has_glob = true;
 
         if (*c == '~') {
             try_push_tok(toks, start, c, type);
@@ -113,10 +114,8 @@ int ex_tokenize(const char *s, da_ex_tok *toks, bool perr, bool *has_glob) {
     return 0;
 }
 
-static void split_words(const char *data, size_t n, da_charp *result,
-        bool *has_glob) {
+static void split_words(const char *data, size_t n, da_charp *result) {
     linc_string word = LINC_STRING_INIT;
-    bool escape_active = false;
 
     for (size_t i = 0; i < n; ++i) {
         if (data[i] == '\n' || data[i] == ' ') {
@@ -125,18 +124,6 @@ static void split_words(const char *data, size_t n, da_charp *result,
 
             word = LINC_STRING_INIT;
         } else if (data[i] != '\0') {
-            if (!escape_active) {
-                if (has_glob && data[i] == '*')
-                    *has_glob = true;
-
-                if (data[i] == '\\') {
-                    escape_active = true;
-                    continue;
-                }
-            } else {
-                escape_active = false;
-            }
-
             linc_string_push(&word, data[i]);
         }
     }
@@ -151,7 +138,7 @@ static void split_words(const char *data, size_t n, da_charp *result,
 static void expand_seg_input(ps_segment *seg, linc_string *out) {
     da_ex_tok toks = {0};
 
-    ex_tokenize(seg->raw, &toks, false, nullptr);
+    ex_tokenize(seg->raw, &toks, false);
 
     for (size_t i = 0; i < toks.size; ++i) {
         ex_tok *tok = &toks.data[i];
@@ -162,6 +149,8 @@ static void expand_seg_input(ps_segment *seg, linc_string *out) {
             if (var)
                 linc_string_append(out, var->value);
         } else if (tok->type == EXT_REGULAR) {
+            linc_string_append_n(out, tok->str, tok->str_len);
+        } else if (tok->type == EXT_ESCAPED) {
             linc_string_append_n(out, tok->str, tok->str_len);
         } else {
             linc_string_append_n(out, tok->str, tok->str_len);
@@ -196,52 +185,62 @@ void expand_word_input(ps_word *word) {
     word->arg = strdup_alloc(arg.cstr, &allo);
 }
 
-void text_has_glob(char *text, size_t n, bool *has_glob) {
-    if (!has_glob)
-        return;
+static char *escape_special(const char *str, size_t n) {
+    linc_string out = LINC_STRING_INIT;
 
-    bool escape_active = false;
+    for (size_t i = 0; i < n; ++i)
+        linc_string_appendf(&out, "\\%c", str[i]);
 
-    for (size_t i = 0; i < n; ++i) {
-        if (text[i] != '\0') {
-            if (!escape_active) {
-                if (text[i] == '*') {
-                    *has_glob = true;
-                    return;
-                }
+    if (out.cap == 0)
+        return xstrdup("");
 
-                if (text[i] == '\\') {
-                    escape_active = true;
-                    continue;
-                }
-            } else {
-                escape_active = false;
-            }
-        }
-    }
+    return out.cstr;
 }
 
-static void add_part(da_charp *parts, const char *new, size_t n, bool append) {
+static void add_part(da_word_part *parts, const char *new, size_t n,
+        bool append, bool glob) {
     if (!append || parts->size == 0) {
-        *linc_array_push(parts) = xstrndup(new, n);
+        word_part *part = linc_array_push(parts);
+        *part = (word_part){0};
+
+        part->literal = xstrndup(new, n);
+
+        if (!glob) {
+            part->pattern = escape_special(new, n);
+        } else {
+            part->pattern = xstrndup(new, n);
+        }
     } else {
-        char **part = &parts->data[parts->size - 1];
-        char *tmp = string_combine_n(*part, new, n, nullptr);
-        free(*part);
-        *part = tmp;
+        word_part *part = &parts->data[parts->size - 1];
+        char *add;
+        char *tmp;
+
+        tmp = string_combine_n(part->literal, new, n, nullptr);
+        free(part->literal);
+        part->literal = tmp;
+
+        if (!glob) {
+            add = escape_special(new, n);
+            tmp = string_combine_n(part->pattern, add, n * 2, nullptr);
+            free(add);
+        } else {
+            tmp = string_combine_n(part->pattern, new, n, nullptr);
+        }
+
+        free(part->pattern);
+        part->pattern = tmp;
     }
 }
 
-static int expand_seg(ps_segment *seg, da_charp *parts, bool *has_glob,
-        ex_res *res) {
+static int expand_seg(ps_segment *seg, da_word_part *parts, ex_res *res) {
     int status = -1;
     da_ex_tok toks = {0};
     linc_string data = LINC_STRING_INIT;
 
     if (parts->size == 0)
-        add_part(parts, "", 0, false);
+        add_part(parts, "", 0, false, (seg->quote == PS_Q_NONE));
 
-    if (ex_tokenize(seg->raw, &toks, true, has_glob) == -1)
+    if (ex_tokenize(seg->raw, &toks, true) == -1)
         goto cleanup;
 
     for (size_t i = 0; i < toks.size; ++i) {
@@ -249,19 +248,22 @@ static int expand_seg(ps_segment *seg, da_charp *parts, bool *has_glob,
         if (tok->type == EXT_VARIABLE) {
             sh_var *var = lookup_var_n(&env.vars, tok->str, tok->str_len);
             if (var) {
-                text_has_glob(var->value, strlen(var->value), has_glob);
-                add_part(parts, var->value, strlen(var->value), true);
+                add_part(parts, var->value, strlen(var->value), true,
+                        (seg->quote == PS_Q_NONE));
             }
         } else if (tok->type == EXT_REGULAR) {
-            add_part(parts, tok->str, tok->str_len, true);
+            add_part(parts, tok->str, tok->str_len, true,
+                    (seg->quote == PS_Q_NONE));
         } else if (tok->type == EXT_CMD_SUB) {
             ps_ast *ast = ast_acquire(&tok->str[2], tok->str_len - 2, true);
             if (!ast)
                 goto cleanup;
 
             int rfd = shell_run_capture_internal(ast);
-            if (rfd == -1)
+            if (rfd == -1) {
+                res->interrupted = true;
                 goto cleanup;
+            }
 
             read_to_eof(rfd, &data);
             trim_newlines(&data);
@@ -272,20 +274,22 @@ static int expand_seg(ps_segment *seg, da_charp *parts, bool *has_glob,
             if (seg->quote == PS_Q_NONE) {
                 da_charp split_res = {0};
 
-                split_words(data.cstr, data.len, &split_res, has_glob);
+                split_words(data.cstr, data.len, &split_res);
 
                 for (size_t i = 0; i < split_res.size; ++i) {
                     add_part(
                         parts,
                         split_res.data[i],
                         strlen(split_res.data[i]),
-                        (i == 0) ? true : false
+                        (i == 0) ? true : false,
+                        (seg->quote == PS_Q_NONE)
                     );
                 }
 
                 argv_free_free(&split_res);
             } else {
-                add_part(parts, data.cstr, data.len, true);
+                add_part(parts, data.cstr, data.len, true,
+                        (seg->quote == PS_Q_NONE));
             }
 
             linc_string_free(&data);
@@ -299,10 +303,13 @@ static int expand_seg(ps_segment *seg, da_charp *parts, bool *has_glob,
             linc_string path = LINC_STRING_INIT;
 
             linc_string_appendf(&path, "/dev/fd/%d", rfd);
-            add_part(parts, path.cstr, path.len, true);
+            add_part(parts, path.cstr, path.len, true,
+                    (seg->quote == PS_Q_NONE));
             linc_string_free(&path);
 
             *linc_array_push(&res->proc_sub_fds) = rfd;
+        } else if (tok->type == EXT_ESCAPED) {
+            add_part(parts, tok->str, tok->str_len, true, false);
         } else {
             fatal("unexpected ex_tok type");
         }
@@ -315,10 +322,20 @@ cleanup:
     return status;
 }
 
-int get_word_parts(ps_word *word, da_charp *parts, bool *has_glob, ex_res *res) {
+static void free_word_parts(da_word_part *parts) {
+    for (size_t i = 0; i < parts->size; ++i) {
+        free(parts->data[i].pattern);
+        free(parts->data[i].literal);
+    }
+
+    linc_array_free(parts);
+    *parts = (da_word_part){0};
+}
+
+static int get_word_parts(ps_word *word, da_word_part *parts, ex_res *res) {
     ASSERT(word);
 
-    *parts = (da_charp){0};
+    *parts = (da_word_part){0};
 
     /* initial variable expansion and concatenation */
 
@@ -326,12 +343,13 @@ int get_word_parts(ps_word *word, da_charp *parts, bool *has_glob, ex_res *res) 
         ps_segment *seg = &word->segments.data[i];
 
         if (seg->quote == PS_Q_SINGLE) {
-            add_part(parts, seg->raw, strlen(seg->raw), true);
+            add_part(parts, seg->raw, strlen(seg->raw), true,
+                    (seg->quote == PS_Q_NONE));
         } else if (seg->quote == PS_Q_DOUBLE) {
-            if (expand_seg(seg, parts, nullptr, res) == -1)
+            if (expand_seg(seg, parts, res) == -1)
                 goto fail;
         } else if (seg->quote == PS_Q_NONE) {
-            if (expand_seg(seg, parts, has_glob, res) == -1)
+            if (expand_seg(seg, parts, res) == -1)
                 goto fail;
         }
     }
@@ -339,44 +357,43 @@ int get_word_parts(ps_word *word, da_charp *parts, bool *has_glob, ex_res *res) 
     return 0;
 
 fail:
-    argv_free_free(parts);
+    free_word_parts(parts);
     return -1;
 }
 
 int expand_word(ps_word *word, da_charp *args, ex_res *res) {
     ASSERT(word);
 
-    da_charp parts = {0};
-    bool has_glob = false;
+    da_word_part parts = {0};
 
-    if (get_word_parts(word, &parts, &has_glob, res) == -1)
+    if (get_word_parts(word, &parts, res) == -1)
         return -1;
 
     if (word->segments.size == 1 &&
         word->segments.data[0].quote == PS_Q_NONE &&
-        parts.size == 1 && STREQ(parts.data[0], ""))
+        parts.size == 1 && STREQ(parts.data[0].pattern, ""))
     {
-        argv_free_free(&parts);
+        free_word_parts(&parts);
         return 0;
     }
 
     for (size_t i = 0; i < parts.size; ++i) {
         da_charp hits = {0};
-        char *part = parts.data[i];
+        word_part *part = &parts.data[i];
 
-        if (has_glob)
-            glob_pattern(part, strlen(part), &hits);
+        int n = glob_sys(part->pattern, &hits);
 
-        for (size_t y = 0; y < hits.size; ++y)
-            *linc_array_push(args) = xstrdup(hits.data[y]);
-
-        if (hits.size == 0)
-            *linc_array_push(args) = xstrdup(part);
+        if (n == -1) {
+            *linc_array_push(args) = xstrdup(part->literal);
+        } else {
+            for (size_t y = 0; y < hits.size; ++y)
+                *linc_array_push(args) = xstrdup(hits.data[y]);
+        }
 
         argv_free_free(&hits);
     }
 
-    argv_free_free(&parts);
+    free_word_parts(&parts);
     return 0;
 }
 
@@ -384,17 +401,15 @@ int expand_target(ps_word *word, ex_redir *redir, ex_res *res) {
     ASSERT(word);
 
     int rv = -1;
-    bool has_glob = false;
-
-    da_charp parts = {0};
+    da_word_part parts = {0};
     da_charp hits = {0};
 
-    if (get_word_parts(word, &parts, &has_glob, res) == -1)
+    if (get_word_parts(word, &parts, res) == -1)
         return -1;
 
     if (word->segments.size == 1 &&
         word->segments.data[0].quote == PS_Q_NONE &&
-        parts.size == 1 && STREQ(parts.data[0], ""))
+        parts.size == 1 && STREQ(parts.data[0].pattern, ""))
     {
         err_msg("ambiguous redirect");
         goto cleanup;
@@ -407,21 +422,23 @@ int expand_target(ps_word *word, ex_redir *redir, ex_res *res) {
 
     /* globbing */
 
-    if (has_glob) {
-        glob_pattern(parts.data[0], strlen(parts.data[0]), &hits);
+    int n = glob_sys(parts.data[0].pattern, &hits);
 
-        if (hits.size > 1) {
-            err_msg("ambiguous redirect");
-            goto cleanup;
-        }
+    if (n > 1) {
+        err_msg("ambiguous redirect");
+        goto cleanup;
     }
 
-    redir->target = xstrdup((hits.size == 1) ? hits.data[0] : parts.data[0]);
+    if (n == -1) {
+        redir->target = xstrdup(parts.data[0].literal);
+    } else {
+        redir->target = xstrdup(hits.data[0]);
+    }
 
     rv = 0;
 
 cleanup:
-    argv_free_free(&parts);
+    free_word_parts(&parts);
     argv_free_free(&hits);
     return rv;
 }
@@ -464,7 +481,6 @@ int expand_cmd(ps_cmd *cmd, ex_res *res) {
     return 0;
 
 fail:
-    expand_free(res);
     return -1;
 }
 

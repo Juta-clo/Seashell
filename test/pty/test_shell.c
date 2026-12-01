@@ -2178,16 +2178,25 @@ TEST(shell, return_from_while_condition_propagates_status) {
     );
 }
 
-IGNORE_TEST(shell, command_sub_interrupt_inside_function_redirection) {
+TEST(shell, command_sub_interrupt_inside_function_redirection) {
     vt_send_str("foo() { echo foo } >$(sleep 100); foo\n");
     assert_term(1, 0,
         PROMPT "foo() { echo foo } >$(sleep 100); foo"
     );
 
+    test_pump_ms(3);
+
     vt_send_ch('c', VTERM_MOD_CTRL);
-    assert_term(2, PROMPT_LEN,
+    assert_term_clear(2, PROMPT_LEN,
         PROMPT "foo() { echo foo } >$(sleep 100); foo",
-        "^C",
+        "^C%s",
+        PROMPT
+    );
+
+    vt_send_str("echo $?\n");
+    assert_term(2, PROMPT_LEN,
+        PROMPT "echo $?",
+        "130",
         PROMPT
     );
 }

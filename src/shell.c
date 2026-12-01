@@ -609,8 +609,14 @@ static sh_status run_func(ps_cmd *cmd, const ex_res *res, bool main_shell) {
     da_charp current = create_param_list(res->argc, res->argv.data);
     set_param_list(&current);
 
-    if (expand_cmd(cmd, &func_res) == -1)
+    if (expand_cmd(cmd, &func_res) == -1) {
+        if (func_res.interrupted) {
+            status.intr = true;
+            status.val = SIGINT + 128;
+        }
+
         goto cleanup;
+    }
 
     if (apply_redirs(&func_res.redirs, main_shell) == -1)
         goto cleanup;
@@ -666,12 +672,13 @@ static int run_simple(ex_res *res) {
     }
 }
 
-static int run_pline(ps_pline *pline, bool bg, int jid) {
+static int run_pline(ps_pline *pline, bool bg, int jid, bool *intr) {
     int rv = -1;
     ps_cmd *cmd = &pline->cmds.data[0];
     sh_builtin *builtin = nullptr;
     void *func = nullptr;
     ex_res res = {0};
+    *intr = false;
 
     bool expand_in_main = (
         (!bg || (env.subsh & SUBSH_ASYNC)) &&
@@ -679,9 +686,14 @@ static int run_pline(ps_pline *pline, bool bg, int jid) {
         (cmd->kind != PS_CMD_SUBSH)
     );
 
-    if (expand_in_main && (cmd->kind != PS_CMD_FUNC))
-        if (expand_cmd(cmd, &res) == -1)
+    if (expand_in_main && (cmd->kind != PS_CMD_FUNC)) {
+        if (expand_cmd(cmd, &res) == -1) {
+            if (res.interrupted)
+                *intr = true;
+
             goto cleanup;
+        }
+    }
 
     bool run_in_main = (
         (expand_in_main) && (cmd->kind != PS_CMD_SIMPLE ||
@@ -967,8 +979,10 @@ sh_status shell_run_chain(ps_chain *chain) {
         if (!chain->bg && !env.subsh && env.job_ctrl)
             xtcgetattr(env.tty_fd, &env.tio);
 
-        if (run_pline(&andor->pline, chain->bg, env.fg_jid) == -1) {
-            if (last_interrupted()) {
+        bool intr;
+
+        if (run_pline(&andor->pline, chain->bg, env.fg_jid, &intr) == -1) {
+            if (intr) {
                 status.val = SIGINT + 128;
                 status.intr = true;
             } else {

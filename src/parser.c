@@ -375,7 +375,7 @@ static int parse_while(ps_cmd *cmd) {
 
     tok_advance();
 
-    if (parse_ast(&cmd->while_st.cond, LX_TOK_RPAREN) == -1)
+    if (parse_ast(&cmd->while_st.cond, LX_TOK_LBRACE) == -1)
         return -1;
 
     if (tok_expect(LX_TOK_LBRACE) == -1)

@@ -501,6 +501,20 @@ static sh_status run_wait_builtin(int argc, char **argv, shell_env *env) {
     return status;
 }
 
+static sh_status run_true_builtin(int argc, char **argv, shell_env *_) {
+    if (validate_argc(argv[0], argc, 0, 0) == -1)
+        return STATUS_FAIL;
+
+    return STATUS_SUCCESS;
+}
+
+static sh_status run_false_builtin(int argc, char **argv, shell_env *_) {
+    if (validate_argc(argv[0], argc, 0, 0) == -1)
+        return STATUS_FAIL;
+
+    return STATUS_FAIL;
+}
+
 static sh_builtin builtins[BUILTIN_COUNT] = {
     { .name = "exit", .func = run_exit_builtin },
     { .name = "cd", .func = run_cd_builtin },
@@ -518,7 +532,9 @@ static sh_builtin builtins[BUILTIN_COUNT] = {
     { .name = "continue", .func = run_continue_builtin },
     { .name = "return", .func = run_return_builtin },
     { .name = "source", .func = run_source_builtin },
-    { .name = "wait", .func = run_wait_builtin }
+    { .name = "wait", .func = run_wait_builtin },
+    { .name = "true", .func = run_true_builtin },
+    { .name = "false", .func = run_false_builtin }
 };
 
 sh_builtin *get_builtin(const char *arg) {
