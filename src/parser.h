@@ -26,6 +26,7 @@ typedef enum {
     PS_CMD_WHILE,
     PS_CMD_FOR,
     PS_CMD_FUNC,
+    PS_CMD_SWITCH,
 } ps_cmd_kind;
 
 typedef enum {
@@ -57,6 +58,8 @@ typedef struct ps_if_part ps_if_part;
 typedef struct ps_while ps_while;
 typedef struct ps_for ps_for;
 typedef struct ps_func ps_func;
+typedef struct ps_switch ps_switch;
+typedef struct ps_case ps_case;
 
 LINC_ARRAY_TYPE(da_segment, ps_segment);
 LINC_ARRAY_TYPE(da_word, ps_word);
@@ -66,6 +69,7 @@ LINC_ARRAY_TYPE(da_andor, ps_andor);
 LINC_ARRAY_TYPE(da_ast, ps_ast);
 LINC_ARRAY_TYPE(da_chain, ps_chain);
 LINC_ARRAY_TYPE(da_if_part, ps_if_part);
+LINC_ARRAY_TYPE(da_case, ps_case);
 
 struct ps_simple {
     da_word words;
@@ -136,6 +140,16 @@ struct ps_func {
     ps_ast body;
 };
 
+struct ps_case {
+    da_word patterns;
+    ps_ast body;
+};
+
+struct ps_switch {
+    ps_word expr;
+    da_case cases;
+};
+
 struct ps_cmd {
     ps_cmd_kind kind;
     da_redir redirs;
@@ -148,6 +162,7 @@ struct ps_cmd {
         ps_if if_st;
         ps_while while_st;
         ps_for for_st;
+        ps_switch switch_st;
 
         struct {
             ps_func func;

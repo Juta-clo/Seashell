@@ -13,6 +13,8 @@ typedef enum {
     LX_SP_WHILE,
     LX_SP_NEGATE,
     LX_SP_FOR,
+    LX_SP_SWITCH,
+    LX_SP_CASE,
 } lx_special;
 
 typedef enum {
@@ -50,7 +52,7 @@ typedef enum {
     LX_OK,
     LX_ERRNOENDQUOTE,
     LX_ERREMPTYESC,
-    LX_ERRMISSINGPARAEN
+    LX_ERRMISSINGDLIM
 } lx_status;
 
 typedef enum {

@@ -595,8 +595,8 @@ static void highlight_command(ps_word *word, input_buf *ibuf, int start_i) {
     add_highlight(start, end, fg, -1, bold, under, ibuf, start_i);
 }
 
-static void highlight_arg(ps_word *word, bool redir, input_buf *ibuf,
-        int start_i, const char *str) {
+static void highlight_arg(ps_word *word, input_buf *ibuf,
+        int start_i, const char *str, bool hl_opt) {
     bool path_found = is_path(word->arg);
 
     for (size_t i = 0; i < word->segments.size; ++i) {
@@ -612,7 +612,7 @@ static void highlight_arg(ps_word *word, bool redir, input_buf *ibuf,
             start = seg->i;
             end = seg->i + (seg->n - 1);
 
-            if (!redir) {
+            if (hl_opt) {
                 if (seg->raw[0] == '-' && seg->raw[1] != '-')
                     fg = PRINTTY_CYAN;
 
@@ -685,16 +685,19 @@ void input_highlight(input_buf *ibuf, char *line, size_t n, int start_i) {
                     tok->spec != LX_SP_SIMPLE && !pinfo.word)) {
                 input_highlight_tok(tok->i, tok->i + (tok->n - 1), tok->kind,
                         ibuf, start_i);
-            } else {
+            } else if (pinfo.word) {
                 if (pinfo.kinds & PS_INFO_NAME) {
                     expand_word_input(pinfo.word);
                     highlight_command(pinfo.word, ibuf, start_i);
                 } else if (pinfo.kinds & PS_INFO_REDIR) {
                     expand_word_input(pinfo.word);
-                    highlight_arg(pinfo.word, true, ibuf, start_i, line);
+                    highlight_arg(pinfo.word, ibuf, start_i, line, false);
                 } else if (pinfo.kinds & PS_INFO_ARG) {
                     expand_word_input(pinfo.word);
-                    highlight_arg(pinfo.word, false, ibuf, start_i, line);
+                    highlight_arg(pinfo.word, ibuf, start_i, line, true);
+                } else {
+                    expand_word_input(pinfo.word);
+                    highlight_arg(pinfo.word, ibuf, start_i, line, false);
                 }
             }
         }

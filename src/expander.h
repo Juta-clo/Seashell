@@ -42,9 +42,15 @@ typedef struct {
     char *literal;
 } word_part;
 
+typedef struct {
+    da_charp patterns;
+    ps_ast *body;
+} ex_case;
+
 LINC_ARRAY_TYPE(da_word_part, word_part);
 LINC_ARRAY_TYPE(da_ex_tok, ex_tok);
 LINC_ARRAY_TYPE(da_ex_redir, ex_redir);
+LINC_ARRAY_TYPE(da_ex_case, ex_case);
 
 typedef struct {
     ps_cmd_kind kind;
@@ -60,6 +66,11 @@ typedef struct {
         struct {
             char *ind;
             da_charp vals;
+        };
+
+        struct {
+            char *expr;
+            da_ex_case cases;
         };
     };
 

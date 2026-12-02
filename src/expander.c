@@ -459,6 +459,35 @@ int expand_cmd(ps_cmd *cmd, ex_res *res) {
         for (size_t i = 0; i < cmd->for_st.vals.size; ++i)
             if (expand_word(&cmd->for_st.vals.data[i], &res->vals, res) == -1)
                 goto fail;
+    } else if (cmd->kind == PS_CMD_SWITCH) {
+        da_charp expr_parts = {0};
+
+        if (expand_word(&cmd->switch_st.expr, &expr_parts, res) == -1)
+            goto fail;
+
+        if (expr_parts.size != 1) {
+            err_msg("ambiguous switch expression");
+            argv_free_free(&expr_parts);
+            goto fail;
+        }
+
+        res->expr = xstrdup(expr_parts.data[0]);
+        argv_free_free(&expr_parts);
+
+        for (size_t i = 0; i < cmd->switch_st.cases.size; ++i) {
+            ps_case *case_st = &cmd->switch_st.cases.data[i];
+            ex_case *case_data = linc_array_push(&res->cases);
+            *case_data = (ex_case){0};
+
+            for (size_t y = 0; y < case_st->patterns.size; ++y) {
+                ps_word *pattern = &case_st->patterns.data[y];
+
+                if (expand_word(pattern, &case_data->patterns, res) == -1)
+                    goto fail;
+            }
+
+            case_data->body = &case_st->body;
+        }
     }
 
     for (size_t i = 0;  i < cmd->redirs.size; ++i) {
@@ -495,11 +524,17 @@ void expand_free(ex_res *res) {
     linc_array_free(&res->proc_sub_fds);
     linc_array_free(&res->redirs);
 
-    if (res->kind == PS_CMD_SIMPLE)
+    if (res->kind == PS_CMD_SIMPLE) {
         argv_free_free(&res->argv);
-    else if (res->kind == PS_CMD_FOR) {
+    } else if (res->kind == PS_CMD_FOR) {
         free(res->ind);
         argv_free_free(&res->vals);
+    } else if (res->kind == PS_CMD_SWITCH) {
+        for (size_t i = 0; i < res->cases.size; ++i)
+            argv_free_free(&res->cases.data[i].patterns);
+
+        linc_array_free(&res->cases);
+        free(res->expr);
     }
 
     *res = (ex_res){0};

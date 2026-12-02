@@ -1,4 +1,5 @@
 #include <errno.h>
+#include <fnmatch.h>
 
 #include "shell.h"
 #include "builtins.h"
@@ -146,6 +147,31 @@ char *make_redir_str(ps_redir *redir) {
     return redir_str;
 }
 
+char *make_case_str(ps_case *case_st) {
+    linc_string out = LINC_STRING_INIT;
+
+    linc_string_append(&out, "case ");
+
+    for (size_t i = 0; i < case_st->patterns.size; ++i) {
+        char *word_str = make_word_str(&case_st->patterns.data[i]);
+        linc_string_appendf(&out, "%s", word_str);
+        free(word_str);
+
+        if (i != case_st->patterns.size - 1)
+            linc_string_append(&out, " ");
+    }
+
+    linc_string_append(&out, "; ");
+
+    char *ast_str = make_ast_str(&case_st->body);
+    linc_string_append(&out, ast_str);
+    free(ast_str);
+
+    char *case_str = xstrdup(out.cstr);
+    linc_string_free(&out);
+    return case_str;
+}
+
 char *make_cmd_str(ps_cmd *cmd) {
     linc_string out = LINC_STRING_INIT;
 
@@ -207,6 +233,18 @@ char *make_cmd_str(ps_cmd *cmd) {
         char *ast_str = make_ast_str(&cmd->func.body);
         linc_string_appendf(&out, "%s() { %s }", cmd->func.name, ast_str);
         free(ast_str);
+    } else if (cmd->kind == PS_CMD_SWITCH) {
+        char *word_str = make_word_str(&cmd->switch_st.expr);
+        linc_string_appendf(&out, "switch %s { ", word_str);
+        free(word_str);
+
+        for (size_t i = 0; i < cmd->switch_st.cases.size; ++i) {
+            char *case_str = make_case_str(&cmd->switch_st.cases.data[i]);
+            linc_string_appendf(&out, "%s", case_str);
+            free(case_str);
+        }
+
+        linc_string_append(&out, " }");
     } else {
         fatal("unexpected command type");
     }
@@ -567,6 +605,39 @@ static sh_status run_for(ex_res *res, ps_for *for_st) {
     return status;
 }
 
+static sh_status run_switch(ex_res *res) {
+    sh_status status = {0};
+
+    int fnmatch_opts = 0;
+
+#ifdef FNM_EXTMATCH
+    fnmatch_opts |= FNM_EXTMATCH;
+#endif
+
+    for (size_t i = 0; i < res->cases.size; ++i) {
+        ex_case *case_st = &res->cases.data[i];
+
+        for (size_t y = 0; y < case_st->patterns.size; ++y) {
+            char *pattern = case_st->patterns.data[y];
+
+            int rv = fnmatch(pattern, res->expr, fnmatch_opts);
+            if (rv != FNM_NOMATCH) {
+                if (rv != 0) {
+                    err_msg("fnmatch: fatal error");
+                    status = STATUS_FAIL;
+                } else {
+                    status = shell_run_ast(case_st->body);
+                }
+
+                goto done;
+            }
+        }
+    }
+
+done:
+    return status;
+}
+
 void set_param_list(da_charp *params) {
     for (size_t i = 0; i < params->size; ++i) {
         char *param = params->data[i];
@@ -729,6 +800,9 @@ static int run_pline(ps_pline *pline, bool bg, int jid, bool *intr) {
                 case PS_CMD_BGROUP:
                     status = shell_run_ast(&cmd->bgroup);
                     break;
+                case PS_CMD_SWITCH:
+                    status = run_switch(&res);
+                    break;
                 default:
                     fatal("unexpected command type: %d", cmd->kind);
                 }
@@ -824,6 +898,9 @@ static int run_pline(ps_pline *pline, bool bg, int jid, bool *intr) {
                 break;
             case PS_CMD_BGROUP:
                 status = shell_run_ast(&cmd->bgroup);
+                break;
+            case PS_CMD_SWITCH:
+                status = run_switch(&res);
                 break;
             default:
                 fatal("unexpected command type");

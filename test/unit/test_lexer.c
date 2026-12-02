@@ -104,6 +104,12 @@ TEST_GROUP(lexer);
 #define SPEC_NEGATE(_i, _n) \
     WORD_SP(_i, _n, LX_SP_NEGATE, "!")
 
+#define SPEC_SWITCH(_i, _n) \
+    WORD_SP(_i, _n, LX_SP_SWITCH, "switch")
+
+#define SPEC_CASE(_i, _n) \
+    WORD_SP(_i, _n, LX_SP_CASE, "case")
+
 #define TOKS(...) \
     EXP_DA(da_tok, lx_tok, __VA_ARGS__)
 
@@ -819,7 +825,7 @@ TEST(lexer, command_substitution_incomplete) {
         WORD_SIMPLE("$(abc", I(0), N(5)),
     );
 
-    validate_fail("$(abc", &exp, LX_ERRMISSINGPARAEN);
+    validate_fail("$(abc", &exp, LX_ERRMISSINGDLIM);
 }
 
 TEST(lexer, command_substitution_after_string) {
@@ -884,7 +890,7 @@ TEST(lexer, process_substitution_incomplete) {
         WORD_SIMPLE("<(abc", I(0), N(5)),
     );
 
-    validate_fail("<(abc", &exp, LX_ERRMISSINGPARAEN);
+    validate_fail("<(abc", &exp, LX_ERRMISSINGDLIM);
 }
 
 TEST(lexer, process_substitution_after_string) {
@@ -973,9 +979,11 @@ TEST(lexer, if_statment_is_classified) {
         SPEC_FOR(I(9), N(3)),
         SPEC_ELSE(I(13), N(4)),
         SPEC_NEGATE(I(18), N(1)),
+        SPEC_CASE(I(20), N(4)),
+        SPEC_SWITCH(I(25), N(6)),
     );
 
-    validate("if while for else !", &exp);
+    validate("if while for else ! case switch", &exp);
 }
 
 TEST(lexer, special_word_not_classified_if_multiple_parts) {

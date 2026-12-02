@@ -2302,6 +2302,127 @@ TEST(shell, negation_after_first_command) {
     );
 }
 
+TEST(shell, case_statement) {
+    vt_send_str("switch foo { case bar; echo bar; case foo; echo foo }\n");
+    assert_term(2, PROMPT_LEN,
+        PROMPT "switch foo { case bar; echo bar; case foo; echo foo }",
+        "foo",
+        PROMPT
+    );
+}
+
+TEST(shell, case_statement_with_no_pattern) {
+    vt_send_str("switch foo { case; echo bad; }; echo $?\n");
+    assert_term(2, PROMPT_LEN,
+        PROMPT "switch foo { case; echo bad; }; echo $?",
+        "0",
+        PROMPT
+    );
+}
+
+TEST(shell, case_statement_with_multiple_patterns) {
+    vt_send_str("switch foo { case bar foo; echo good; }; echo $?\n");
+    assert_term(3, PROMPT_LEN,
+        PROMPT "switch foo { case bar foo; echo good; }; echo $?",
+        "good",
+        "0",
+        PROMPT
+    );
+}
+
+TEST(shell, case_statement_with_cmd_substitution) {
+    vt_send_str("switch foo { case $(echo bar foo); echo good; }; echo $?\n");
+    assert_term(3, PROMPT_LEN,
+        PROMPT "switch foo { case $(echo bar foo); echo good; }; echo $?",
+        "good",
+        "0",
+        PROMPT
+    );
+}
+
+TEST(shell, switch_statement_with_no_matches_return_success) {
+    char *str = PROMPT
+        "switch foo { "
+        "case fbar; "
+            "echo bar; "
+        "case baz; "
+            "echo baz; "
+        "case fop; "
+            "echo fop; "
+        "}; "
+        "echo $?";
+
+    vt_send_str(&str[2]);
+    vt_send_str("\n");
+
+    assert_term(2, PROMPT_LEN,
+        str,
+        "0",
+        PROMPT
+    );
+}
+
+TEST(shell, case_statement_with_glob) {
+    char *str = PROMPT
+        "switch file.txt { "
+        "case '*.md'; "
+            "echo markdown; "
+        "case '*.txt'; "
+            "echo text; "
+        "}; "
+        "echo $?";
+
+    vt_send_str(&str[2]);
+    vt_send_str("\n");
+
+    assert_term(3, PROMPT_LEN,
+        str,
+        "text",
+        "0",
+        PROMPT
+    );
+}
+
+TEST(shell, case_statement_default_catcher) {
+    char *str = PROMPT
+        "switch file.sea { "
+        "case '*.txt'; "
+            "echo text; "
+        "case '*'; "
+            "echo unknown; "
+        "}; "
+        "echo $?";
+
+    vt_send_str(&str[2]);
+    vt_send_str("\n");
+
+    assert_term(3, PROMPT_LEN,
+        str,
+        "unknown",
+        "0",
+        PROMPT
+    );
+}
+
+TEST(shell, multiple_switch_expressions_are_rejected) {
+    char *str = PROMPT
+        "switch $(echo a b) { "
+        "case '*.txt'; "
+            "echo text; "
+        "}; "
+        "echo $?";
+
+    vt_send_str(&str[2]);
+    vt_send_str("\n");
+
+    assert_term(3, PROMPT_LEN,
+        str,
+        "sea: ambiguous switch expression",
+        "1",
+        PROMPT
+    );
+}
+
 // NOLINTEND(bugprone-suspicious-missing-comma)
 
 /************ Test runner ************/
@@ -2446,4 +2567,12 @@ TEST_GROUP_RUNNER(shell) {
     RUN_TEST_CASE(shell, break_number_is_capped_to_loop_level);
     RUN_TEST_CASE(shell, negating_pipeline);
     RUN_TEST_CASE(shell, negation_after_first_command);
+    RUN_TEST_CASE(shell, case_statement);
+    RUN_TEST_CASE(shell, case_statement_with_no_pattern);
+    RUN_TEST_CASE(shell, case_statement_with_multiple_patterns);
+    RUN_TEST_CASE(shell, case_statement_with_cmd_substitution);
+    RUN_TEST_CASE(shell, switch_statement_with_no_matches_return_success);
+    RUN_TEST_CASE(shell, case_statement_with_glob);
+    RUN_TEST_CASE(shell, case_statement_default_catcher);
+    RUN_TEST_CASE(shell, multiple_switch_expressions_are_rejected);
 }

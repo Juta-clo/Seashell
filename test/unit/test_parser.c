@@ -37,6 +37,7 @@ TEST_GROUP(parser);
 #define ANDORS(...)   EXP_DA(da_andor, ps_andor, __VA_ARGS__)
 #define CHAINS(...)   EXP_DA(da_chain, ps_chain, __VA_ARGS__)
 #define IF_PARTS(...) EXP_DA(da_if_part, ps_if_part, __VA_ARGS__)
+#define CASES(...)    EXP_DA(da_case, ps_case, __VA_ARGS__)
 
 #define SEGMENT(_i, _n, _raw, _quote) \
     ((ps_segment){ .i = _i, .n = _n, .raw = (_raw), .quote = (_quote) })
@@ -103,6 +104,23 @@ TEST_GROUP(parser);
             .body = _body \
         }, \
         .redirs = (REDIRS(__VA_ARGS__)), \
+    })
+
+#define CASE(_body, ...) \
+    ((ps_case){ \
+        .body = _body, \
+        .patterns = WORDS(__VA_ARGS__), \
+    })
+
+#define CMD_SWITCH(_i, _n, _expr, ...) \
+    ((ps_cmd) { \
+        .i = _i, \
+        .n = _n, \
+        .kind = PS_CMD_SWITCH, \
+        .switch_st = (ps_switch){ \
+            .expr = _expr, \
+            .cases = CASES(__VA_ARGS__), \
+        }, \
     })
 
 #define ELSE_PART(_body) \
@@ -288,6 +306,21 @@ static void validate_if_parts(const da_if_part *exp, const da_if_part *act) {
     }
 }
 
+static void validate_case(const ps_case *exp, const ps_case *act) {
+    validate_words(&exp->patterns, &act->patterns);
+    validate_ast(&exp->body, &act->body);
+}
+
+static void validate_cases(const da_case *exp, const da_case *act) {
+    TEST_ASSERT_EQUAL_size_t(exp->size, act->size);
+
+    for (size_t i = 0; i < act->size; ++i) {
+        const ps_case *exp_case = &exp->data[i];
+        const ps_case *case_st = &act->data[i];
+        validate_case(exp_case, case_st);
+    }
+}
+
 static void validate_cmd(const ps_cmd *exp, const ps_cmd *act) {
     TEST_ASSERT_EQUAL_INT(exp->i, act->i);
     TEST_ASSERT_EQUAL_INT(exp->n, act->n);
@@ -315,6 +348,10 @@ static void validate_cmd(const ps_cmd *exp, const ps_cmd *act) {
         validate_ast(&exp->for_st.body, &act->for_st.body);
         validate_word(&exp->for_st.ind, &act->for_st.ind);
         validate_words(&exp->for_st.vals, &act->for_st.vals);
+    } else if (exp->kind == PS_CMD_SWITCH) {
+        TEST_ASSERT_EQUAL(PS_CMD_SWITCH, act->kind);
+        validate_word(&exp->switch_st.expr, &act->switch_st.expr);
+        validate_cases(&exp->switch_st.cases, &act->switch_st.cases);
     } else {
         TEST_FAIL_MESSAGE("unexpected command type");
     }
@@ -1653,6 +1690,12 @@ TEST(parser, multiple_pipeline_negations) {
 
     validate("! ! ! foo", &exp);
 
+    if (expected_ast.allo.ctx)
+        ps_free(&expected_ast);
+
+    lx_free(&expected_tokens);
+    mp_free(&env.aliases);
+
     exp = AST(CHAIN(I(0), N(11), SYNC,
         NOIF(I(0), N(11),
             CMD_SIMPLE(I(8), N(3), "foo")
@@ -1662,6 +1705,46 @@ TEST(parser, multiple_pipeline_negations) {
 
     validate("! ! ! ! foo", &exp);
 }
+
+TEST(parser, parse_switch_statement) {
+    ps_ast case_body = AST(CHAIN(I(23), N(4), SYNC,
+        NOIF(I(23), N(4), CMD_SIMPLE(I(23), N(4), "true"))
+    ));
+
+    ps_ast exp = AST(CHAIN(I(0), N(29), SYNC,
+        NOIF(I(0), N(29),
+            CMD_SWITCH(I(0), N(29),
+                WORD_SIMPLE(I(7), N(3), "foo"),
+                CASE(case_body, WORD_SIMPLE(I(18), N(3), "bar"))
+            )
+        ),
+    ));
+
+    validate("switch foo { case bar; true }", &exp);
+}
+
+TEST(parser, parse_switch_statement_with_multiple_cases) {
+    ps_ast case_body = AST(CHAIN(I(23), N(4), SYNC,
+        NOIF(I(23), N(4), CMD_SIMPLE(I(23), N(4), "true"))
+    ));
+
+    ps_ast case_body2 = AST(CHAIN(I(39), N(5), SYNC,
+        NOIF(I(39), N(5), CMD_SIMPLE(I(39), N(5), "false"))
+    ));
+
+    ps_ast exp = AST(CHAIN(I(0), N(46), SYNC,
+        NOIF(I(0), N(46),
+            CMD_SWITCH(I(0), N(46),
+                WORD_SIMPLE(I(7), N(3), "foo"),
+                CASE(case_body, WORD_SIMPLE(I(18), N(3), "bar")),
+                CASE(case_body2, WORD_SIMPLE(I(34), N(3), "foo")),
+            )
+        ),
+    ));
+
+    validate("switch foo { case bar; true; case foo; false }", &exp);
+}
+
 /************ Test runner ************/
 
 TEST_GROUP_RUNNER(parser) {
@@ -1745,4 +1828,6 @@ TEST_GROUP_RUNNER(parser) {
     RUN_TEST_CASE(parser, parsing_brace_group);
     RUN_TEST_CASE(parser, negated_pipeline);
     RUN_TEST_CASE(parser, multiple_pipeline_negations);
+    RUN_TEST_CASE(parser, parse_switch_statement);
+    RUN_TEST_CASE(parser, parse_switch_statement_with_multiple_cases);
 }

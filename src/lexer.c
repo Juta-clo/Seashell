@@ -214,6 +214,10 @@ static void classify_word(lx_tok *word) {
         word->spec = LX_SP_FOR;
     } else if (STREQ("!", part->raw)) {
         word->spec = LX_SP_NEGATE;
+    } else if (STREQ("switch", part->raw)) {
+        word->spec = LX_SP_SWITCH;
+    } else if (STREQ("case", part->raw)) {
+        word->spec = LX_SP_CASE;
     } else {
         word->spec = LX_SP_SIMPLE;
     }
@@ -314,7 +318,7 @@ static void handle_double_quote(lx_scan *scan, lx_kind kind) {
         if (rp == -1) {
             scan->cur_ch = &scan->cmd[scan->n - 1];
             scan->i = scan->n - 1;
-            scan->status = LX_ERRMISSINGPARAEN;
+            scan->status = LX_ERRMISSINGDLIM;
         } else {
             scan_advance(scan, rp + 1);
         }
@@ -330,7 +334,7 @@ int lx_get_rparen(const char *str, size_t n) {
     da_tok toks = {0};
     int rv = lx_tokenize(str, n, &toks);
 
-    if (toks.data[0].kind != LX_TOK_LPAREN || rv == LX_ERRMISSINGPARAEN) {
+    if (toks.data[0].kind != LX_TOK_LPAREN || rv == LX_ERRMISSINGDLIM) {
         lx_free(&toks);
         return -1;
     }
@@ -440,7 +444,7 @@ int lx_tokenize(const char *cmd, size_t n, da_tok *toks) {
 
                 if (rp == -1) {
                     scan_advance(&scan, scan.n - 1 - scan.i);
-                    scan.status = LX_ERRMISSINGPARAEN;
+                    scan.status = LX_ERRMISSINGDLIM;
                 } else {
                     scan_advance(&scan, rp + 1);
                 }
@@ -596,7 +600,7 @@ char *lx_errstr(lx_status stat) {
     switch (stat) {
     case LX_ERRNOENDQUOTE:    return "lex error finding matching '\"'";
     case LX_ERREMPTYESC:      return "lex error on '\\'";
-    case LX_ERRMISSINGPARAEN: return "lex error finding matching ')'";
+    case LX_ERRMISSINGDLIM: return "lex error finding matching ')'";
     case LX_OK:               return "success";
     default:                  return "???";
     }
