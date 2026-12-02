@@ -8,6 +8,85 @@
 #include "t_pview.h"
 #include "t_utils.h"
 
+char *job_jid_str(int jid, bool no_jid, char *status) {
+    char *out = arena_alloc(BUFSIZ, test->alloc);
+    ssize_t len = 0;
+
+    ssize_t n = snprintf(out, BUFSIZ, "[%d] ", jid);
+    if (n <= 0)
+        xtest_fatal("snprintf(): io error");
+
+    len += n;
+
+    if (no_jid) {
+        memset(out, ' ', len);
+        out[len] = '\0';
+    }
+
+    if (status) {
+        n = snprintf(&out[len], BUFSIZ - len, "%s", status);
+        if (n <= 0)
+            xtest_fatal("snprintf(): io error");
+
+        len += n;
+    }
+
+    if (len - 20 >= 0) {
+        n = snprintf(&out[len], BUFSIZ - len, " ");
+        if (n <= 0)
+            xtest_fatal("snprintf(): io error");
+
+        len += n;
+    }
+
+    return out;
+}
+
+char *job_status_str(int jid, int type, char *job, bool no_jid) {
+    char *out = arena_alloc(BUFSIZ, test->alloc);
+
+    if (type != JOB_STATUS_RUNNING)
+        xtest_fatal("job_status_str(): unexpected type");
+
+    char *jid_str = job_jid_str(jid, no_jid, "running");
+
+    if (snprintf(out, BUFSIZ, "%-20s %s", jid_str, job) < 0)
+        xtest_fatal("snprintf(): io error");
+
+    return out;
+}
+
+char *job_exit_str(int jid, int exit_status, char *job, bool no_jid) {
+    char *out = arena_alloc(BUFSIZ, test->alloc);
+
+    char exit_buf[BUFSIZ];
+
+    if (exit_status) {
+        if (snprintf(exit_buf, BUFSIZ, "exit %d", exit_status) < 0)
+            xtest_fatal("snprintf(): io error");
+    } else {
+        if (snprintf(exit_buf, BUFSIZ, "done") < 0)
+            xtest_fatal("snprintf(): io error");
+    }
+
+    char *jid_str = job_jid_str(jid, no_jid, exit_buf);
+
+    if (snprintf(out, BUFSIZ, "%-20s %s", jid_str, job) < 0)
+        xtest_fatal("snprintf(): io error");
+
+    return out;
+}
+
+char *job_sig_str(int jid, int signo, char *job, bool no_jid) {
+    char *out = arena_alloc(BUFSIZ, test->alloc);
+    char *jid_str = job_jid_str(jid, no_jid, strsignal(signo));
+
+    if (snprintf(out, BUFSIZ, "%-20s %s", jid_str, job) < 0)
+        xtest_fatal("snprintf(): io error");
+
+    return out;
+}
+
 bool verify_bytes(const char *str) {
     int tfd = start_timerfd(100);
     size_t start = test->pty_out_data.len;

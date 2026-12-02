@@ -317,7 +317,7 @@ void test_setup_imp(char **argv) {
     assert(argv);
 
     test = linc_array_push(&ptyh.tests);
-    *test = (pty_test){0};
+    *test = (pty_test){ .alloc = arena_create() };
 
     struct winsize ws = { .ws_row = 30, .ws_col = 90 };
 
@@ -406,4 +406,6 @@ void test_teardown(void) {
     xclose(test->val_p[0]);
     xclose(test->val_p[1]);
     xclose(test->mfd);
+
+    arena_destroy(test->alloc);
 }

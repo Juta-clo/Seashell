@@ -8,7 +8,8 @@
 #include <unistd.h>
 #include <stdlib.h>
 
-#include <linc/array.h>
+#include "linc/array.h"
+#include "linc/xsys.h"
 #include "t_utils.h"
 #include "t_harness.h"
 
@@ -187,6 +188,43 @@ char *flush_stream(int fd, bool break_on_eio) {
     if (!out)
         xtest_fatal("realloc: %m");
     out[out_size] = '\0';
+
+    return out;
+}
+
+struct Arena {
+    da_charp blocks;
+    size_t block_n;
+};
+
+Arena *arena_create(void) {
+    Arena *arena = xcalloc(1, sizeof(Arena));
+    return arena;
+}
+
+void arena_destroy(Arena *arena) {
+    for (size_t i = 0; i < arena->block_n; ++i)
+        free(arena->blocks.data[i]);
+
+    linc_array_free(&arena->blocks);
+    free(arena);
+}
+
+void *arena_alloc(size_t size, void *ctx) {
+    Arena *arena = ctx;
+
+    void *p = xmalloc(size);
+    *linc_array_push(&arena->blocks) = p;
+
+    arena->block_n++;
+
+    return p;
+}
+
+char *strdup_alloc(const char *str, Arena *alloc) {
+    size_t n = strlen(str) + 1;
+    char *out = arena_alloc(n, alloc);
+    memcpy(out, str, n);
 
     return out;
 }

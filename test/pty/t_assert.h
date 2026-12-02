@@ -53,6 +53,33 @@
 #define HL_SHADOW(_str) HL_COL_RAW("B", #_str)
 #define HL_SHADOW_RAW(_str) HL_COL_RAW("B", _str)
 
+#define JOB_STATUS_RUNNING 0
+
+#define JOB_START(_jid) \
+    job_jid_str(_jid, false, "%d")
+#define JOB_RUNNING(_jid, _job, ...) \
+    job_status_str(_jid, JOB_STATUS_RUNNING, _job, (bool){__VA_ARGS__})
+
+#define JOB_DONE(_jid, _job, ...) \
+    job_exit_str(_jid, EXIT_SUCCESS, _job, (bool){__VA_ARGS__})
+#define JOB_FAIL(_jid, _job, ...) \
+    job_exit_str(_jid, EXIT_FAILURE, _job, (bool){__VA_ARGS__})
+#define JOB_STOP(_jid, _job, ...) \
+    job_sig_str(_jid, SIGSTOP, _job, (bool){__VA_ARGS__})
+#define JOB_TERM(_jid, _job, ...) \
+    job_sig_str(_jid, SIGTERM, _job, (bool){__VA_ARGS__})
+#define JOB_TSTP(_jid, _job, ...) \
+    job_sig_str(_jid, SIGTSTP, _job, (bool){__VA_ARGS__})
+#define JOB_TTIN(_jid, _job, ...) \
+    job_sig_str(_jid, SIGTTIN, _job, (bool){__VA_ARGS__})
+#define JOB_INT(_jid, _job, ...) \
+    job_sig_str(_jid, SIGINT, _job, (bool){__VA_ARGS__})
+
+char *job_jid_str(int jid, bool no_jid, char *status);
+char *job_status_str(int jid, int type, char *job, bool print_jid);
+char *job_sig_str(int jid, int signo, char *job, bool print_jid);
+char *job_exit_str(int jid, int signo, char *job, bool print_jid);
+
 bool verify_bytes(const char *str);
 bool verify_kill(int sig, const char *name);
 bool verify_pstate(const char *name, const char *state);

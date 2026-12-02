@@ -311,7 +311,7 @@ void print_job_event(const job_event *jev, bool verbose) {
                 argv_off -= 1;
             }
 
-            int off = MAX(argv_off - (last_len + init_off), 1);
+            int off = MAX(argv_off - (last_len + init_off), 2);
             printf("%*s", off, "");
         }
 

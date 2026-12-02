@@ -44,4 +44,11 @@ int start_timerfd(int ms);
 char *flush_stream(int fd, bool break_on_eio);
 void add_lines(da_dstr *lines, const char *str);
 
+typedef struct Arena Arena;
+
+Arena *arena_create(void);
+void arena_destroy(Arena *arena);
+void *arena_alloc(size_t size, void *ctx);
+char *strdup_alloc(const char *str, Arena *alloc);
+
 #endif

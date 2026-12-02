@@ -44,6 +44,8 @@ typedef struct {
     da_dstr shlog_lines;
     da_dstr val_lines;
     da_dstr test_lines;
+
+    Arena *alloc;
 } pty_test;
 
 LINC_ARRAY_TYPE(da_pty_test, pty_test);

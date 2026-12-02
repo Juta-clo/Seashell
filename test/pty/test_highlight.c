@@ -272,14 +272,14 @@ TEST(highlight, job_control_message_with_quotes) {
     vt_send_str("sleep '100' &\n");
     assert_term_clear(2, PROMPT_LEN,
         PROMPT "sleep '100' &",
-        "[1] %d",
+        JOB_START(1),
         PROMPT
     );
 
     vt_send_str("jobs\n");
     assert_term_attr(2, PROMPT_LEN,
         PROMPT HL_CMD(jobs),
-        "[1] running          " HL_CMD(sleep) " " HL_STR("'100'") "%s",
+        JOB_RUNNING(1, HL_CMD(sleep) " " HL_STR("'100'") "%s"),
         PROMPT
     );
 }
