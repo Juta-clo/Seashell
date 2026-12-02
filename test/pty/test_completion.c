@@ -331,4 +331,5 @@ TEST_GROUP_RUNNER(completion) {
     RUN_TEST_CASE(completion, trailing_slash_on_unreadable_directory);
     RUN_TEST_CASE(completion, directory_completion_from_root_directory);
     RUN_TEST_CASE(completion, completion_works_after_parse_error);
+    RUN_TEST_CASE(completion, command_in_incomplete_subshell_before_pipe);
 }

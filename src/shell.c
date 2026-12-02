@@ -153,19 +153,15 @@ char *make_case_str(ps_case *case_st) {
     linc_string_append(&out, "case ");
 
     for (size_t i = 0; i < case_st->patterns.size; ++i) {
-        char *word_str = make_word_str(&case_st->patterns.data[i]);
-        linc_string_appendf(&out, "%s", word_str);
-        free(word_str);
+        str_append_free(make_word_str(&case_st->patterns.data[i]), &out);
 
         if (i != case_st->patterns.size - 1)
             linc_string_append(&out, " ");
     }
 
     linc_string_append(&out, "; ");
-
-    char *ast_str = make_ast_str(&case_st->body);
-    linc_string_append(&out, ast_str);
-    free(ast_str);
+    str_append_free(make_ast_str(&case_st->body), &out);
+    linc_string_append(&out, ";");
 
     char *case_str = xstrdup(out.cstr);
     linc_string_free(&out);
@@ -208,7 +204,7 @@ char *make_cmd_str(ps_cmd *cmd) {
         free(body_str);
     } else if (cmd->kind == PS_CMD_FOR) {
         char *ind_str = make_word_str(&cmd->for_st.ind);
-        linc_string_appendf(&out, "for %s; ", ind_str);
+        linc_string_appendf(&out, "for %s in ", ind_str);
         free(ind_str);
 
         for (size_t i = 0; i < cmd->for_st.vals.size; ++i) {
@@ -263,6 +259,9 @@ char *make_cmd_str(ps_cmd *cmd) {
 
 char *make_pline_str(ps_pline *pline) {
     linc_string out = LINC_STRING_INIT;
+
+    if (pline->negated)
+        linc_string_append(&out, "! ");
 
     for (size_t cmd_i = 0; cmd_i < pline->cmds.size; ++cmd_i) {
         ps_cmd *cmd = &pline->cmds.data[cmd_i];
@@ -865,7 +864,7 @@ static int run_pline(ps_pline *pline, bool bg, int jid, bool *intr) {
                 xclose(next_pipe[0]);
             }
 
-            sig_restore(&env.og_mask);
+            subshell_setup(SUBSH_ASYNC);
 
             if (!first || !expand_in_main)
                 if (expand_cmd(cmd, &res) == -1)
@@ -876,10 +875,10 @@ static int run_pline(ps_pline *pline, bool bg, int jid, bool *intr) {
 
             export_vars(&env.vars);
 
-            if (cmd->kind == PS_CMD_SIMPLE)
+            if (cmd->kind == PS_CMD_SIMPLE) {
+                sig_restore(&env.og_mask);
                 run_simple(&res);
-
-            subshell_setup(SUBSH_ASYNC);
+            }
 
             sh_status status;
 
@@ -1038,6 +1037,7 @@ sh_status shell_run_chain(ps_chain *chain) {
             if (!env.subsh && env.job_ctrl && !env.sourcing)
                 printf("[%d] %d\n", jid, subsh_pgid);
 
+            chain->bg = true;
             return status;
         } else {
             subshell_setup(SUBSH_ASYNC);

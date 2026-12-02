@@ -1411,9 +1411,9 @@ TEST(shell, empty_variable_redirect_target) {
 }
 
 TEST(shell, simple_for_loop) {
-    vt_send_str("for i; a b c { echo $i }\n");
+    vt_send_str("for i in a b c { echo $i }\n");
     assert_term(4, PROMPT_LEN,
-        PROMPT "for i; a b c { echo $i }",
+        PROMPT "for i in a b c { echo $i }",
         "a",
         "b",
         "c",
@@ -1422,9 +1422,9 @@ TEST(shell, simple_for_loop) {
 }
 
 TEST(shell, for_loop_with_cmd_sub_vals) {
-    vt_send_str("for i; $(seq 1 3) { echo $i }\n");
+    vt_send_str("for i in $(seq 1 3) { echo $i }\n");
     assert_term(4, PROMPT_LEN,
-        PROMPT "for i; $(seq 1 3) { echo $i }",
+        PROMPT "for i in $(seq 1 3) { echo $i }",
         "1",
         "2",
         "3",
@@ -1433,18 +1433,18 @@ TEST(shell, for_loop_with_cmd_sub_vals) {
 }
 
 TEST(shell, for_loop_with_break_statement) {
-    vt_send_str("for i; a b c { if (test $i = b) { break }; echo $i }\n");
+    vt_send_str("for i in a b c { if (test $i = b) { break }; echo $i }\n");
     assert_term(2, PROMPT_LEN,
-        PROMPT "for i; a b c { if (test $i = b) { break }; echo $i }",
+        PROMPT "for i in a b c { if (test $i = b) { break }; echo $i }",
         "a",
         PROMPT
     );
 }
 
 TEST(shell, for_loop_with_continue_statement) {
-    vt_send_str("for i; a b c { if (test $i = b) { continue }; echo $i }\n");
+    vt_send_str("for i in a b c { if (test $i = b) { continue }; echo $i }\n");
     assert_term(3, PROMPT_LEN,
-        PROMPT "for i; a b c { if (test $i = b) { continue }; echo $i }",
+        PROMPT "for i in a b c { if (test $i = b) { continue }; echo $i }",
         "a",
         "c",
         PROMPT
@@ -1539,9 +1539,9 @@ TEST(shell, break_statement_not_in_loop) {
         PROMPT
     );
 
-    vt_send_str("for i; a b c { echo $i }\n");
+    vt_send_str("for i in a b c { echo $i }\n");
     assert_term_clear(4, PROMPT_LEN,
-        PROMPT "for i; a b c { echo $i }",
+        PROMPT "for i in a b c { echo $i }",
         "a",
         "b",
         "c",
@@ -1557,9 +1557,9 @@ TEST(shell, continue_statement_not_in_loop) {
         PROMPT
     );
 
-    vt_send_str("for i; a b c { echo $i }\n");
+    vt_send_str("for i in a b c { echo $i }\n");
     assert_term_clear(4, PROMPT_LEN,
-        PROMPT "for i; a b c { echo $i }",
+        PROMPT "for i in a b c { echo $i }",
         "a",
         "b",
         "c",
@@ -1998,9 +1998,9 @@ TEST(shell, while_statement_return_zero_when_no_body_runs) {
 }
 
 TEST(shell, returning_from_inside_a_loop) {
-    vt_send_str("foo() { for i; a b c { return 37 } };\n");
+    vt_send_str("foo() { for i in a b c { return 37 } };\n");
     assert_term_clear(1, PROMPT_LEN,
-        PROMPT "foo() { for i; a b c { return 37 } };",
+        PROMPT "foo() { for i in a b c { return 37 } };",
         PROMPT
     );
 
@@ -2203,7 +2203,7 @@ TEST(shell, command_sub_interrupt_inside_function_redirection) {
 
 TEST(shell, breaking_multiple_times) {
     char *str = PROMPT
-        "for i; first second { "
+        "for i in first second { "
             "echo $i; "
             "while true { "
                 "while true { "
@@ -2242,16 +2242,16 @@ TEST(shell, stopping_loop_body_breaks_out_of_loop) {
 }
 
 TEST(shell, stopping_loop_body_breaks_out_of_nested_loops) {
-    vt_send_str("while true { for i; foo { sleep 100; echo bad } }\n");
+    vt_send_str("while true { for i in foo { sleep 100; echo bad } }\n");
     assert_term(1, 0,
-        PROMPT "while true { for i; foo { sleep 100; echo bad } }"
+        PROMPT "while true { for i in foo { sleep 100; echo bad } }"
     );
 
     assert_pstate("sleep", PSTATE_SLEEPING);
 
     vt_send_ch('z', VTERM_MOD_CTRL);
     assert_term_clear(3, PROMPT_LEN,
-        PROMPT "while true { for i; foo { sleep 100; echo bad } }",
+        PROMPT "while true { for i in foo { sleep 100; echo bad } }",
         "^Z%s",
         JOB_TSTP(1, "sleep 100"),
         PROMPT
@@ -2423,6 +2423,33 @@ TEST(shell, multiple_switch_expressions_are_rejected) {
     );
 }
 
+TEST(shell, command_expansion_into_pipe) {
+    vt_send_str("echo $(echo hi) | cat\n");
+    assert_term(2, PROMPT_LEN,
+        PROMPT "echo $(echo hi) | cat",
+        "hi",
+        PROMPT
+    );
+}
+
+TEST(shell, async_andor_multiple_times_in_function) {
+    vt_send_str("foo() { sleep 100 && true & }; foo; foo\n");
+    assert_term_clear(3, PROMPT_LEN,
+        PROMPT "foo() { sleep 100 && true & }; foo; foo",
+        JOB_START(1),
+        JOB_START(2),
+        PROMPT
+    );
+
+    vt_send_str("jobs\n");
+    assert_term(3, PROMPT_LEN,
+        PROMPT "jobs",
+        JOB_RUNNING(1, "(sleep 100 && true)%s"),
+        JOB_RUNNING(2, "(sleep 100 && true)%s"),
+        PROMPT
+    );
+}
+
 // NOLINTEND(bugprone-suspicious-missing-comma)
 
 /************ Test runner ************/
@@ -2575,4 +2602,6 @@ TEST_GROUP_RUNNER(shell) {
     RUN_TEST_CASE(shell, case_statement_with_glob);
     RUN_TEST_CASE(shell, case_statement_default_catcher);
     RUN_TEST_CASE(shell, multiple_switch_expressions_are_rejected);
+    RUN_TEST_CASE(shell, command_expansion_into_pipe);
+    RUN_TEST_CASE(shell, async_andor_multiple_times_in_function);
 }

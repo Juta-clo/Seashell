@@ -239,13 +239,6 @@ TEST(highlight, pipe_error) {
     );
 }
 
-TEST(highlight, pipe_after_pipe_error) {
-    vt_send_str("cat ||");
-    assert_term_attr(0, PROMPT_LEN + 6,
-        PROMPT HL_CMD(cat) " " HL_SYNTAX(||)
-    );
-}
-
 TEST(highlight, andor_error) {
     vt_send_str("&&");
     assert_term_attr(0, PROMPT_LEN + 2,

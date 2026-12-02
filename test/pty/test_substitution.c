@@ -326,6 +326,7 @@ TEST_GROUP_RUNNER(substitution) {
     RUN_TEST_CASE(substitution, simple_command_substitution);
     RUN_TEST_CASE(substitution, command_substitution_with_andor_chain);
     RUN_TEST_CASE(substitution, multiple_command_substitutions);
+    RUN_TEST_CASE(substitution, multiple_command_substitutions_in_one_part);
     RUN_TEST_CASE(substitution, cmd_sub_within_subshell);
     RUN_TEST_CASE(substitution, cmd_sub_as_redirection_target);
     RUN_TEST_CASE(substitution, cmd_sub_embedded_in_string);

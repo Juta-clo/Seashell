@@ -218,6 +218,8 @@ static void classify_word(lx_tok *word) {
         word->spec = LX_SP_SWITCH;
     } else if (STREQ("case", part->raw)) {
         word->spec = LX_SP_CASE;
+    } else if (STREQ("in", part->raw)) {
+        word->spec = LX_SP_IN;
     } else {
         word->spec = LX_SP_SIMPLE;
     }

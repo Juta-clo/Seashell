@@ -418,8 +418,12 @@ static int parse_for(ps_cmd *cmd) {
         return -1;
     }
 
-    if (tok_expect(LX_TOK_SEMI) == -1)
+    if (p_tok->spec != LX_SP_IN) {
+        ERR_TOK(p_tok);
         return -1;
+    }
+
+    tok_advance();
 
     while (p_tok->kind == LX_TOK_WORD) {
         ps_word *word = linc_array_push(&cmd->for_st.vals);
@@ -572,6 +576,9 @@ static int parse_cmd_element(ps_cmd *cmd, bool first) {
                 ERR_TOK(p_tok);
                 return -1;
             } else if (p_tok->spec == LX_SP_NEGATE) {
+                ERR_TOK(p_tok);
+                return -1;
+            } else if (p_tok->spec == LX_SP_IN) {
                 ERR_TOK(p_tok);
                 return -1;
             } else {

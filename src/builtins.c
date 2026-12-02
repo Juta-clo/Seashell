@@ -472,10 +472,7 @@ static sh_status run_return_builtin(int argc, char **argv, shell_env *env) {
     return status;
 }
 
-static sh_status run_wait_builtin(int argc, char **argv, shell_env *env) {
-    if (env->subsh || !env->job_ctrl)
-        use_err("no job control in this shell");
-
+static sh_status run_wait_builtin(int argc, char **argv, shell_env *_) {
     if (validate_argc(argv[0], argc, 1, 1) == -1)
         return STATUS_FAIL;
 

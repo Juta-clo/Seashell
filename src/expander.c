@@ -260,6 +260,8 @@ static int expand_seg(ps_segment *seg, da_word_part *parts, ex_res *res) {
                 goto cleanup;
 
             int rfd = shell_run_capture_internal(ast);
+            ast_release(ast);
+
             if (rfd == -1) {
                 res->interrupted = true;
                 goto cleanup;
@@ -300,6 +302,8 @@ static int expand_seg(ps_segment *seg, da_word_part *parts, ex_res *res) {
                 goto cleanup;
 
             int rfd = shell_run_capture(ast, nullptr);
+            ast_release(ast);
+
             linc_string path = LINC_STRING_INIT;
 
             linc_string_appendf(&path, "/dev/fd/%d", rfd);

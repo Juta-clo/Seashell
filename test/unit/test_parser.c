@@ -348,6 +348,10 @@ static void validate_cmd(const ps_cmd *exp, const ps_cmd *act) {
         validate_ast(&exp->for_st.body, &act->for_st.body);
         validate_word(&exp->for_st.ind, &act->for_st.ind);
         validate_words(&exp->for_st.vals, &act->for_st.vals);
+    } else if (exp->kind == PS_CMD_FUNC) {
+        TEST_ASSERT_EQUAL(PS_CMD_FUNC, act->kind);
+        TEST_ASSERT_EQUAL_STRING(exp->func.name, act->func.name);
+        validate_ast(&exp->func.body, &act->func.body);
     } else if (exp->kind == PS_CMD_SWITCH) {
         TEST_ASSERT_EQUAL(PS_CMD_SWITCH, act->kind);
         validate_word(&exp->switch_st.expr, &act->switch_st.expr);
@@ -1622,33 +1626,33 @@ TEST(parser, parsing_while_statement) {
 }
 
 TEST(parser, parsing_for_statement) {
-    ps_ast body = AST(CHAIN(I(11), N(1), SYNC,
-        NOIF(I(11), N(1), CMD_SIMPLE(I(11), N(1), "b"))
+    ps_ast body = AST(CHAIN(I(13), N(1), SYNC,
+        NOIF(I(13), N(1), CMD_SIMPLE(I(13), N(1), "b"))
     ));
 
     ps_ast exp = AST(
-        CHAIN(I(0), N(14), SYNC,
-            NOIF(I(0), N(14),
-                CMD_FOR(I(0), N(14),
+        CHAIN(I(0), N(16), SYNC,
+            NOIF(I(0), N(16),
+                CMD_FOR(I(0), N(16),
                     WORD_SIMPLE(I(4), N(1), "i"),
-                    WORD_SIMPLE(I(7), N(1), "a"),
+                    WORD_SIMPLE(I(9), N(1), "a"),
                     body
                 ),
             )
         )
     );
 
-    validate("for i; a { b }", &exp);
+    validate("for i in a { b }", &exp);
 }
 
 TEST(parser, parsing_function) {
-    ps_ast body = AST(CHAIN(I(11), N(1), SYNC,
-        NOIF(I(11), N(1), CMD_SIMPLE(I(11), N(1), "b"))
+    ps_ast body = AST(CHAIN(I(8), N(1), SYNC,
+        NOIF(I(8), N(1), CMD_SIMPLE(I(8), N(1), "a"))
     ));
 
     ps_ast exp = AST(
-        CHAIN(I(0), N(14), SYNC,
-            NOIF(I(0), N(14), CMD_FUNC(I(0), N(14), "foo", body))
+        CHAIN(I(0), N(11), SYNC,
+            NOIF(I(0), N(11), CMD_FUNC(I(0), N(11), "foo", body))
         )
     );
 
@@ -1830,4 +1834,5 @@ TEST_GROUP_RUNNER(parser) {
     RUN_TEST_CASE(parser, multiple_pipeline_negations);
     RUN_TEST_CASE(parser, parse_switch_statement);
     RUN_TEST_CASE(parser, parse_switch_statement_with_multiple_cases);
+    RUN_TEST_CASE(parser, parsing_function);
 }

@@ -15,6 +15,7 @@ typedef enum {
     LX_SP_FOR,
     LX_SP_SWITCH,
     LX_SP_CASE,
+    LX_SP_IN,
 } lx_special;
 
 typedef enum {
