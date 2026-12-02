@@ -2275,6 +2275,33 @@ TEST(shell, break_number_is_capped_to_loop_level) {
     );
 }
 
+TEST(shell, negating_pipeline) {
+    vt_send_str("! true; echo $?; ! ! true; echo $?\n");
+    assert_term_clear(3, PROMPT_LEN,
+        PROMPT "! true; echo $?; ! ! true; echo $?",
+        "1",
+        "0",
+        PROMPT
+    );
+
+    vt_send_str("! (exit 42); echo $?; ! ! (exit 42); echo $?\n");
+    assert_term(3, PROMPT_LEN,
+        PROMPT "! (exit 42); echo $?; ! ! (exit 42); echo $?",
+        "0",
+        "42",
+        PROMPT
+    );
+}
+
+TEST(shell, negation_after_first_command) {
+    vt_send_str("echo | ! echo\n");
+    assert_term(2, PROMPT_LEN,
+        PROMPT "echo | ! echo",
+        "sea: parse error near '!'",
+        PROMPT
+    );
+}
+
 // NOLINTEND(bugprone-suspicious-missing-comma)
 
 /************ Test runner ************/
@@ -2417,4 +2444,6 @@ TEST_GROUP_RUNNER(shell) {
     RUN_TEST_CASE(shell, stopping_loop_body_breaks_out_of_loop);
     RUN_TEST_CASE(shell, stopping_loop_body_breaks_out_of_nested_loops);
     RUN_TEST_CASE(shell, break_number_is_capped_to_loop_level);
+    RUN_TEST_CASE(shell, negating_pipeline);
+    RUN_TEST_CASE(shell, negation_after_first_command);
 }

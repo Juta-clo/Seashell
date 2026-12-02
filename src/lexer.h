@@ -11,6 +11,7 @@ typedef enum {
     LX_SP_IF,
     LX_SP_ELSE,
     LX_SP_WHILE,
+    LX_SP_NEGATE,
     LX_SP_FOR,
 } lx_special;
 

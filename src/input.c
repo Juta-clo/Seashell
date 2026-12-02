@@ -675,17 +675,17 @@ void input_highlight(input_buf *ibuf, char *line, size_t n, int start_i) {
         for (size_t i = 0; i < toks.size; ++i) {
             lx_tok *tok = &toks.data[i];
 
+            ps_info pinfo = {0};
+            ps_get_info(tok->i, &ast, &pinfo);
+
             if (is_err_tok(tok, &scan)) {
                 highlight_err(tok->i, tok->i + (tok->n - 1), ibuf, start_i);
                 err_tok_i = i + 1;
             } else if (tok->kind != LX_TOK_WORD || (tok->spec != LX_SP_NONE &&
-                    tok->spec != LX_SP_SIMPLE)) {
+                    tok->spec != LX_SP_SIMPLE && !pinfo.word)) {
                 input_highlight_tok(tok->i, tok->i + (tok->n - 1), tok->kind,
                         ibuf, start_i);
             } else {
-                ps_info pinfo = {0};
-                ps_get_info(tok->i, &ast, &pinfo);
-
                 if (pinfo.kinds & PS_INFO_NAME) {
                     expand_word_input(pinfo.word);
                     highlight_command(pinfo.word, ibuf, start_i);

@@ -159,6 +159,7 @@ struct ps_cmd {
 struct ps_pline {
     da_cmd cmds;
     int i, n;
+    bool negated;
 };
 
 struct ps_andor {

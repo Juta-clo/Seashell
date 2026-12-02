@@ -160,28 +160,34 @@ TEST_GROUP(parser);
         .redirs = (REDIRS(__VA_ARGS__)), \
     })
 
-#define PIPELINE(_i, _n, ...) \
+#define PIPELINE(_i, _n, _negated, ...) \
     ((ps_pline){ \
-        .i = _i, .n = _n, \
+        .i = _i, .n = _n, .negated = _negated, \
         .cmds = CMDS(__VA_ARGS__) \
+    })
+
+#define NEGATED(_i, _n, ...) \
+    ((ps_andor){ \
+        .i = _i, .n = _n, \
+        .pline = PIPELINE(_i, _n, true, __VA_ARGS__), .op = PS_NO_IF \
     })
 
 #define NOIF(_i, _n, ...) \
     ((ps_andor){ \
         .i = _i, .n = _n, \
-        .pline = PIPELINE(_i, _n, __VA_ARGS__), .op = PS_NO_IF \
+        .pline = PIPELINE(_i, _n, false, __VA_ARGS__), .op = PS_NO_IF \
     })
 
 #define ANDIF(_i, _n, ...) \
     ((ps_andor){ \
         .i = _i, .n = _n, \
-        .pline = PIPELINE(_i, _n, __VA_ARGS__), .op = PS_AND_IF \
+        .pline = PIPELINE(_i, _n, false, __VA_ARGS__), .op = PS_AND_IF \
     })
 
 #define ORIF(_i, _n, ...) \
     ((ps_andor){ \
         .i = _i, .n = _n, \
-        .pline = PIPELINE(_i, _n, __VA_ARGS__), .op = PS_OR_IF \
+        .pline = PIPELINE(_i, _n, false, __VA_ARGS__), .op = PS_OR_IF \
     })
 
 #define CHAIN(_i, _n, _bg, ...) \
@@ -327,6 +333,7 @@ static void validate_cmds(const da_cmd *exp, const da_cmd *act) {
 static void validate_pipeline(const ps_pline *exp, const ps_pline *act) {
     TEST_ASSERT_EQUAL_INT(exp->i, act->i);
     TEST_ASSERT_EQUAL_INT(exp->n, act->n);
+    TEST_ASSERT_EQUAL_INT(exp->negated, act->negated);
 
     validate_cmds(&exp->cmds, &act->cmds);
 }
@@ -1626,6 +1633,35 @@ TEST(parser, parsing_brace_group) {
     validate("{ echo x }", &exp);
 }
 
+TEST(parser, negated_pipeline) {
+    ps_ast exp = AST(CHAIN(I(0), N(11), SYNC,
+        NEGATED(I(0), N(11),
+            CMD_SIMPLE(I(2), N(3), "foo"),
+            CMD_SIMPLE(I(8), N(3), "bar")
+        ),
+    ));
+
+    validate("! foo | bar", &exp);
+}
+
+TEST(parser, multiple_pipeline_negations) {
+    ps_ast exp = AST(CHAIN(I(0), N(9), SYNC,
+        NEGATED(I(0), N(9),
+            CMD_SIMPLE(I(6), N(3), "foo")
+        ),
+    ));
+
+    validate("! ! ! foo", &exp);
+
+    exp = AST(CHAIN(I(0), N(11), SYNC,
+        NOIF(I(0), N(11),
+            CMD_SIMPLE(I(8), N(3), "foo")
+        ),
+    ));
+
+
+    validate("! ! ! ! foo", &exp);
+}
 /************ Test runner ************/
 
 TEST_GROUP_RUNNER(parser) {
@@ -1707,4 +1743,6 @@ TEST_GROUP_RUNNER(parser) {
     RUN_TEST_CASE(parser, parsing_while_statement);
     RUN_TEST_CASE(parser, parsing_for_statement);
     RUN_TEST_CASE(parser, parsing_brace_group);
+    RUN_TEST_CASE(parser, negated_pipeline);
+    RUN_TEST_CASE(parser, multiple_pipeline_negations);
 }

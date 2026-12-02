@@ -1002,6 +1002,9 @@ sh_status shell_run_chain(ps_chain *chain) {
             status = shell_wait_pline(env.fg_jid, false);
         }
 
+        if (andor->pline.negated)
+            status.val = !status.val;
+
         update_status_variable(status.val);
         env.fg_jid = NOFG;
 

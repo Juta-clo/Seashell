@@ -498,6 +498,9 @@ static int parse_cmd_element(ps_cmd *cmd, bool first) {
             } else if (p_tok->spec == LX_SP_FOR) {
                 if (parse_for(cmd) == -1)
                     return -1;
+            } else if (p_tok->spec == LX_SP_NEGATE) {
+                ERR_TOK(p_tok);
+                return -1;
             } else {
                 fatal("unexpected command type");
             }
@@ -565,15 +568,28 @@ done:
 
 static int parse_pline(ps_andor *andor) {
     int status = -1;
+    bool negate_index = false;
 
     andor->pline = (ps_pline){ .cmds.allo = p_scan->allo };
+
+    andor->i = p_tok->i;
+    andor->pline.i = p_tok->i;
+
+    while (p_tok->spec == LX_SP_NEGATE) {
+        negate_index = true;
+        andor->pline.negated = !andor->pline.negated;
+        tok_advance();
+    }
 
     ps_cmd *cmd = linc_array_push(&andor->pline.cmds);
     if (parse_cmd(cmd) == -1)
         goto done;
 
-    andor->i = cmd->i;
-    andor->pline.i = cmd->i;
+    if (!negate_index) {
+        /* we might have expanded an alias with leading white space */
+        andor->i = cmd->i;
+        andor->pline.i = cmd->i;
+    }
 
     while (p_tok->kind == LX_TOK_PIPE) {
         tok_advance();
@@ -766,6 +782,9 @@ static bool in_segment(int ind, ps_word *word, ps_info *info);
 
 static bool in_word(int ind, ps_word *word, ps_info *info) {
     if (ind < word->i || ind > word->i + word->n)
+        return false;
+
+    if (word->segments.size == 0)
         return false;
 
     info->word = word;

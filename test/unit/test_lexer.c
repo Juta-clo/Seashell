@@ -101,6 +101,9 @@ TEST_GROUP(lexer);
 #define SPEC_FOR(_i, _n) \
     WORD_SP(_i, _n, LX_SP_FOR, "for")
 
+#define SPEC_NEGATE(_i, _n) \
+    WORD_SP(_i, _n, LX_SP_NEGATE, "!")
+
 #define TOKS(...) \
     EXP_DA(da_tok, lx_tok, __VA_ARGS__)
 
@@ -969,9 +972,10 @@ TEST(lexer, if_statment_is_classified) {
         SPEC_WHILE(I(3), N(5)),
         SPEC_FOR(I(9), N(3)),
         SPEC_ELSE(I(13), N(4)),
+        SPEC_NEGATE(I(18), N(1)),
     );
 
-    validate("if while for else", &exp);
+    validate("if while for else !", &exp);
 }
 
 TEST(lexer, special_word_not_classified_if_multiple_parts) {
