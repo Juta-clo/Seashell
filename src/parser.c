@@ -218,18 +218,8 @@ static int parse_redir(ps_redir *redir) {
 
     tok_advance();
 
-    if (!redir->fd_dup) {
-        if (parse_word(&redir->target) == -1)
-            return -1;
-    } else {
-        if (p_tok->kind != LX_TOK_IO_NUM) {
-            ERR_TOK_EXP(p_tok, LX_TOK_IO_NUM);
-            return -1;
-        }
-
-        redir->fd_target = p_tok->io_num;
-        tok_advance();
-    }
+    if (parse_word(&redir->target) == -1)
+        return -1;
 
     return 0;
 }

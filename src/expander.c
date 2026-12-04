@@ -504,11 +504,8 @@ int expand_cmd(ps_cmd *cmd, ex_res *res) {
             .fd_dup = spec->fd_dup
         };
 
-        if (spec->fd_dup) {
-            redir->fd_target = spec->fd_target;
-        } else if (expand_target(&spec->target, redir, res) == -1) {
+        if (expand_target(&spec->target, redir, res) == -1)
             goto fail;
-        }
     }
 
     return 0;
@@ -519,8 +516,7 @@ fail:
 
 void expand_free(ex_res *res) {
     for (size_t i = 0; i < res->redirs.size; ++i)
-        if (!res->redirs.data[i].fd_dup)
-            free(res->redirs.data[i].target);
+        free(res->redirs.data[i].target);
 
     for (size_t i = 0; i < res->proc_sub_fds.size; ++i)
         xclose(res->proc_sub_fds.data[i]);

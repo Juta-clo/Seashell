@@ -130,8 +130,8 @@ char *make_redir_str(ps_redir *redir) {
 
     if (redir->fd_dup) {
         linc_string_appendf(
-            &out, "%d%s&%d",
-            redir->io_num, rdr_op, redir->fd_target
+            &out, "%d%s&",
+            redir->io_num, rdr_op
         );
     } else {
         if ((redir->io_num != 0 && redir->rdr_in) ||
@@ -139,8 +139,9 @@ char *make_redir_str(ps_redir *redir) {
             linc_string_appendf(&out, "%d", redir->io_num);
 
         linc_string_appendf(&out, "%s ", rdr_op);
-        str_append_free(make_word_str(&redir->target), &out);
     }
+
+    str_append_free(make_word_str(&redir->target), &out);
 
     char *redir_str = xstrdup(out.cstr);
     linc_string_free(&out);
@@ -460,7 +461,14 @@ static int apply_redirs(da_ex_redir *redirs, bool main_shell) {
         }
 
         if (redir->fd_dup) {
-            if (dup2(redir->fd_target, redir->io_num) == -1) {
+            int io_target;
+
+            if (get_int(redir->target, &io_target, GET_INT_NON_NEG) == -1) {
+                err_msg("invalid fd duplication target: '%s'", redir->target);
+                return -1;
+            }
+
+            if (dup2(io_target, redir->io_num) == -1) {
                 err_msg("%m");
                 return -1;
             }

@@ -18,7 +18,6 @@ typedef struct {
     size_t i;
     const char *cmd;
     size_t n;
-    bool fd_dup_pending;
     bool esc_pending;
     bool comment_pending;
     int status;
@@ -167,20 +166,7 @@ static void ensure_part(lx_scan *scan, lx_quote quote) {
     }
 }
 
-static bool tok_is_number(lx_tok *tok) {
-    bool is_number = (
-        tok->kind == LX_TOK_WORD &&
-        tok->parts.size == 1 &&
-        tok->parts.data[0].quote == LX_Q_NONE
-    );
-
-    return is_number;
-}
-
-static int lex_io_num(lx_kind delim, const lx_scan *scan) {
-    if (!(lx_is_redir(delim) || scan->fd_dup_pending))
-        return LX_FAIL;
-
+static int lex_io_num(const lx_scan *scan) {
     const lx_tok *tok = scan->cur_tok;
     int io_num;
 
@@ -203,6 +189,10 @@ static void classify_word(lx_tok *word) {
 
     if (word->parts.size > 1 || part->quote != LX_Q_NONE)
         return;
+
+    char *endptr;
+    strtol(word->parts.data[0].raw, &endptr, 10);
+    word->is_num = (*endptr == '\0');
 
     if (STREQ("if", part->raw)) {
         word->spec = LX_SP_IF;
@@ -229,36 +219,29 @@ static void try_end_tok(lx_scan *scan, lx_kind delim) {
     if (!scan->cur_tok)
         return;
 
-    if (scan->cur_tok->kind == LX_TOK_WORD) {
-        classify_word(scan->cur_tok);
-        scan->cur_tok->n = (scan->cur_ch - scan->cmd) - scan->cur_tok->i;
-    } else {
+    if (scan->cur_tok->kind != LX_TOK_WORD) {
         scan->cur_tok->i = scan->cur_ch - scan->cmd;
         scan->cur_tok->n = tok_len(scan->cur_tok->kind);
+        scan->cur_tok = nullptr;
+        return;
+    } else {
+        classify_word(scan->cur_tok);
+        scan->cur_tok->n = (scan->cur_ch - scan->cmd) - scan->cur_tok->i;
+
+        if (!lx_is_redir(delim)) {
+            scan->cur_tok = nullptr;
+            return;
+        }
     }
 
-    if (!tok_is_number(scan->cur_tok)) {
-        scan->fd_dup_pending = (
-            scan->cur_tok->kind == LX_TOK_FD_IN ||
-            scan->cur_tok->kind == LX_TOK_FD_OUT
-        );
-    } else {
-        char *endptr;
+    if (scan->cur_tok->is_num) {
+        int io_num = lex_io_num(scan);
 
-        strtol(scan->cur_tok->parts.data[0].raw, &endptr, 10);
-        scan->cur_tok->is_num = (*endptr == '\0');
-
-        if (scan->cur_tok->is_num) {
-            int io_num = lex_io_num(delim, scan);
-
-            if (io_num != LX_FAIL) {
-                lx_free_tok(scan->cur_tok);
-                scan->cur_tok->kind = LX_TOK_IO_NUM;
-                scan->cur_tok->io_num = io_num;
-            }
+        if (io_num != LX_FAIL) {
+            lx_free_tok(scan->cur_tok);
+            scan->cur_tok->kind = LX_TOK_IO_NUM;
+            scan->cur_tok->io_num = io_num;
         }
-
-        scan->fd_dup_pending = false;
     }
 
     scan->cur_tok = nullptr;

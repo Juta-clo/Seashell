@@ -2459,6 +2459,41 @@ TEST(shell, initial_ulimit_working) {
     );
 }
 
+TEST(shell, duplicating_fd_onto_cmd_sub_target) {
+    vt_send_str("echo foo 2>/tmp/shtest >&$(echo 2)\n");
+    assert_term_clear(1, PROMPT_LEN,
+        PROMPT "echo foo 2>/tmp/shtest >&$(echo 2)",
+        PROMPT
+    );
+
+    vt_send_str("cat /tmp/shtest\n");
+    assert_term(2, PROMPT_LEN,
+        PROMPT "cat /tmp/shtest",
+        "foo",
+        PROMPT
+    );
+}
+
+TEST(shell, duplicating_fd_onto_word_fails) {
+    vt_send_str("echo foo >&$(echo bad); echo $?\n");
+    assert_term(3, PROMPT_LEN,
+        PROMPT "echo foo >&$(echo bad); echo $?",
+        "sea: invalid fd duplication target: 'bad'",
+        "1",
+        PROMPT
+    );
+}
+
+TEST(shell, duplicating_fd_onto_empty_word_fails) {
+    vt_send_str("echo foo >&\"\"; echo $?\n");
+    assert_term(3, PROMPT_LEN,
+        PROMPT "echo foo >&\"\"; echo $?",
+        "sea: invalid fd duplication target: ''",
+        "1",
+        PROMPT
+    );
+}
+
 // NOLINTEND(bugprone-suspicious-missing-comma)
 
 /************ Test runner ************/
@@ -2614,4 +2649,8 @@ TEST_GROUP_RUNNER(shell) {
     RUN_TEST_CASE(shell, command_expansion_into_pipe);
     RUN_TEST_CASE(shell, async_andor_multiple_times_in_function);
     RUN_TEST_CASE(shell, initial_ulimit_working);
+    RUN_TEST_CASE(shell, initial_ulimit_working);
+    RUN_TEST_CASE(shell, duplicating_fd_onto_cmd_sub_target);
+    RUN_TEST_CASE(shell, duplicating_fd_onto_word_fails);
+    RUN_TEST_CASE(shell, duplicating_fd_onto_empty_word_fails);
 }

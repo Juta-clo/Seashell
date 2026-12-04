@@ -107,11 +107,7 @@ struct ps_redir {
     int append;
     bool rdr_in;
     bool fd_dup;
-
-    union {
-        ps_word target;
-        int fd_target;
-    };
+    ps_word target;
 };
 
 struct ps_if_part {

@@ -225,13 +225,6 @@ TEST(highlight, partially_quoted_file_path) {
     );
 }
 
-TEST(highlight, invalid_fd_dup_target_error) {
-    vt_send_str("cat >& foo");
-    assert_term_attr(0, PROMPT_LEN + 10,
-        PROMPT HL_CMD(cat) " " HL_FD_OUT " " HL_SYNTAX(foo)
-    );
-}
-
 TEST(highlight, pipe_error) {
     vt_send_str("|");
     assert_term_attr(0, PROMPT_LEN + 1,
@@ -321,7 +314,6 @@ TEST_GROUP_RUNNER(highlight) {
     RUN_TEST_CASE(highlight, async_andor_chain);
     RUN_TEST_CASE(highlight, contiguous_tokens);
     RUN_TEST_CASE(highlight, partially_quoted_file_path);
-    RUN_TEST_CASE(highlight, invalid_fd_dup_target_error);
     RUN_TEST_CASE(highlight, pipe_error);
     RUN_TEST_CASE(highlight, andor_error);
     RUN_TEST_CASE(highlight, error_in_subshell);

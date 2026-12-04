@@ -60,13 +60,13 @@ TEST_GROUP(parser);
         .fd_dup = false \
     })
 
-#define REDIR_FD(_fd_target, _io_num, _append, _rdr_in) \
+#define REDIR_FD(_target, _io_num, _append, _rdr_in) \
     ((ps_redir){ \
         .io_num = _io_num, \
         .append = _append, \
         .rdr_in = _rdr_in, \
         .fd_dup = true, \
-        .fd_target = _fd_target \
+        .target = _target, \
     })
 
 #define CMD_R(_i, _n, _words, _redirs) \
@@ -263,11 +263,7 @@ static void validate_redir(const ps_redir *exp, const ps_redir *act) {
     TEST_ASSERT_EQUAL_INT(exp->rdr_in, act->rdr_in);
     TEST_ASSERT_EQUAL_INT(exp->fd_dup, act->fd_dup);
 
-    if (!exp->fd_dup) {
-        validate_word(&exp->target, &act->target);
-    } else {
-        TEST_ASSERT_EQUAL_INT(exp->fd_target, act->fd_target);
-    }
+    validate_word(&exp->target, &act->target);
 }
 
 static void validate_redirs(const da_redir *exp, const da_redir *act) {
@@ -1398,13 +1394,10 @@ TEST(parser, andor_connected_commands_after_io_number_redirect) {
 
 TEST(parser, fd_duplication_fail_rejections) {
     validate_fail("echo 1>&");
-    validate_fail("echo 1>&x");
     validate_fail("echo 1>&>");
     validate_fail("echo 1>&||");
     validate_fail("echo 1>&&");
     validate_fail("echo 1>>&1");
-    validate_fail("echo 1>>&x");
-    validate_fail("echo 1>&123x");
 }
 
 TEST(parser, fd_duplication) {
@@ -1415,7 +1408,10 @@ TEST(parser, fd_duplication) {
                     WORD_SIMPLE(I(0), N(4), "echo"),
                     WORD_SIMPLE(I(5), N(1), "x")
                 ),
-                REDIRS(REDIR_FD(IO(1), IO(2), APPEND_OFF, RDR_OUT))
+                REDIRS(
+                    REDIR_FD(WORD_SIMPLE(I(10), N(1), "1"),
+                        IO(2), APPEND_OFF, RDR_OUT)
+                )
             )
         )
     ));
@@ -1432,9 +1428,12 @@ TEST(parser, multiple_fd_duplications) {
                     WORD_SIMPLE(I(5), N(1), "x")
                 ),
                 REDIRS(
-                    REDIR_FD(IO(2), IO(1), APPEND_OFF, RDR_OUT),
-                    REDIR_FD(IO(1), IO(2), APPEND_OFF, RDR_OUT),
-                    REDIR_FD(IO(3), IO(999), APPEND_OFF, RDR_IN)
+                    REDIR_FD(WORD_SIMPLE(I(10), N(1), "2"),
+                        IO(1), APPEND_OFF, RDR_OUT),
+                    REDIR_FD(WORD_SIMPLE(I(15), N(1), "1"),
+                        IO(2), APPEND_OFF, RDR_OUT),
+                    REDIR_FD(WORD_SIMPLE(I(22), N(1), "3"),
+                        IO(999), APPEND_OFF, RDR_IN)
                 )
             )
         )
@@ -1444,17 +1443,19 @@ TEST(parser, multiple_fd_duplications) {
 }
 
 TEST(parser, file_redirections_after_fd_duplication) {
-    ps_ast exp = AST(CHAIN(I(0), N(15), SYNC,
-        NOIF(I(0), N(15),
-            CMD_R(I(0), N(15),
+    ps_ast exp = AST(CHAIN(I(0), N(16), SYNC,
+        NOIF(I(0), N(16),
+            CMD_R(I(0), N(16),
                 WORDS(
                     WORD_SIMPLE(I(0), N(4), "echo"),
                     WORD_SIMPLE(I(5), N(1), "x")
                 ),
                 REDIRS(
-                    REDIR_FD(IO(2), IO(1), APPEND_OFF, RDR_OUT),
+                    REDIR_FD(WORD_SIMPLE(I(10), N(1), "2"),
+                        IO(1), APPEND_OFF, RDR_OUT
+                    ),
                     REDIR(
-                        WORD_SIMPLE(I(12), N(3), "out"), IO(1), APPEND_OFF,
+                        WORD_SIMPLE(I(13), N(3), "out"), IO(1), APPEND_OFF,
                         RDR_OUT
                     )
                 )
@@ -1462,26 +1463,7 @@ TEST(parser, file_redirections_after_fd_duplication) {
         )
     ));
 
-    validate("echo x 1>&2>out", &exp);
-}
-
-TEST(parser, multiple_fd_duplications_no_white_space) {
-    ps_ast exp = AST(CHAIN(I(0), N(15), SYNC,
-        NOIF(I(0), N(15),
-            CMD_R(I(0), N(15),
-                WORDS(
-                    WORD_SIMPLE(I(0), N(4), "echo"),
-                    WORD_SIMPLE(I(5), N(1), "x")
-                ),
-                REDIRS(
-                    REDIR_FD(IO(23), IO(1), APPEND_OFF, RDR_OUT),
-                    REDIR_FD(IO(2), IO(1), APPEND_OFF, RDR_OUT)
-                )
-            )
-        )
-    ));
-
-    validate("echo x 1>&23>&2", &exp);
+    validate("echo x 1>&2 >out", &exp);
 }
 
 TEST(parser, white_space_between_fd_target_and_ampersand) {
@@ -1492,7 +1474,10 @@ TEST(parser, white_space_between_fd_target_and_ampersand) {
                     WORD_SIMPLE(I(0), N(4), "echo"),
                     WORD_SIMPLE(I(5), N(1), "x")
                 ),
-                REDIRS(REDIR_FD(IO(2), IO(1), APPEND_OFF, RDR_OUT))
+                REDIRS(
+                    REDIR_FD(WORD_SIMPLE(I(13), N(1), "2"),
+                        IO(1), APPEND_OFF, RDR_OUT)
+                )
             )
         )
     ));
@@ -1818,7 +1803,6 @@ TEST_GROUP_RUNNER(parser) {
     RUN_TEST_CASE(parser, fd_duplication);
     RUN_TEST_CASE(parser, multiple_fd_duplications);
     RUN_TEST_CASE(parser, file_redirections_after_fd_duplication);
-    RUN_TEST_CASE(parser, multiple_fd_duplications_no_white_space);
     RUN_TEST_CASE(parser, white_space_between_fd_target_and_ampersand);
 
     RUN_TEST_CASE(parser, two_chain_list);

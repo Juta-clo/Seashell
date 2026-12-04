@@ -29,12 +29,7 @@ typedef struct {
     int append;
     bool rdr_in;
     bool fd_dup;
-
-    union {
-        char *target;
-     /* char *fd_target; */
-        int fd_target;
-    };
+    char *target;
 } ex_redir;
 
 typedef struct {

@@ -733,7 +733,7 @@ TEST(lexer, fd_duplication) {
         OP(LX_TOK_RDR_OUT, I(8), N(1)),
         IO_NUM(IO(5), I(9), N(1)),
         OP(LX_TOK_FD_IN, I(10), N(2)),
-        IO_NUM(IO(8), I(12), N(1)),
+        WORD_NUMBER(8, I(12), N(1)),
     );
 
     validate("1>&25<&8>5<&8", &exp);
@@ -751,7 +751,7 @@ TEST(lexer, word_after_fd_duplication_token) {
 TEST(lexer, white_space_between_fd_out_and_io_number) {
     da_tok exp = TOKS(
         OP(LX_TOK_FD_OUT, I(0), N(2)),
-        IO_NUM(IO(123), I(5), N(3))
+        WORD_NUMBER(123, I(5), N(3))
     );
 
     validate(">&   123", &exp);
