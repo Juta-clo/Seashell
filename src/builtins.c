@@ -5,6 +5,8 @@
 #include <string.h>
 #include <errno.h>
 #include <assert.h>
+#include <sys/resource.h>
+#include <sys/stat.h>
 
 #include "shell.h"
 #include "variable.h"
@@ -14,6 +16,13 @@
 #include "utils.h"
 
 #include <linc/args.h>
+
+#define SIMPLE_OPT(_enum, _long_name, _short_name) \
+    [_enum] = { \
+        .long_name = #_long_name, \
+        .short_name = _short_name, \
+        .has_arg = LINC_ARGS_ARG_NONE, \
+    }
 
 #define use_err(...) \
     do { \
@@ -215,7 +224,7 @@ static sh_status run_jobs_builtin(int argc, char **argv, shell_env *env) {
         SHOW_PIDS,
     };
 
-    linc_args jobs_opts[] = {
+    linc_args opts[] = {
         [SHOW_PIDS] = {
             .long_name = "long",
             .short_name = 'l',
@@ -224,12 +233,12 @@ static sh_status run_jobs_builtin(int argc, char **argv, shell_env *env) {
         (linc_args){0}
     };
 
-    if (linc_args_parse(arg_n + 1, argv, jobs_opts, LINC_ARGS_NO_NON_OPTS) == -1)
+    if (linc_args_parse(arg_n + 1, argv, opts, LINC_ARGS_NO_NON_OPTS) == -1)
         return STATUS_FAIL;
 
     da_jevent jevs = job_get_snapshot();
     for (size_t i = 0; i < jevs.size; ++i) {
-        print_job_event(&jevs.data[i], jobs_opts[SHOW_PIDS].found);
+        print_job_event(&jevs.data[i], opts[SHOW_PIDS].found);
         job_event_free(&jevs.data[i]);
     }
 
@@ -512,6 +521,303 @@ static sh_status run_false_builtin(int argc, char **argv, shell_env *_) {
     return STATUS_FAIL;
 }
 
+static void print_rlimit(struct rlimit *rlim, bool soft) {
+    rlim_t display = (soft)
+        ? rlim->rlim_cur
+        : rlim->rlim_max;
+
+    if (display == RLIM_INFINITY) {
+        printf("unlimited\n");
+#ifdef RLIM_SAVED_CUR
+    } else if (display == RLIM_SAVED_CUR) {
+        puts("unrepresentable");
+#endif
+#ifdef RLIM_SAVED_MAX
+    } else if (display == RLIM_SAVED_MAX) {
+        puts("unrepresentable");
+#endif
+    } else {
+        printf("%lld\n", (long long) display);
+    }
+}
+
+static sh_status run_ulimit_builtin(int argc, char **argv, shell_env *_) {
+    if (validate_argc(argv[0], argc, 0, 3) == -1)
+        return STATUS_FAIL;
+
+    const char *synop = "ulimit [-SH] [-a | resource_option] [limit]";
+
+    enum {
+        /* POSIX portable */
+        RES_AS,
+        RES_CORE,
+        RES_CPU,
+        RES_DATA,
+        RES_FSIZE,
+        RES_NOFILE,
+        RES_STACK,
+        /* Implenetation dependent */
+#ifdef RLIMIT_MEMLOCK
+        RES_MEMLOCK,
+#endif
+#ifdef RLIMIT_MSGQUEUE
+        RES_MSGQUEUE,
+#endif
+#ifdef RLIMIT_NICE
+        RES_NICE,
+#endif
+#ifdef RLIMIT_NPROC
+        RES_NPROC,
+#endif
+#ifdef RLIMIT_RSS
+        RES_RSS,
+#endif
+#ifdef RLIMIT_RTPRIO
+        RES_RTPRIO,
+#endif
+#ifdef RLIMIT_RTTIME
+        RES_RTTIME,
+#endif
+#ifdef RLIMIT_SIGPENDING
+        RES_SIGPENDING,
+#endif
+        LIMIT_SOFT,
+        LIMIT_HARD,
+        HELP,
+        LIST_ALL
+    };
+
+    linc_args opts[] = {
+        SIMPLE_OPT(RES_AS,         as,         'v'),
+        SIMPLE_OPT(RES_CORE,       core,       'c'),
+        SIMPLE_OPT(RES_CPU,        cpu,        't'),
+        SIMPLE_OPT(RES_DATA,       data,       'd'),
+        SIMPLE_OPT(RES_FSIZE,      fsize,      'f'),
+        SIMPLE_OPT(RES_NOFILE,     nofile,     'n'),
+        SIMPLE_OPT(RES_STACK,      stack,      's'),
+#ifdef RLIMIT_MEMLOCK
+        SIMPLE_OPT(RES_MEMLOCK,    memlock,    'l'),
+#endif
+#ifdef RLIMIT_MSGQUEUE
+        SIMPLE_OPT(RES_MSGQUEUE,   msgqueue,   'q'),
+#endif
+#ifdef RLIMIT_NICE
+        SIMPLE_OPT(RES_NICE,       nice,       'e'),
+#endif
+#ifdef RLIMIT_NPROC
+        SIMPLE_OPT(RES_NPROC,      nproc,      'u'),
+#endif
+#ifdef RLIMIT_RSS
+        SIMPLE_OPT(RES_RSS,        rss,        'm'),
+#endif
+#ifdef RLIMIT_RTPRIO
+        SIMPLE_OPT(RES_RTPRIO,     rtprio,     'r'),
+#endif
+#ifdef RLIMIT_RTTIME
+        SIMPLE_OPT(RES_RTTIME,     rttime,     'R'),
+#endif
+#ifdef RLIMIT_SIGPENDING
+        SIMPLE_OPT(RES_SIGPENDING, sigpending, 'i'),
+#endif
+        SIMPLE_OPT(LIMIT_SOFT,     soft-limit, 'S'),
+        SIMPLE_OPT(LIMIT_HARD,     hard-limit, 'H'),
+        SIMPLE_OPT(LIST_ALL,       all,        'a'),
+        SIMPLE_OPT(HELP,           help,       'h'),
+        [LIST_ALL + 1] = (linc_args){0}
+    };
+
+    if (linc_args_parse(argc, argv, opts, 0) == -1)
+        return STATUS_FAIL;
+
+    if (opts[HELP].found) {
+        puts(synop);
+        return STATUS_SUCCESS;
+    }
+
+    static const struct {
+        int val;
+        const char *desc;
+    } resources[] = {
+        { .val = RLIMIT_AS,         .desc = "max virtual memory" },
+        { .val = RLIMIT_CORE,       .desc = "max core dump file size" },
+        { .val = RLIMIT_CPU,        .desc = "max cpu time in seconds" },
+        { .val = RLIMIT_DATA,       .desc = "max data segment size" },
+        { .val = RLIMIT_FSIZE,      .desc = "max file size" },
+        { .val = RLIMIT_NOFILE,     .desc = "exclusive fd limit" },
+        { .val = RLIMIT_STACK,      .desc = "max stack size" },
+#ifdef RLIMIT_MEMLOCK
+        { .val = RLIMIT_MEMLOCK,    .desc = "max locked memory size" },
+#endif
+#ifdef RLIMIT_MSGQUEUE
+        { .val = RLIMIT_MSGQUEUE,   .desc = "max message queue memory" },
+#endif
+#ifdef RLIMIT_NICE
+        { .val = RLIMIT_NICE,       .desc = "nice priority ceiling" },
+#endif
+#ifdef RLIMIT_NPROC
+        { .val = RLIMIT_NPROC,      .desc = "max processes and threads" },
+#endif
+#ifdef RLIMIT_RSS
+        { .val = RLIMIT_RSS,        .desc = "max bytes in physical memory" },
+#endif
+#ifdef RLIMIT_RTPRIO
+        { .val = RLIMIT_RTPRIO,     .desc = "max realtime priority" },
+#endif
+#ifdef RLIMIT_RTTIME
+        { .val = RLIMIT_RTTIME,     .desc = "realtime non-blocking time" },
+#endif
+#ifdef RLIMIT_SIGPENDING
+        { .val = RLIMIT_SIGPENDING, .desc = "Max queued signals" },
+#endif
+    };
+
+    struct rlimit rlim;
+    int res_ind = -1;
+
+    if (opts[LIMIT_SOFT].found && opts[LIMIT_HARD].found)
+        use_err("conflicting options: -H and -S");
+
+    for (size_t i = RES_AS; i < ARRLEN(resources); ++i) {
+        if (opts[i].found) {
+            if (opts[LIST_ALL].found)
+                use_err("conflicting options: -a and -%c",
+                        opts[i].short_name);
+
+            if (res_ind != -1)
+                use_err("conflicting options: -%c and -%c",
+                        opts[res_ind].short_name, opts[i].short_name);
+
+            res_ind = i;
+        }
+    }
+
+    bool soft = opts[LIMIT_SOFT].found || !opts[LIMIT_HARD].found;
+
+    if (opts[LIST_ALL].found) {
+        if (optind != argc)
+            use_err("unexpected arguments found");
+
+        for (size_t i = RES_AS; i < ARRLEN(resources); ++i) {
+            if (getrlimit(resources[i].val, &rlim) == -1)
+                use_err("getting limit: %s: %m", resources[i].desc);
+
+            printf("-%c: %-30s ", opts[i].short_name, resources[i].desc);
+            print_rlimit(&rlim, soft);
+        }
+    } else {
+        int res_val = (res_ind == -1)
+            ? RLIMIT_FSIZE
+            : resources[res_ind].val;
+
+        const char *res_desc = (res_ind == -1)
+            ? resources[RES_FSIZE].desc
+            : resources[res_ind].desc;
+
+        if (getrlimit(res_val, &rlim) == -1)
+            use_err("getting limit: %s: %m", res_desc);
+
+        if (optind == argc) {
+            print_rlimit(&rlim, soft);
+        } else if (optind < argc - 1) {
+            use_err("unexpected arguments found");
+        } else {
+            unsigned long lim_val;
+
+            if (STREQ(argv[optind], "unlimited")) {
+                lim_val = RLIM_INFINITY;
+            } else if (get_ulong(argv[optind], 10, &lim_val) == -1)
+                use_err("invalid number: %s", argv[optind]);
+
+            if (soft) {
+                rlim.rlim_cur = lim_val;
+            } else {
+                rlim.rlim_max = lim_val;
+            }
+
+            if (setrlimit(res_val, &rlim) == -1)
+                use_err("setting limit: %s: %m", res_desc);
+        }
+    }
+
+    return STATUS_SUCCESS;
+}
+
+static void get_symb_mode(char octal, char buf[4]) {
+    int val = octal - '0';
+    int i = 0;
+
+    if (!(val & 4))
+        buf[i++] = 'r';
+
+    if (!(val & 2))
+        buf[i++] = 'w';
+
+    if (!(val & 1))
+        buf[i++] = 'x';
+
+    buf[i] = '\0';
+}
+
+static sh_status run_umask_builtin(int argc, char **argv, shell_env *_) {
+    if (validate_argc(argv[0], argc, 0, 2) == -1)
+        return STATUS_FAIL;
+
+    enum { HELP, SYMBOLIC };
+    const char *synop = "umask [-S] [mode]";
+
+    linc_args opts[] = {
+        SIMPLE_OPT(HELP, help, 'h'),
+        SIMPLE_OPT(SYMBOLIC, symbolic, 'S'),
+        {0}
+    };
+
+    if (linc_args_parse(argc, argv, opts, 0) == -1)
+        return STATUS_FAIL;
+
+    if (opts[HELP].found) {
+        puts(synop);
+        return STATUS_SUCCESS;
+    }
+
+    if (optind < argc - 1)
+        use_err("unexpected arguments found");
+
+    mode_t mode = umask(0);
+
+    if (optind == argc - 1) {
+        unsigned long tmp;
+
+        if (get_ulong(argv[optind], 8, &tmp) == -1) {
+            umask(mode);
+            use_err("invalid mode: %s", argv[optind]);
+        }
+
+        mode = tmp & 0777;
+    }
+
+    umask(mode);
+
+    if (opts[SYMBOLIC].found) {
+        char buf[4] = "";
+
+        int n = snprintf(buf, sizeof(buf), "%03o", (unsigned int)mode);
+        if (n != 3)
+            use_err("fatal I/O error");
+
+        char symb[4];
+        static const char groups[] = { 'u', 'g', 'o' };
+
+        for (size_t i = 0; i < 3; ++i) {
+            get_symb_mode(buf[i], symb);
+            printf("%c=%s%c", groups[i], symb, (i == 2) ? '\n' : ',');
+        }
+    } else if (optind == argc) {
+        printf("%04o\n", (unsigned int)mode);
+    }
+
+    return STATUS_SUCCESS;
+}
+
 static sh_builtin builtins[BUILTIN_COUNT] = {
     { .name = "exit", .func = run_exit_builtin },
     { .name = "cd", .func = run_cd_builtin },
@@ -531,7 +837,9 @@ static sh_builtin builtins[BUILTIN_COUNT] = {
     { .name = "source", .func = run_source_builtin },
     { .name = "wait", .func = run_wait_builtin },
     { .name = "true", .func = run_true_builtin },
-    { .name = "false", .func = run_false_builtin }
+    { .name = "false", .func = run_false_builtin },
+    { .name = "ulimit", .func = run_ulimit_builtin },
+    { .name = "umask", .func = run_umask_builtin },
 };
 
 sh_builtin *get_builtin(const char *arg) {

@@ -1,4 +1,5 @@
 #include <errno.h>
+#include <inttypes.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdarg.h>
@@ -227,6 +228,37 @@ int fd_move(int fd1, int fd2, uint64_t flags) {
 
     xclose(fd1);
     return newfd;
+}
+
+int get_ulong(const char *arg, int base, unsigned long *num) {
+    ASSERT(arg && num);
+
+    if (arg[0] == '\0' || arg[0] == '-')
+        return -1;
+
+    int saved_errno = errno;
+    char *end;
+    uintmax_t out;
+
+    errno = 0;
+    out = strtoumax(arg, &end, base);
+
+    if (*end != '\0')
+        goto fail;
+
+    if (errno == ERANGE)
+        goto fail;
+
+    if (out > ULONG_MAX)
+        goto fail;
+
+    errno = saved_errno;
+    *num = out;
+    return 0;
+
+fail:
+    errno = saved_errno;
+    return -1;
 }
 
 int get_int(const char *arg, int *num, int flags) {

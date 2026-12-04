@@ -26,6 +26,8 @@ DECLARE_GROUP(completion);
 DECLARE_GROUP(shadow);
 DECLARE_GROUP(resize);
 DECLARE_GROUP(config);
+DECLARE_GROUP(ulimit);
+DECLARE_GROUP(umask);
 
 struct {
     const char *name;
@@ -41,7 +43,9 @@ struct {
     GROUP_ENTRY(completion),
     GROUP_ENTRY(shadow),
     GROUP_ENTRY(resize),
-    GROUP_ENTRY(config)
+    GROUP_ENTRY(config),
+    GROUP_ENTRY(ulimit),
+    GROUP_ENTRY(umask)
 };
 
 static bool mute_unity = false;

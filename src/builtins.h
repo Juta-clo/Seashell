@@ -4,7 +4,7 @@
 #include "shell.h"
 #include "state.h"
 
-#define BUILTIN_COUNT 19
+#define BUILTIN_COUNT 21
 
 typedef sh_status (*builtin_func)(int, char **, shell_env *);
 

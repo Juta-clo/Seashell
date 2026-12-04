@@ -121,6 +121,7 @@ void trim_newlines(linc_string *data);
 void read_to_eof(int fd, linc_string *data);
 int fd_dup(int fd, bool cloexec);
 int fd_move(int fd1, int fd2, uint64_t falgs);
+int get_ulong(const char *arg, int base, unsigned long *num);
 int get_int(const char *arg, int *num, int flags);
 bool is_bin(const char *path);
 bool is_file(const char *path);

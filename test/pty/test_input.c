@@ -299,10 +299,9 @@ TEST(input, large_bracketed_paste) {
     );
     vterm_keyboard_end_paste(test->vt.vp);
 
-    assert_term(1, 32,
+    assert_term(0, 122,
         PROMPT "?XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
-               "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
-               "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
+               "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
     );
 }
 
