@@ -13,6 +13,7 @@
 
 #include "input.h"
 #include "shell.h"
+#include "sig_funcs.h"
 #include "variable.h"
 #include "state.h"
 #include "jobs.h"
@@ -161,7 +162,6 @@ static sh_status run_bg_builtin(int argc, char **argv, shell_env *env) {
     return STATUS_SUCCESS;
 }
 
-/* default sig is TERM */
 static sh_status run_kill_builtin(int argc, char **argv, shell_env *env) {
     if (env->subsh || !env->job_ctrl)
         use_err("no job control in this shell");
@@ -830,9 +830,6 @@ static sh_status run_history_builtin(int argc, char **argv, shell_env *_) {
     if (linc_args_parse(argc, argv, opts, LINC_ARGS_NO_NON_OPTS) == -1)
         return STATUS_FAIL;
 
-    if (optind != argc)
-        use_err("unexpected arguments found");
-
     if (opts[CLEAR].found) {
         input_clear_history();
     } else {
@@ -842,14 +839,112 @@ static sh_status run_history_builtin(int argc, char **argv, shell_env *_) {
             input_buf ibuf = input_get_cells(hist[i], 0);
             input_highlight(&ibuf, hist[i], strlen(hist[i]), 0);
 
-            for (size_t i = 0; i < ibuf.cells.size; ++i)
-                input_draw_cell(&ibuf.cells.data[i], nullptr, true);
+            for (size_t y = 0; y < ibuf.cells.size; ++y)
+                input_draw_cell(&ibuf.cells.data[y], nullptr, true);
 
             input_free_cells(&ibuf);
             printf("\n");
         }
     }
 
+    return STATUS_SUCCESS;
+}
+
+static sh_status run_read_builtin(int argc, char **argv, shell_env *env) {
+    if (validate_argc(argv[0], argc, 1, -1) == -1)
+        return STATUS_FAIL;
+
+    enum { READ_EOF, SHELL, PROMPT };
+
+    linc_args opts[] = {
+        SIMPLE_OPT(READ_EOF, eof, 'z'),
+        SIMPLE_OPT(SHELL, shell, 's'),
+        [PROMPT] = {
+            .long_name = "prompt",
+            .short_name = 'p',
+            .has_arg = LINC_ARGS_ARG_REQ,
+            .arg_type = LINC_ARGS_ARG_STR,
+        },
+        {0}
+    };
+
+    if (linc_args_parse(argc, argv, opts, 0) == -1)
+        return STATUS_FAIL;
+
+    if (optind < argc - 1)
+        use_err("unexpected arguments found");
+
+    if (optind == argc)
+        use_err("no variable specified");
+
+    char *line = nullptr;
+
+    if (opts[SHELL].found) {
+        if (!env->job_ctrl || env->subsh)
+            use_err("can't invoke shell here");
+
+        env->input = true;
+
+        line = input_get_line((opts[PROMPT].found)
+                ? opts[PROMPT].val_str
+                : "");
+
+        env->input = false;
+
+        if (!line)
+            use_err("failed to read line");
+    } else {
+        if (opts[PROMPT].found)
+            printf("%s", opts[PROMPT].val_str);
+
+        /* there is a small race here. we need to own reading */
+        sig_unblock(SIGINT);
+        sig_unblock(SIGHUP);
+        clearerr(stdin);
+
+        size_t n = 0;
+        char delim = (opts[READ_EOF].found) ? '\0' : '\n';
+
+        errno = 0;
+        ssize_t num_read = getdelim(&line, &n, delim, stdin);
+        bool interrupted = (errno == EINTR);
+
+        sig_block(SIGHUP);
+        sig_block(SIGINT);
+
+        if (interrupted) {
+            free(line);
+
+            if (sighup_caught) {
+                if (!env->subsh) {
+                    exit(EXIT_FAILURE);
+                } else {
+                    _exit(EXIT_FAILURE);
+                }
+            }
+
+            if (sigint_caught)
+                return (sh_status){ .intr = true, .val = SIGINT };
+
+            return STATUS_FAIL;
+        }
+
+        if (num_read == -1) {
+            free(line);
+            use_err("error or eof");
+        }
+
+        if (!opts[READ_EOF].found)
+            if (line[num_read - 1] == '\n')
+                line[num_read - 1] = '\0';
+    }
+
+    if (add_var(&env->vars, argv[optind], line, false, false) == -1) {
+        free(line);
+        use_err("bad variable name");
+    }
+
+    free(line);
     return STATUS_SUCCESS;
 }
 
@@ -876,6 +971,8 @@ static sh_builtin builtins[BUILTIN_COUNT] = {
     { .name = "ulimit", .func = run_ulimit_builtin },
     { .name = "umask", .func = run_umask_builtin },
     { .name = "history", .func = run_history_builtin },
+    { .name = "read", .func = run_read_builtin },
+    // { .name = "exec", .func = run_exec_builtin },
 };
 
 sh_builtin *get_builtin(const char *arg) {

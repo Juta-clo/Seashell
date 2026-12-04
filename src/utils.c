@@ -157,17 +157,29 @@ char *string_combine(const char *s1, const char *s2, linc_allo *allo) {
     return out.cstr;
 }
 
-void trim_newlines(linc_string *data) {
-    if (data->len == 0)
-        return;
+int trim_newlines_raw(char *data, size_t n) {
+    if (n == 0)
+        return 0;
 
-    for (size_t i = data->len - 1; data->cstr[i] == '\n'; --i) {
-        data->cstr[i] = '\0';
-        --data->len;
+    int trim_n = 0;
+
+    for (size_t i = n - 1; data[i] == '\n'; --i) {
+        data[i] = '\0';
+        ++trim_n;
 
         if (i == 0)
             break;
     }
+
+    return trim_n;
+}
+
+void trim_newlines(linc_string *data) {
+    if (data->len == 0)
+        return;
+
+    int trim_n = trim_newlines_raw(data->cstr, data->len);
+    data->len -= trim_n;
 }
 
 char *int_to_str(int num) {

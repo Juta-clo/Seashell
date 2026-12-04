@@ -120,6 +120,7 @@ char *int_to_str(int num);
 char *string_combine(const char *s1, const char *s2, linc_allo *allo);
 char *string_combine_n(const char *s1, const char *s2, size_t n,
         linc_allo *allo);
+int trim_newlines_raw(char *data, size_t n);
 void trim_newlines(linc_string *data);
 void read_to_eof(int fd, linc_string *data);
 int fd_dup(int fd, bool cloexec);

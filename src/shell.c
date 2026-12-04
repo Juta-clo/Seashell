@@ -854,8 +854,6 @@ static int run_pline(ps_pline *pline, bool bg, int jid, bool *intr) {
             if (!bg && first && !env.subsh && env.job_ctrl)
                 xtcsetpgrp(env.tty_fd, getpgrp());
 
-            env.subsh |= SUBSH_PIPE;
-
             if (!first)
                 fd_move(prev_rfd, STDIN_FILENO, FD_MOVE_EXACT);
 
@@ -864,7 +862,7 @@ static int run_pline(ps_pline *pline, bool bg, int jid, bool *intr) {
                 xclose(next_pipe[0]);
             }
 
-            subshell_setup(SUBSH_ASYNC);
+            subshell_setup(SUBSH_ASYNC | SUBSH_PIPE);
 
             if (!first || !expand_in_main)
                 if (expand_cmd(cmd, &res) == -1)

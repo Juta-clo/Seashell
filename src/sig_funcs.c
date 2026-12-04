@@ -29,6 +29,18 @@ sig_handler *sig_set_handler(int sig, sig_handler *handler) {
     return osa.sa_handler;
 }
 
+sigset_t sig_unblock(int sig) {
+    sigset_t set;
+    sigset_t oset;
+
+    xsigemptyset(&set);
+    xsigaddset(&set, sig);
+
+    xsigprocmask(SIG_UNBLOCK, &set, &oset);
+
+    return oset;
+}
+
 sigset_t sig_block(int sig) {
     sigset_t set;
     sigset_t oset;
