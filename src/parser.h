@@ -107,6 +107,7 @@ struct ps_redir {
     int append;
     bool rdr_in;
     bool fd_dup;
+    bool no_clob;
     ps_word target;
 };
 

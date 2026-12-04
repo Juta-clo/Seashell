@@ -123,10 +123,11 @@ char *make_word_str(ps_word *word) {
 
 char *make_redir_str(ps_redir *redir) {
     linc_string out = LINC_STRING_INIT;
-    char *rdr_op = (redir->rdr_in) ? "<" : ">";
-
-    if (redir->append)
-        rdr_op = ">>";
+    char *rdr_op =
+        (redir->rdr_in)  ? "<" :
+        (redir->append)  ? ">>" :
+        (redir->no_clob) ? ">?" :
+                           ">";
 
     if (redir->fd_dup) {
         linc_string_appendf(
@@ -475,20 +476,16 @@ static int apply_redirs(da_ex_redir *redirs, bool main_shell) {
         } else {
             const char *arg = redir->target;
 
-            int fd;
+            int oflags =
+                (redir->rdr_in)  ? O_RDONLY :
+                (redir->append)  ? O_WRONLY | O_CREAT | O_APPEND :
+                (redir->no_clob) ? O_WRONLY | O_CREAT | O_EXCL :
+                                   O_WRONLY | O_CREAT | O_TRUNC;
 
-            if (!redir->rdr_in) {
-                if (redir->append) {
-                    fd = open(arg, O_WRONLY | O_CREAT | O_APPEND, 0600);
-                } else {
-                    fd = open(arg, O_WRONLY | O_CREAT | O_TRUNC, 0600);
-                }
-            } else {
-                fd = open(arg, O_RDONLY);
-            }
+            int fd = open(arg, oflags, 0600);
 
             if (fd == -1) {
-                err_msg("open: %m");
+                err_msg("redirect failed: %m");
                 return -1;
             }
 

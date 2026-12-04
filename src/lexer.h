@@ -19,13 +19,17 @@ typedef enum {
 } lx_special;
 
 typedef enum {
-    LX_TOK_PIPE,
-    LX_TOK_AMPER,
+    LX_TOK_BEGIN,
+    /* redirs */
     LX_TOK_RDR_IN,
     LX_TOK_RDR_OUT,
-    LX_TOK_FD_OUT,
     LX_TOK_FD_IN,
+    LX_TOK_FD_OUT,
     LX_TOK_APPEND,
+    LX_TOK_RDR_EXCL,
+    /* shell */
+    LX_TOK_PIPE,
+    LX_TOK_AMPER,
     LX_TOK_AND_IF,
     LX_TOK_OR_IF,
     LX_TOK_LPAREN,
@@ -36,10 +40,11 @@ typedef enum {
     LX_TOK_RBRACE,
     LX_TOK_WORD,
     LX_TOK_UNKNOWN,
-    LX_CMD_SUB_START,
-    LX_PROC_SUB_START,
-    LX_WHITE_SPACE,
-    LX_EOF,
+    LX_TOK_EOF,
+    LX_TOK_CMD_SUB,
+    LX_TOK_PROC_SUB,
+    LX_TOK_SPACE,
+    LX_TOK_END,
 } lx_kind;
 
 typedef enum {

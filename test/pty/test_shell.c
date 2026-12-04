@@ -2494,6 +2494,29 @@ TEST(shell, duplicating_fd_onto_empty_word_fails) {
     );
 }
 
+TEST(shell, exclusive_redirect) {
+    vt_send_str("echo foo >/tmp/shtest; echo bar >?/tmp/shtest\n");
+    assert_term_clear(2, PROMPT_LEN,
+        PROMPT "echo foo >/tmp/shtest; echo bar >?/tmp/shtest",
+        "sea: redirect failed: File exists",
+        PROMPT
+    );
+
+    vt_send_str("cat /tmp/shtest; rm /tmp/shtest; echo bee >?/tmp/shtest\n");
+    assert_term_clear(2, PROMPT_LEN,
+        PROMPT "cat /tmp/shtest; rm /tmp/shtest; echo bee >?/tmp/shtest",
+        "foo",
+        PROMPT
+    );
+
+    vt_send_str("cat /tmp/shtest\n");
+    assert_term_clear(2, PROMPT_LEN,
+        PROMPT "cat /tmp/shtest",
+        "bee",
+        PROMPT
+    );
+}
+
 // NOLINTEND(bugprone-suspicious-missing-comma)
 
 /************ Test runner ************/
@@ -2653,4 +2676,5 @@ TEST_GROUP_RUNNER(shell) {
     RUN_TEST_CASE(shell, duplicating_fd_onto_cmd_sub_target);
     RUN_TEST_CASE(shell, duplicating_fd_onto_word_fails);
     RUN_TEST_CASE(shell, duplicating_fd_onto_empty_word_fails);
+    RUN_TEST_CASE(shell, exclusive_redirect);
 }

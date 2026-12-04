@@ -656,7 +656,7 @@ static char *history_get_shadow(void) {
 
 static bool is_err_tok(lx_tok *tok, ps_scan *scan) {
     for (size_t i = 0; i < scan->err_toks.size; ++i) {
-        if (scan->err_toks.data[i].kind == LX_EOF)
+        if (scan->err_toks.data[i].kind == LX_TOK_EOF)
             continue;
 
         if (tok->i == scan->err_toks.data[i].i)
@@ -709,7 +709,7 @@ void input_highlight(input_buf *ibuf, char *line, size_t n, int start_i) {
         }
 
         if (scan.err_toks.size > 0) {
-            if (scan.err_toks.data[0].kind == LX_EOF) {
+            if (scan.err_toks.data[0].kind == LX_TOK_EOF) {
                 hl_complete = true;
             } else {
                 da_tok next_toks = {0};

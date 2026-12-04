@@ -29,6 +29,7 @@ typedef struct {
     int append;
     bool rdr_in;
     bool fd_dup;
+    bool no_clob;
     char *target;
 } ex_redir;
 

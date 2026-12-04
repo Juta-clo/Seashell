@@ -501,7 +501,8 @@ int expand_cmd(ps_cmd *cmd, ex_res *res) {
             .io_num = spec->io_num,
             .append = spec->append,
             .rdr_in = spec->rdr_in,
-            .fd_dup = spec->fd_dup
+            .fd_dup = spec->fd_dup,
+            .no_clob = spec->no_clob,
         };
 
         if (expand_target(&spec->target, redir, res) == -1)

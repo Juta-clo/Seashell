@@ -50,7 +50,7 @@ static int parse_ast(ps_ast *ast, int term, lx_kind term_tok);
 static int parse_chain(ps_chain *chain);
 
 static void tok_advance(void) {
-    if (p_tok->kind == LX_EOF)
+    if (p_tok->kind == LX_TOK_EOF)
         return;
 
     ++p_i;
@@ -71,8 +71,8 @@ static lx_kind tok_peek(int n) {
     int i = 0;
 
     for (; i < n; ++i) {
-        if (p_tok[i].kind == LX_EOF)
-            return LX_EOF;
+        if (p_tok[i].kind == LX_TOK_EOF)
+            return LX_TOK_EOF;
     }
 
     return p_tok[i].kind;
@@ -129,7 +129,7 @@ static int expand_alias(const char *alias, const char *value) {
     lx_shift_toks(p_tok->i, alias_toks.size, alias_toks.data);
     int len = strlen(value) - strlen(alias);
 
-    if (p_tok->kind != LX_EOF)
+    if (p_tok->kind != LX_TOK_EOF)
         lx_shift_toks(len, p_toks->size - (p_i + 1), &p_tok[1]);
 
     linc_array_delete(p_toks, p_i, 1);
@@ -194,27 +194,34 @@ static int parse_redir(ps_redir *redir) {
         tok_advance();
     } else {
         switch (p_tok->kind) {
-        case LX_TOK_RDR_IN:  redir->io_num = 0; break;
-        case LX_TOK_RDR_OUT: redir->io_num = 1; break;
-        case LX_TOK_APPEND:  redir->io_num = 1; break;
-        case LX_TOK_FD_OUT:  redir->io_num = 1; break;
-        case LX_TOK_FD_IN:   redir->io_num = 0; break;
+        case LX_TOK_RDR_IN:   redir->io_num = 0; break;
+        case LX_TOK_RDR_OUT:  redir->io_num = 1; break;
+        case LX_TOK_APPEND:   redir->io_num = 1; break;
+        case LX_TOK_RDR_EXCL: redir->io_num = 1; break;
+        case LX_TOK_FD_OUT:   redir->io_num = 1; break;
+        case LX_TOK_FD_IN:    redir->io_num = 0; break;
         default:
             ERR_TOK(p_tok);
             return -1;
         }
     }
 
-    if (p_tok->kind == LX_TOK_APPEND) {
-        redir->append = true;
-    } if (p_tok->kind == LX_TOK_FD_IN || p_tok->kind == LX_TOK_RDR_IN) {
-        redir->rdr_in = true;
-    } if (p_tok->kind == LX_TOK_FD_IN || p_tok->kind == LX_TOK_FD_OUT) {
-        redir->fd_dup = true;
-    } else if (!lx_is_redir(p_tok->kind)) {
+    if (!lx_is_redir(p_tok->kind)) {
         ERR_TOK(p_tok);
         return -1;
     }
+
+    if (p_tok->kind == LX_TOK_APPEND)
+        redir->append = true;
+
+    if (p_tok->kind == LX_TOK_FD_IN || p_tok->kind == LX_TOK_RDR_IN)
+        redir->rdr_in = true;
+
+    if (p_tok->kind == LX_TOK_FD_IN || p_tok->kind == LX_TOK_FD_OUT)
+        redir->fd_dup = true;
+
+    if (p_tok->kind == LX_TOK_RDR_EXCL)
+        redir->no_clob = true;
 
     tok_advance();
 
@@ -779,18 +786,18 @@ int ps_parse(ps_scan *scan, ps_ast *ast) {
         lx_tkcpy(dest, &p_scan->toks->data[i], &p_scan->allo);
     }
 
-    *linc_array_push(&toks) = (lx_tok){ .kind = LX_EOF };
+    *linc_array_push(&toks) = (lx_tok){ .kind = LX_TOK_EOF };
 
     p_ast = ast;
     p_toks = &toks;
     p_tok = p_toks->data;
     p_i = 0;
 
-    if (parse_ast(ast, DELIM_TOK, LX_EOF) == -1)
+    if (parse_ast(ast, DELIM_TOK, LX_TOK_EOF) == -1)
         return -1;
 
-    if (p_tok->kind != LX_EOF) {
-        ERR_TOK_EXP(p_tok, LX_EOF);
+    if (p_tok->kind != LX_TOK_EOF) {
+        ERR_TOK_EXP(p_tok, LX_TOK_EOF);
         return -1;
     }
 

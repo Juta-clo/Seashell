@@ -222,9 +222,10 @@ TEST(lexer, all_operators) {
         OP(LX_TOK_RDR_OUT, I(9), N(1)),
         OP(LX_TOK_FD_IN, I(10), N(2)),
         OP(LX_TOK_FD_OUT, I(12), N(2)),
+        OP(LX_TOK_RDR_EXCL, I(14), N(2)),
     );
 
-    validate("&&|||&<>>><&>&", &exp);
+    validate("&&|||&<>>><&>&>?", &exp);
 }
 
 TEST(lexer, shell_usage) {

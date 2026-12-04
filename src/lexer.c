@@ -62,6 +62,8 @@ static lx_kind get_kind(const char *cur_char, bool last) {
     if (!last) {
         if (strncmp(">>", cur_char, 2) == 0)
             return LX_TOK_APPEND;
+        if (strncmp(">?", cur_char, 2) == 0)
+            return LX_TOK_RDR_EXCL;
         if (strncmp("&&", cur_char, 2) == 0)
             return LX_TOK_AND_IF;
         if (strncmp("||", cur_char, 2) == 0)
@@ -71,9 +73,9 @@ static lx_kind get_kind(const char *cur_char, bool last) {
         if (strncmp("<&", cur_char, 2) == 0)
             return LX_TOK_FD_IN;
         if (strncmp("$(", cur_char, 2) == 0)
-            return LX_CMD_SUB_START;
+            return LX_TOK_CMD_SUB;
         if (strncmp("<(", cur_char, 2) == 0)
-            return LX_PROC_SUB_START;
+            return LX_TOK_PROC_SUB;
     }
 
     if (strncmp("|", cur_char, 1) == 0)
@@ -113,10 +115,11 @@ static size_t tok_len(lx_kind kind) {
     case LX_TOK_FD_OUT:
     case LX_TOK_FD_IN:
     case LX_TOK_APPEND:
+    case LX_TOK_RDR_EXCL:
     case LX_TOK_AND_IF:
     case LX_TOK_OR_IF:
-    case LX_CMD_SUB_START:
-    case LX_PROC_SUB_START:
+    case LX_TOK_CMD_SUB:
+    case LX_TOK_PROC_SUB:
         return 2;
     default:
         return 0;
@@ -132,6 +135,7 @@ static bool kind_is_delim(lx_kind kind) {
     case LX_TOK_FD_OUT:
     case LX_TOK_FD_IN:
     case LX_TOK_APPEND:
+    case LX_TOK_RDR_EXCL:
     case LX_TOK_AND_IF:
     case LX_TOK_OR_IF:
     case LX_TOK_LPAREN:
@@ -294,7 +298,7 @@ static void handle_double_quote(lx_scan *scan, lx_kind kind) {
     } else if (*scan->cur_ch == '"') {
         try_end_part(scan);
         scan->mode = LX_M_NORMAL;
-    } else if (kind == LX_CMD_SUB_START || kind == LX_PROC_SUB_START) {
+    } else if (kind == LX_TOK_CMD_SUB || kind == LX_TOK_PROC_SUB) {
         int rp = lx_get_rparen(
             &scan->cur_ch[1],
             scan->n - (&scan->cur_ch[1] - scan->cmd)
@@ -412,13 +416,13 @@ int lx_tokenize(const char *cmd, size_t n, da_tok *toks) {
                 handle_single_quote(&scan);
             } else if (*scan.cur_ch == ' ' || *scan.cur_ch == '\n') {
                 try_end_part(&scan);
-                try_end_tok(&scan, LX_WHITE_SPACE);
+                try_end_tok(&scan, LX_TOK_SPACE);
             } else if(*scan.cur_ch == '\\') {
                 ensure_tok(toks, LX_TOK_WORD, &scan);
                 ensure_part(&scan, LX_Q_NONE);
                 scan.esc_pending = true;
-            } else if (scan.kind == LX_CMD_SUB_START ||
-                       scan.kind == LX_PROC_SUB_START) {
+            } else if (scan.kind == LX_TOK_CMD_SUB ||
+                       scan.kind == LX_TOK_PROC_SUB) {
                 ensure_tok(toks, LX_TOK_WORD, &scan);
                 ensure_part(&scan, LX_Q_NONE);
 
@@ -459,7 +463,7 @@ int lx_tokenize(const char *cmd, size_t n, da_tok *toks) {
         scan.status = LX_ERREMPTYESC;
 
     try_end_part(&scan);
-    try_end_tok(&scan, LX_EOF);
+    try_end_tok(&scan, LX_TOK_EOF);
 
     if (false)
         log_toks(toks);
@@ -494,6 +498,7 @@ char *tok_str(lx_kind kind) {
     case LX_TOK_FD_OUT:  return ">&";
     case LX_TOK_FD_IN:   return "<&";
     case LX_TOK_APPEND:  return ">>";
+    case LX_TOK_RDR_EXCL:  return ">?";
     case LX_TOK_AND_IF:  return "&&";
     case LX_TOK_OR_IF:   return "||";
     case LX_TOK_LPAREN:  return "(";
@@ -504,7 +509,7 @@ char *tok_str(lx_kind kind) {
     case LX_TOK_WORD:    return "[word]";
     case LX_TOK_UNKNOWN: return "Unknown";
     case LX_TOK_IO_NUM:  return "[io]";
-    case LX_EOF:         return "EOF";
+    case LX_TOK_EOF:         return "EOF";
     default: break;
     }
 
@@ -517,6 +522,7 @@ bool lx_is_redir(lx_kind kind) {
         kind == LX_TOK_RDR_OUT ||
         kind == LX_TOK_RDR_IN ||
         kind == LX_TOK_APPEND ||
+        kind == LX_TOK_RDR_EXCL ||
         kind == LX_TOK_FD_IN ||
         kind == LX_TOK_FD_OUT
     );
