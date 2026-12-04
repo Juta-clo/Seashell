@@ -27,6 +27,7 @@ typedef enum {
     LX_TOK_FD_OUT,
     LX_TOK_APPEND,
     LX_TOK_RDR_EXCL,
+    LX_TOK_RDR_IO,
     /* shell */
     LX_TOK_PIPE,
     LX_TOK_AMPER,
@@ -114,9 +115,12 @@ int lx_tokenize(const char *cmd, size_t n, da_tok *tokens);
 void lx_free_tok(lx_tok *tok);
 void lx_free(da_tok *tokens);
 void lx_tkcpy(lx_tok *dest, lx_tok *src, linc_allo *allo);
-char *tok_word_str(lx_tok *tok);
-char *tok_str(lx_kind kind);
+
+char *lx_word_str(lx_tok *tok);
 bool lx_is_redir(lx_kind kind);
+char *lx_tok_str(lx_kind kind);
+int lx_rdr_def_io(lx_kind kind);
+
 void lx_shift_toks(int shift, size_t shift_n, lx_tok *toks);
 char *lx_errstr(lx_status stat);
 void log_toks(da_tok *toks);

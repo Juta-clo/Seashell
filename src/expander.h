@@ -30,6 +30,7 @@ typedef struct {
     bool rdr_in;
     bool fd_dup;
     bool no_clob;
+    bool in_out;
     char *target;
 } ex_redir;
 

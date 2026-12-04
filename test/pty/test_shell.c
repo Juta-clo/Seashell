@@ -2517,6 +2517,41 @@ TEST(shell, exclusive_redirect) {
     );
 }
 
+TEST(shell, in_out_redirect) {
+    /* if the fd was really opened with O_RDWR then cat should
+     * hang. echo exits and cat still has the read-write fd so
+     * the pipe never reports EOF. */
+    vt_send_str("cat <><(echo foo)\n");
+    assert_term_clear(2, 0,
+        PROMPT "cat <><(echo foo)",
+        "foo"
+    );
+
+    vt_send_ch('c', VTERM_MOD_CTRL);
+    assert_term_clear(3, PROMPT_LEN,
+        PROMPT "cat <><(echo foo)",
+        "foo",
+        "^C%s",
+        PROMPT
+    );
+}
+
+TEST(shell, circular_in_out_redirect) {
+    vt_send_str("echo foo >/tmp/shtest; head -c 4 <>/tmp/shtest >&0\n");
+    assert_term_clear(1, PROMPT_LEN,
+        PROMPT "echo foo >/tmp/shtest; head -c 4 <>/tmp/shtest >&0",
+        PROMPT
+    );
+
+    vt_send_str("cat /tmp/shtest\n");
+    assert_term_clear(3, PROMPT_LEN,
+        PROMPT "cat /tmp/shtest",
+        "foo",
+        "foo",
+        PROMPT
+    );
+}
+
 // NOLINTEND(bugprone-suspicious-missing-comma)
 
 /************ Test runner ************/
@@ -2677,4 +2712,6 @@ TEST_GROUP_RUNNER(shell) {
     RUN_TEST_CASE(shell, duplicating_fd_onto_word_fails);
     RUN_TEST_CASE(shell, duplicating_fd_onto_empty_word_fails);
     RUN_TEST_CASE(shell, exclusive_redirect);
+    RUN_TEST_CASE(shell, in_out_redirect);
+    RUN_TEST_CASE(shell, circular_in_out_redirect);
 }

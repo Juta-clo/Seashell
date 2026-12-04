@@ -18,11 +18,11 @@
     do { \
         if (p_scan->print_err) { \
             if ((_tok)->kind == LX_TOK_WORD) { \
-                err_msg("expected '%s', found '%s'", tok_str(_exp), \
-                        tok_word_str(_tok)); \
+                err_msg("expected '%s', found '%s'", lx_tok_str(_exp), \
+                        lx_word_str(_tok)); \
             } else { \
-                err_msg("expected '%s', found '%s'", tok_str(_exp), \
-                        tok_str((_tok)->kind)); \
+                err_msg("expected '%s', found '%s'", lx_tok_str(_exp), \
+                        lx_tok_str((_tok)->kind)); \
             } \
         } \
         lx_tkcpy(linc_array_push(&p_scan->err_toks), _tok, &p_scan->allo); \
@@ -32,9 +32,9 @@
     do { \
         if (p_scan->print_err) { \
             if ((_tok)->kind == LX_TOK_WORD) { \
-                err_msg("parse error near '%s'", tok_word_str(_tok)); \
+                err_msg("parse error near '%s'", lx_word_str(_tok)); \
             } else { \
-                err_msg("parse error near '%s'", tok_str((_tok)->kind)); \
+                err_msg("parse error near '%s'", lx_tok_str((_tok)->kind)); \
             } \
         } \
         lx_tkcpy(linc_array_push(&p_scan->err_toks), _tok, &p_scan->allo); \
@@ -192,21 +192,9 @@ static int parse_redir(ps_redir *redir) {
     if (p_tok->kind == LX_TOK_IO_NUM) {
         redir->io_num = p_tok->io_num;
         tok_advance();
+    } else if (lx_is_redir(p_tok->kind)) {
+        redir->io_num = lx_rdr_def_io(p_tok->kind);
     } else {
-        switch (p_tok->kind) {
-        case LX_TOK_RDR_IN:   redir->io_num = 0; break;
-        case LX_TOK_RDR_OUT:  redir->io_num = 1; break;
-        case LX_TOK_APPEND:   redir->io_num = 1; break;
-        case LX_TOK_RDR_EXCL: redir->io_num = 1; break;
-        case LX_TOK_FD_OUT:   redir->io_num = 1; break;
-        case LX_TOK_FD_IN:    redir->io_num = 0; break;
-        default:
-            ERR_TOK(p_tok);
-            return -1;
-        }
-    }
-
-    if (!lx_is_redir(p_tok->kind)) {
         ERR_TOK(p_tok);
         return -1;
     }
@@ -222,6 +210,9 @@ static int parse_redir(ps_redir *redir) {
 
     if (p_tok->kind == LX_TOK_RDR_EXCL)
         redir->no_clob = true;
+
+    if (p_tok->kind == LX_TOK_RDR_IO)
+        redir->in_out = true;
 
     tok_advance();
 

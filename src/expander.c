@@ -498,11 +498,12 @@ int expand_cmd(ps_cmd *cmd, ex_res *res) {
         ps_redir *spec = &cmd->redirs.data[i];
         ex_redir *redir = linc_array_push(&res->redirs);
         *redir = (ex_redir){
-            .io_num = spec->io_num,
-            .append = spec->append,
-            .rdr_in = spec->rdr_in,
-            .fd_dup = spec->fd_dup,
+            .io_num  = spec->io_num,
+            .append  = spec->append,
+            .rdr_in  = spec->rdr_in,
+            .fd_dup  = spec->fd_dup,
             .no_clob = spec->no_clob,
+            .in_out  = spec->in_out,
         };
 
         if (expand_target(&spec->target, redir, res) == -1)

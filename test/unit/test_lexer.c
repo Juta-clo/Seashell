@@ -213,19 +213,20 @@ TEST(lexer, failure_cases) {
 
 TEST(lexer, all_operators) {
     da_tok exp = TOKS(
-        OP(LX_TOK_AND_IF, I(0), N(2)),
-        OP(LX_TOK_OR_IF, I(2), N(2)),
-        OP(LX_TOK_PIPE, I(4), N(1)),
-        OP(LX_TOK_AMPER, I(5), N(1)),
-        OP(LX_TOK_RDR_IN, I(6), N(1)),
-        OP(LX_TOK_APPEND, I(7), N(2)),
-        OP(LX_TOK_RDR_OUT, I(9), N(1)),
-        OP(LX_TOK_FD_IN, I(10), N(2)),
-        OP(LX_TOK_FD_OUT, I(12), N(2)),
-        OP(LX_TOK_RDR_EXCL, I(14), N(2)),
+        OP(LX_TOK_AND_IF,   I(0), N(2)),
+        OP(LX_TOK_OR_IF,    I(2), N(2)),
+        OP(LX_TOK_PIPE,     I(4), N(1)),
+        OP(LX_TOK_AMPER,    I(5), N(1)),
+        OP(LX_TOK_RDR_IN,   I(6), N(1)),
+        OP(LX_TOK_APPEND,   I(8), N(2)),
+        OP(LX_TOK_RDR_OUT,  I(10), N(1)),
+        OP(LX_TOK_FD_IN,    I(11), N(2)),
+        OP(LX_TOK_FD_OUT,   I(13), N(2)),
+        OP(LX_TOK_RDR_EXCL, I(15), N(2)),
+        OP(LX_TOK_RDR_IO,   I(17), N(2)),
     );
 
-    validate("&&|||&<>>><&>&>?", &exp);
+    validate("&&|||&< >>><&>&>?<>", &exp);
 }
 
 TEST(lexer, shell_usage) {

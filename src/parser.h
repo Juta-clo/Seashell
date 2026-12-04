@@ -108,6 +108,7 @@ struct ps_redir {
     bool rdr_in;
     bool fd_dup;
     bool no_clob;
+    bool in_out;
     ps_word target;
 };
 

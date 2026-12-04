@@ -24,6 +24,70 @@ typedef struct {
     lx_kind kind;
 } lx_scan;
 
+#define TOK_ENT(_kind, _str, _redir, _delim) \
+    [_kind] = { \
+        .kind = (_kind), \
+        .str = (_str), \
+        .len = sizeof(_str) - 1, \
+        .delim = (_delim), \
+        .redir = (_redir) \
+    }
+
+#define TOK_RDR(_kind, _str, _def_io) \
+    [_kind] = { \
+        .kind = (_kind), \
+        .str = (_str), \
+        .len = sizeof(_str) - 1, \
+        .delim = true, \
+        .redir = true, \
+        .def_io = (_def_io), \
+    }
+
+#define TOK_SHELL(_kind, _str) \
+    TOK_ENT(_kind, _str, false, true)
+
+[[maybe_unused]] const static struct {
+    lx_kind kind;
+    char *str;
+    size_t len;
+    bool delim;
+    bool redir;
+    int def_io;
+} tok_ents[LX_TOK_END] = {
+    TOK_RDR(LX_TOK_RDR_IN,   "<",  0),
+    TOK_RDR(LX_TOK_RDR_OUT,  ">",  1),
+    TOK_RDR(LX_TOK_FD_IN,    "<&", 0),
+    TOK_RDR(LX_TOK_FD_OUT,   ">&", 1),
+    TOK_RDR(LX_TOK_APPEND,   ">>", 1),
+    TOK_RDR(LX_TOK_RDR_EXCL, ">?", 1),
+    TOK_RDR(LX_TOK_RDR_IO,   "<>", 0),
+    TOK_SHELL(LX_TOK_PIPE,   "|"),
+    TOK_SHELL(LX_TOK_AMPER,  "&"),
+    TOK_SHELL(LX_TOK_AND_IF, "&&"),
+    TOK_SHELL(LX_TOK_OR_IF,  "||"),
+    TOK_SHELL(LX_TOK_LPAREN, "("),
+    TOK_SHELL(LX_TOK_RPAREN, ")"),
+    TOK_SHELL(LX_TOK_LBRACE, "{"),
+    TOK_SHELL(LX_TOK_RBRACE, "}"),
+    TOK_SHELL(LX_TOK_SEMI,   ";"),
+    TOK_ENT(LX_TOK_CMD_SUB,  "$(",        false, false),
+    TOK_ENT(LX_TOK_PROC_SUB, "<(",        false, false),
+    TOK_ENT(LX_TOK_IO_NUM,   "IO-NUMBER", false, false),
+    TOK_ENT(LX_TOK_WORD,     "WORD",      false, false),
+    TOK_ENT(LX_TOK_UNKNOWN,  "UNKNOWN",   false, false),
+    TOK_ENT(LX_TOK_EOF,      "EOF",       false, false),
+    TOK_ENT(LX_TOK_SPACE,    "SPACE",     false, true),
+};
+
+char *lx_tok_str(lx_kind kind) {
+    return tok_ents[kind].str;
+}
+
+int lx_rdr_def_io(lx_kind kind) {
+    ASSERT(tok_ents[kind].redir);
+    return tok_ents[kind].def_io;
+}
+
 void log_toks(da_tok *toks) {
     if (toks->size == 0) {
         LOG_INFO("tokens = { NONE }");
@@ -51,7 +115,8 @@ void log_toks(da_tok *toks) {
                 }
             }
         } else {
-            LOG_INFO("    %s, i=%d, n=%d", tok_str(tok->kind), tok->i, tok->n);
+            LOG_INFO("    %s, i=%d, n=%d", tok_ents[tok->kind].str,
+                    tok->i, tok->n);
         }
     }
 
@@ -60,93 +125,22 @@ void log_toks(da_tok *toks) {
 
 static lx_kind get_kind(const char *cur_char, bool last) {
     if (!last) {
-        if (strncmp(">>", cur_char, 2) == 0)
-            return LX_TOK_APPEND;
-        if (strncmp(">?", cur_char, 2) == 0)
-            return LX_TOK_RDR_EXCL;
-        if (strncmp("&&", cur_char, 2) == 0)
-            return LX_TOK_AND_IF;
-        if (strncmp("||", cur_char, 2) == 0)
-            return LX_TOK_OR_IF;
-        if (strncmp(">&", cur_char, 2) == 0)
-            return LX_TOK_FD_OUT;
-        if (strncmp("<&", cur_char, 2) == 0)
-            return LX_TOK_FD_IN;
-        if (strncmp("$(", cur_char, 2) == 0)
-            return LX_TOK_CMD_SUB;
-        if (strncmp("<(", cur_char, 2) == 0)
-            return LX_TOK_PROC_SUB;
+        for (int i = LX_TOK_BEGIN + 1; i < LX_TOK_END; ++i) {
+            if (tok_ents[i].len != 2)
+                continue;
+            if (strncmp(tok_ents[i].str, cur_char, 2) == 0)
+                return tok_ents[i].kind;
+        }
     }
 
-    if (strncmp("|", cur_char, 1) == 0)
-        return LX_TOK_PIPE;
-    if (strncmp("&", cur_char, 1) == 0)
-        return LX_TOK_AMPER;
-    if (strncmp("<", cur_char, 1) == 0)
-        return LX_TOK_RDR_IN;
-    if (strncmp(">", cur_char, 1) == 0)
-        return LX_TOK_RDR_OUT;
-    if (strncmp("(", cur_char, 1) == 0)
-        return LX_TOK_LPAREN;
-    if (strncmp(")", cur_char, 1) == 0)
-        return LX_TOK_RPAREN;
-    if (strncmp(";", cur_char, 1) == 0)
-        return LX_TOK_SEMI;
-    if (strncmp("{", cur_char, 1) == 0)
-        return LX_TOK_LBRACE;
-    if (strncmp("}", cur_char, 1) == 0)
-        return LX_TOK_RBRACE;
+    for (int i = LX_TOK_BEGIN + 1; i < LX_TOK_END; ++i) {
+        if (tok_ents[i].len != 1)
+            continue;
+        if (strncmp(tok_ents[i].str, cur_char, 1) == 0)
+            return tok_ents[i].kind;
+    }
 
     return LX_TOK_UNKNOWN;
-}
-
-static size_t tok_len(lx_kind kind) {
-    switch (kind) {
-    case LX_TOK_PIPE:
-    case LX_TOK_AMPER:
-    case LX_TOK_RDR_IN:
-    case LX_TOK_RDR_OUT:
-    case LX_TOK_LPAREN:
-    case LX_TOK_RPAREN:
-    case LX_TOK_SEMI:
-    case LX_TOK_LBRACE:
-    case LX_TOK_RBRACE:
-        return 1;
-    case LX_TOK_FD_OUT:
-    case LX_TOK_FD_IN:
-    case LX_TOK_APPEND:
-    case LX_TOK_RDR_EXCL:
-    case LX_TOK_AND_IF:
-    case LX_TOK_OR_IF:
-    case LX_TOK_CMD_SUB:
-    case LX_TOK_PROC_SUB:
-        return 2;
-    default:
-        return 0;
-    }
-}
-
-static bool kind_is_delim(lx_kind kind) {
-    switch (kind) {
-    case LX_TOK_PIPE:
-    case LX_TOK_AMPER:
-    case LX_TOK_RDR_IN:
-    case LX_TOK_RDR_OUT:
-    case LX_TOK_FD_OUT:
-    case LX_TOK_FD_IN:
-    case LX_TOK_APPEND:
-    case LX_TOK_RDR_EXCL:
-    case LX_TOK_AND_IF:
-    case LX_TOK_OR_IF:
-    case LX_TOK_LPAREN:
-    case LX_TOK_RPAREN:
-    case LX_TOK_SEMI:
-    case LX_TOK_LBRACE:
-    case LX_TOK_RBRACE:
-        return true;
-    default:
-        return false;
-    }
 }
 
 static void ensure_tok(da_tok *toks, lx_kind kind, lx_scan *scan) {
@@ -225,14 +219,14 @@ static void try_end_tok(lx_scan *scan, lx_kind delim) {
 
     if (scan->cur_tok->kind != LX_TOK_WORD) {
         scan->cur_tok->i = scan->cur_ch - scan->cmd;
-        scan->cur_tok->n = tok_len(scan->cur_tok->kind);
+        scan->cur_tok->n = tok_ents[scan->cur_tok->kind].len;
         scan->cur_tok = nullptr;
         return;
     } else {
         classify_word(scan->cur_tok);
         scan->cur_tok->n = (scan->cur_ch - scan->cmd) - scan->cur_tok->i;
 
-        if (!lx_is_redir(delim)) {
+        if (!tok_ents[delim].redir) {
             scan->cur_tok = nullptr;
             return;
         }
@@ -437,14 +431,14 @@ int lx_tokenize(const char *cmd, size_t n, da_tok *toks) {
                 } else {
                     scan_advance(&scan, rp + 1);
                 }
-            } else if (kind_is_delim(scan.kind)) {
+            } else if (tok_ents[scan.kind].delim) {
                 try_end_part(&scan);
                 try_end_tok(&scan, scan.kind);
 
                 ensure_tok(toks, scan.kind, &scan);
                 try_end_tok(&scan, scan.kind);
 
-                scan_advance(&scan, tok_len(scan.kind) - 1);
+                scan_advance(&scan, tok_ents[scan.kind].len - 1);
             } else if (scan.kind == LX_TOK_UNKNOWN) {
                 ensure_tok(toks, LX_TOK_WORD, &scan);
                 ensure_part(&scan, LX_Q_NONE);
@@ -471,7 +465,7 @@ int lx_tokenize(const char *cmd, size_t n, da_tok *toks) {
     return scan.status;
 }
 
-char *tok_word_str(lx_tok *tok) {
+char *lx_word_str(lx_tok *tok) {
     static char out[BUFSIZ];
 
     for (size_t part_i = 0; part_i < tok->parts.size; ++part_i) {
@@ -489,45 +483,8 @@ char *tok_word_str(lx_tok *tok) {
     return out;
 }
 
-char *tok_str(lx_kind kind) {
-    switch (kind) {
-    case LX_TOK_PIPE:    return "|";
-    case LX_TOK_AMPER:   return "&";
-    case LX_TOK_RDR_IN:  return "<";
-    case LX_TOK_RDR_OUT: return ">";
-    case LX_TOK_FD_OUT:  return ">&";
-    case LX_TOK_FD_IN:   return "<&";
-    case LX_TOK_APPEND:  return ">>";
-    case LX_TOK_RDR_EXCL:  return ">?";
-    case LX_TOK_AND_IF:  return "&&";
-    case LX_TOK_OR_IF:   return "||";
-    case LX_TOK_LPAREN:  return "(";
-    case LX_TOK_RPAREN:  return ")";
-    case LX_TOK_SEMI:    return ";";
-    case LX_TOK_LBRACE:  return "{";
-    case LX_TOK_RBRACE:  return "}";
-    case LX_TOK_WORD:    return "[word]";
-    case LX_TOK_UNKNOWN: return "Unknown";
-    case LX_TOK_IO_NUM:  return "[io]";
-    case LX_TOK_EOF:         return "EOF";
-    default: break;
-    }
-
-    ASSERT(false && "tok_str: bad tok type");
-    fatal(nullptr);
-}
-
 bool lx_is_redir(lx_kind kind) {
-    bool is_redir = (
-        kind == LX_TOK_RDR_OUT ||
-        kind == LX_TOK_RDR_IN ||
-        kind == LX_TOK_APPEND ||
-        kind == LX_TOK_RDR_EXCL ||
-        kind == LX_TOK_FD_IN ||
-        kind == LX_TOK_FD_OUT
-    );
-
-    return is_redir;
+    return tok_ents[kind].redir;
 }
 
 void lx_shift_toks(int shift, size_t shift_n, lx_tok *toks) {
@@ -591,7 +548,7 @@ char *lx_errstr(lx_status stat) {
     switch (stat) {
     case LX_ERRNOENDQUOTE:    return "lex error finding matching '\"'";
     case LX_ERREMPTYESC:      return "lex error on '\\'";
-    case LX_ERRMISSINGDLIM: return "lex error finding matching ')'";
+    case LX_ERRMISSINGDLIM:   return "lex error finding matching ')'";
     case LX_OK:               return "success";
     default:                  return "???";
     }

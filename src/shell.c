@@ -127,6 +127,7 @@ char *make_redir_str(ps_redir *redir) {
         (redir->rdr_in)  ? "<" :
         (redir->append)  ? ">>" :
         (redir->no_clob) ? ">?" :
+        (redir->in_out)  ? "<>" :
                            ">";
 
     if (redir->fd_dup) {
@@ -479,7 +480,8 @@ static int apply_redirs(da_ex_redir *redirs, bool main_shell) {
             int oflags =
                 (redir->rdr_in)  ? O_RDONLY :
                 (redir->append)  ? O_WRONLY | O_CREAT | O_APPEND :
-                (redir->no_clob) ? O_WRONLY | O_CREAT | O_EXCL :
+                (redir->no_clob) ? O_WRONLY | O_CREAT | O_EXCL   :
+                (redir->in_out)  ? O_RDWR   | O_CREAT:
                                    O_WRONLY | O_CREAT | O_TRUNC;
 
             int fd = open(arg, oflags, 0600);
