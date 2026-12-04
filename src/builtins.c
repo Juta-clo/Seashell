@@ -8,6 +8,9 @@
 #include <sys/resource.h>
 #include <sys/stat.h>
 
+#include "linc/args.h"
+#include "linc/hda.h"
+
 #include "input.h"
 #include "shell.h"
 #include "variable.h"
@@ -15,8 +18,6 @@
 #include "jobs.h"
 #include "builtins.h"
 #include "utils.h"
-
-#include <linc/args.h>
 
 #define SIMPLE_OPT(_enum, _long_name, _short_name) \
     [_enum] = { \
@@ -829,8 +830,25 @@ static sh_status run_history_builtin(int argc, char **argv, shell_env *_) {
     if (linc_args_parse(argc, argv, opts, LINC_ARGS_NO_NON_OPTS) == -1)
         return STATUS_FAIL;
 
-    if (opts[CLEAR].found)
+    if (optind != argc)
+        use_err("unexpected arguments found");
+
+    if (opts[CLEAR].found) {
         input_clear_history();
+    } else {
+        char *const *hist = input_get_history();
+
+        for (size_t i = 0; i < linc_hda_size(hist); ++i) {
+            input_buf ibuf = input_get_cells(hist[i], 0);
+            input_highlight(&ibuf, hist[i], strlen(hist[i]), 0);
+
+            for (size_t i = 0; i < ibuf.cells.size; ++i)
+                input_draw_cell(&ibuf.cells.data[i], nullptr, true);
+
+            input_free_cells(&ibuf);
+            printf("\n");
+        }
+    }
 
     return STATUS_SUCCESS;
 }

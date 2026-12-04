@@ -1,6 +1,7 @@
 #ifndef UTILS_H
 #define UTILS_H
 
+#include <stdio.h>
 #include <stdnoreturn.h>
 
 #include "linc.h"
@@ -113,6 +114,8 @@ size_t argv_len(char **argv);
 void argv_free(char **argv);
 void argv_free_free(da_charp *arr);
 
+int open_sea_file(const char *file, int flags, mode_t mode);
+char *make_sea_file(const char *file);
 char *int_to_str(int num);
 char *string_combine(const char *s1, const char *s2, linc_allo *allo);
 char *string_combine_n(const char *s1, const char *s2, size_t n,

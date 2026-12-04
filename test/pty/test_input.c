@@ -159,50 +159,6 @@ TEST(input, restore_typed_input_after_scrolling_history) {
     );
 }
 
-TEST(input, submitting_history_entry_saves_it_again) {
-    vt_send_str("false\n");
-    assert_term_clear(1, PROMPT_LEN,
-        PROMPT "false",
-        PROMPT
-    );
-
-    vt_send_str("true\n");
-    assert_term_clear(1, PROMPT_LEN,
-        PROMPT "true",
-        PROMPT
-    );
-
-    vt_send_key(VTERM_KEY_UP, VTERM_MOD_NONE);
-    vt_send_key(VTERM_KEY_UP, VTERM_MOD_NONE);
-    assert_term(0, PROMPT_LEN + 5,
-        PROMPT "false"
-    );
-
-    vt_send_str("\n");
-    assert_term(1, PROMPT_LEN,
-        PROMPT "false",
-        PROMPT
-    );
-
-    vt_send_key(VTERM_KEY_UP, VTERM_MOD_NONE);
-    assert_term(1, PROMPT_LEN + 5,
-        PROMPT "false",
-        PROMPT "false"
-    );
-
-    vt_send_key(VTERM_KEY_UP, VTERM_MOD_NONE);
-    assert_term(1, PROMPT_LEN + 4,
-        PROMPT "false",
-        PROMPT "true"
-    );
-
-    vt_send_key(VTERM_KEY_UP, VTERM_MOD_NONE);
-    assert_term(1, PROMPT_LEN + 5,
-        PROMPT "false",
-        PROMPT "false"
-    );
-}
-
 TEST(input, submitting_history_entry_with_saved_typed_input) {
     vt_send_str("false\n");
     assert_term_clear(1, PROMPT_LEN,
@@ -355,6 +311,35 @@ TEST(input, sigchld_does_not_reset_editing_mode) {
     );
 }
 
+TEST(input, history_does_not_save_duplicates) {
+    vt_send_str("true\n");
+    assert_term_clear(1, PROMPT_LEN,
+        PROMPT "true",
+        PROMPT
+    );
+
+    vt_send_str("false\n");
+    assert_term_clear(1, PROMPT_LEN,
+        PROMPT "true",
+        PROMPT
+    );
+
+    vt_send_str("true\n");
+    assert_term_clear(1, PROMPT_LEN,
+        PROMPT "true",
+        PROMPT
+    );
+
+    vt_send_str("history\n");
+    assert_term(4, PROMPT_LEN,
+        PROMPT "history",
+        "history",
+        "true",
+        "false",
+        PROMPT
+    );
+}
+
 // NOLINTEND(bugprone-suspicious-missing-comma)
 
 /************ Test runner ************/
@@ -367,7 +352,6 @@ TEST_GROUP_RUNNER(input) {
     RUN_TEST_CASE(input, history_scroll_with_one_item_saved);
     RUN_TEST_CASE(input, scrolling_history_past_end_and_start);
     RUN_TEST_CASE(input, restore_typed_input_after_scrolling_history);
-    RUN_TEST_CASE(input, submitting_history_entry_saves_it_again);
     RUN_TEST_CASE(input, submitting_history_entry_with_saved_typed_input);
     RUN_TEST_CASE(input, bracketed_paste);
     RUN_TEST_CASE(input, bracketed_paste_that_causes_emulator_scrolls);
@@ -376,4 +360,5 @@ TEST_GROUP_RUNNER(input) {
     RUN_TEST_CASE(input, yanked_text);
     RUN_TEST_CASE(input, sigchld_with_no_prompt_redraw);
     RUN_TEST_CASE(input, sigchld_does_not_reset_editing_mode);
+    RUN_TEST_CASE(input, history_does_not_save_duplicates);
 }

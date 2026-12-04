@@ -359,7 +359,7 @@ void print_job_event(const job_event *jev, bool verbose) {
         input_highlight(&ibuf, pview->cmd, strlen(pview->cmd), 0);
 
         for (size_t i = 0; i < ibuf.cells.size; ++i)
-            input_draw_cell(&ibuf.cells.data[i], nullptr);
+            input_draw_cell(&ibuf.cells.data[i], nullptr, true);
 
         input_free_cells(&ibuf);
 
@@ -370,7 +370,7 @@ void print_job_event(const job_event *jev, bool verbose) {
             input_highlight_tok(0, 0, LX_TOK_PIPE, &ibuf, 0);
 
             for (size_t i = 0; i < ibuf.cells.size; ++i)
-                input_draw_cell(&ibuf.cells.data[i], nullptr);
+                input_draw_cell(&ibuf.cells.data[i], nullptr, true);
 
             input_free_cells(&ibuf);
 
@@ -1127,6 +1127,9 @@ void seashell_shutdown(void) {
     if (env.job_ctrl) {
         input_deinit();
         job_hangup();
+
+        if (!opts[OPT_CLEAN].found)
+            history_save(".sea_history");
     }
 
     LOG_INFO("seashell shutting down");

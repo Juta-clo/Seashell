@@ -41,6 +41,8 @@
 #define OP_NONE 0
 #define OP_DEL  1
 
+#define HISTORY_LINE_MAX 50
+
 typedef char * linc_hds;
 
 typedef struct {
@@ -307,7 +309,7 @@ void input_draw_hl(input_cell *cell) {
     }
 }
 
-void input_draw_cell(input_cell *cell, input_cell *hl) {
+void input_draw_cell(input_cell *cell, input_cell *hl, bool multiline) {
     if (cell->hl) {
         input_draw_hl(cell);
     } else if (cell->n > 1) {
@@ -315,14 +317,18 @@ void input_draw_cell(input_cell *cell, input_cell *hl) {
     } else if (*cell->data >= 32 && *cell->data < 127) {
         printf("%c", *cell->data);
     } else {
-        xprintty_write(pt, unibi_exit_attribute_mode);
+        if (*cell->data == '\n' && multiline) {
+            printf("\n");
+        } else {
+            xprintty_write(pt, unibi_exit_attribute_mode);
 
-        xprintty_set_color(pt, PRINTTY_BLACK, PRINTTY_RED);
-        xprintty_write(pt, unibi_enter_bold_mode);
-        printf("%c", '?');
-        xprintty_write(pt, unibi_exit_attribute_mode);
+            xprintty_set_color(pt, PRINTTY_BLACK, PRINTTY_RED);
+            xprintty_write(pt, unibi_enter_bold_mode);
+            printf("%c", '?');
+            xprintty_write(pt, unibi_exit_attribute_mode);
 
-        input_draw_hl(hl);
+            input_draw_hl(hl);
+        }
     }
 }
 
@@ -401,11 +407,11 @@ static void draw(int rows, int start_row, da_cell cells) {
             if (cell.hl)
                 last_hl = &cells.data[i];
 
-            input_draw_cell(&cell, last_hl);
+            input_draw_cell(&cell, last_hl, false);
             ++cell_content_start_i;
         } else if (i >= cell_content_start_i && scr_i < input.cols * rows) {
             ncol_cell(&crow, &ccol, input.start_row, scr_i++);
-            input_draw_cell(&cell, last_hl);
+            input_draw_cell(&cell, last_hl, false);
 
             /* We print a manual space to ensure the cursor participates
              * in reflow correctly. If the last character in the line would
@@ -1115,8 +1121,41 @@ static void enter_mode_insert() {
     input.insert_mode = true;
 }
 
+void history_save(const char *file) {
+    char *hfile = make_sea_file(file);
+    int fd = open(hfile, O_CREAT | O_WRONLY | O_TRUNC, 0600);
+    free(hfile);
+
+    if (fd == -1)
+        return;
+
+    for (size_t i = 0; i < linc_hda_size(input.hist.lines); ++i) {
+        if (i >= HISTORY_LINE_MAX)
+            break;
+
+        if (write(fd, input.hist.lines[i], strlen(input.hist.lines[i])) < 1)
+            break;
+
+        if (write(fd, "\x1E", 1) < 1)
+            break;
+    }
+
+    close(fd);
+}
+
 static void history_push(void) {
     linc_hda_insert(input.hist.lines, 0, 1, { xstrdup(lstart()) });
+
+    int ent_n = linc_hda_size(input.hist.lines);
+
+    for (int i = 1; i < ent_n; ++i) {
+        if (STREQ(lstart(), input.hist.lines[i])) {
+            free(input.hist.lines[i]);
+            linc_hda_delete(input.hist.lines, i--, 1);
+            ent_n--;
+        }
+    }
+
     input.hist.i = 0;
 
     if (input.hist.saved) {
@@ -1336,13 +1375,23 @@ void input_deinit(void) {
     pt = nullptr;
 }
 
-void input_init(int input_fd) {
+void input_init(int input_fd, char *hist) {
     if (!(pt = printty_create(&input_fd)))
         fatal("printty_create");
     if (printty_cbreak(pt) == PRINTTY_ERR)
         fatal("printty_cbreak");
 
     printty_set_esc_delay(pt, 25);
+
+    if (!hist)
+        return;
+
+    char *tok = strtok(hist, "\x1E");
+
+    while (tok) {
+        linc_hda_push(input.hist.lines, xstrdup(tok));
+        tok = strtok(nullptr, "\x1E");
+    }
 }
 
 void input_set_suspend_mask(sigset_t suspend_mask) {
@@ -1366,6 +1415,10 @@ void input_reset_line_state(void) {
 
     new_start_pos();
     enter_mode_insert();
+}
+
+char *const *input_get_history(void) {
+    return input.hist.lines;
 }
 
 void input_clear_history(void) {

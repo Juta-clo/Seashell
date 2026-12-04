@@ -88,6 +88,35 @@ void err_msg(const char *fmt, ...) {
 
 /* general */
 
+char *make_sea_file(const char *file) {
+    linc_string config = LINC_STRING_INIT;
+    char *home = getenv("HOME");
+
+    if (home) {
+        linc_string_appendf(&config, "%s/%s", home, file);
+    } else {
+        linc_string_appendf(&config, "./%s", file);
+    }
+
+    if (config.cap == 0)
+        return xstrdup("");
+
+    return config.cstr;
+}
+
+int open_sea_file(const char *file, int flags, mode_t mode) {
+    int out;
+
+    char *sea_file = make_sea_file(file);
+    if ((out = open(sea_file, flags, mode)) == -1) {
+        free(sea_file);
+        return -1;
+    }
+
+    free(sea_file);
+    return out;
+}
+
 char *string_combine_n(const char *s1, const char *s2, size_t n,
         linc_allo *allo) {
     linc_string out = LINC_STRING_INIT;

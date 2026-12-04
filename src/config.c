@@ -29,14 +29,10 @@ void config_init(void) {
     if (opts[OPT_CONFIG].found) {
         shell_run_file(opts[OPT_CONFIG].val_str, false);
     } else {
-        char *home = getenv("HOME");
-
-        if (home) {
-            linc_string config = LINC_STRING_INIT;
-            linc_string_appendf(&config, "%s/.searc", home);
-            shell_run_file(config.cstr, true);
-            linc_string_free(&config);
-        }
+        char *config = make_sea_file(".searc");
+        shell_run_file(config, true);
+        LOG_INFO("loaded config file: %s", config);
+        free(config);
     }
 
     env.func_level -= 1;

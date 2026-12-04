@@ -229,9 +229,20 @@ void env_init(int argc, char *const *argv) {
         env.tty_fd = fd_move(env.tty_fd, STATE_FD_TTY,
                 FD_MOVE_CLOEXEC | FD_MOVE_EXACT);
 
-        input_init(STATE_FD_TTY);
+        linc_string data = {0};
+
+        if (!opts[OPT_CLEAN].found) {
+            int fd = open_sea_file(".sea_history", O_RDONLY, 0);
+            if (fd != -1) {
+                read_to_eof(fd, &data);
+                xclose(fd);
+            }
+        }
+
+        input_init(STATE_FD_TTY, data.cstr);
         input_set_suspend_mask(env.og_mask);
         input_sig_cb = process_signals;
+        linc_string_free(&data);
 
         sig_set_handler(SIGXCPU, sigxcpu_handler);
 
