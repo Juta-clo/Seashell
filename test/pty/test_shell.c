@@ -2450,6 +2450,15 @@ TEST(shell, async_andor_multiple_times_in_function) {
     );
 }
 
+TEST(shell, initial_ulimit_working) {
+    vt_send_str("ulimit -t\n");
+    assert_term(2, PROMPT_LEN,
+        PROMPT "ulimit -t",
+        "5",
+        PROMPT
+    );
+}
+
 // NOLINTEND(bugprone-suspicious-missing-comma)
 
 /************ Test runner ************/
@@ -2604,4 +2613,5 @@ TEST_GROUP_RUNNER(shell) {
     RUN_TEST_CASE(shell, multiple_switch_expressions_are_rejected);
     RUN_TEST_CASE(shell, command_expansion_into_pipe);
     RUN_TEST_CASE(shell, async_andor_multiple_times_in_function);
+    RUN_TEST_CASE(shell, initial_ulimit_working);
 }

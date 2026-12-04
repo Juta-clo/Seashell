@@ -8,6 +8,7 @@
 #include "linc/hds.h"
 #include "linc/hda.h"
 #include "linc/xsys.h"
+#include "t_assert.h"
 #include "t_pview.h"
 #include "unity_fixture.h" // IWYU pragma: keep
 #include "t_fixture.h"
@@ -195,6 +196,9 @@ static char **create_exec_argv(char **args) {
     if (snprintf(lfd_arg, ARG_MAX, "--log-fd=%d", test->sh_p[1]) < 0)
         xtest_fatal("snprintf: %m");
     linc_hds_append(*linc_hda_push(out, nullptr), lfd_arg);
+
+    linc_hds_append(*linc_hda_push(out, nullptr), "-C");
+    linc_hds_append(*linc_hda_push(out, nullptr), "ulimit -t 5");
 
     linc_hda_push(out, nullptr);
     return out;

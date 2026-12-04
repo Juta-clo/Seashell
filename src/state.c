@@ -61,12 +61,19 @@ linc_args opts[] = {
         .has_arg = LINC_ARGS_ARG_REQ,
         .arg_type = LINC_ARGS_ARG_STR
     },
+    [OPT_INIT_CMD] = {
+        .long_name = "init-command",
+        .short_name = 'C',
+        .has_arg = LINC_ARGS_ARG_REQ,
+        .arg_type = LINC_ARGS_ARG_STR
+    },
     {0}
 };
 
 volatile sig_atomic_t sigchld_caught = false;
 volatile sig_atomic_t sighup_caught = false;
 volatile sig_atomic_t sigint_caught = false;
+volatile sig_atomic_t sigxcpu_caught = false;
 
 void linc_init(int argc, char *const *argv) {
     if (linc_args_parse(argc, argv, opts, 0) == -1)
@@ -83,6 +90,7 @@ void linc_init(int argc, char *const *argv) {
 void sigchld_handler(int _) { sigchld_caught = true; }
 void sighup_handler(int _) { sighup_caught = true; }
 void sigint_handler(int _) { sigint_caught = true; }
+void sigxcpu_handler(int _) { sigxcpu_caught = true; }
 
 void sig_restore(sigset_t *og_mask) {
     xsigprocmask(SIG_SETMASK, og_mask, nullptr);
@@ -224,6 +232,8 @@ void env_init(int argc, char *const *argv) {
         input_init(STATE_FD_TTY);
         input_set_suspend_mask(env.og_mask);
         input_sig_cb = process_signals;
+
+        sig_set_handler(SIGXCPU, sigxcpu_handler);
 
         /* TODO: make this a config file option */
         if (opts[OPT_CLEAN].found || opts[OPT_CONFIG].found)

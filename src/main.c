@@ -10,6 +10,9 @@ int main(int argc, char *const *argv) {
     xatexit(seashell_shutdown);
     env_init(argc, argv);
 
+    if (opts[OPT_INIT_CMD].found)
+        shell_run(opts[OPT_INIT_CMD].val_str);
+
     if (opts[OPT_SCRIPT].found)
         exit(shell_run(opts[OPT_SCRIPT].val_str).val);
 

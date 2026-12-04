@@ -8,6 +8,7 @@
 #include <sys/resource.h>
 #include <sys/stat.h>
 
+#include "input.h"
 #include "shell.h"
 #include "variable.h"
 #include "state.h"
@@ -818,6 +819,22 @@ static sh_status run_umask_builtin(int argc, char **argv, shell_env *_) {
     return STATUS_SUCCESS;
 }
 
+static sh_status run_history_builtin(int argc, char **argv, shell_env *_) {
+    if (validate_argc(argv[0], argc, 0, 1) == -1)
+        return STATUS_FAIL;
+
+    enum { CLEAR };
+    linc_args opts[] = { SIMPLE_OPT(CLEAR, clear, 'c'), {0} };
+
+    if (linc_args_parse(argc, argv, opts, LINC_ARGS_NO_NON_OPTS) == -1)
+        return STATUS_FAIL;
+
+    if (opts[CLEAR].found)
+        input_clear_history();
+
+    return STATUS_SUCCESS;
+}
+
 static sh_builtin builtins[BUILTIN_COUNT] = {
     { .name = "exit", .func = run_exit_builtin },
     { .name = "cd", .func = run_cd_builtin },
@@ -840,6 +857,7 @@ static sh_builtin builtins[BUILTIN_COUNT] = {
     { .name = "false", .func = run_false_builtin },
     { .name = "ulimit", .func = run_ulimit_builtin },
     { .name = "umask", .func = run_umask_builtin },
+    { .name = "history", .func = run_history_builtin },
 };
 
 sh_builtin *get_builtin(const char *arg) {

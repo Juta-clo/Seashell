@@ -1152,9 +1152,11 @@ void process_signals(void) {
         }
     }
 
-    if (sighup_caught) {
-        LOG_INFO("SIGHUP caught");
+    if (sighup_caught || sigxcpu_caught) {
+        LOG_INFO("Terminal signal caught");
+
         sighup_caught = false;
+        sigxcpu_caught = false;
 
         exit(EXIT_FAILURE);
     }

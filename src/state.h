@@ -57,6 +57,7 @@ enum {
     OPT_CLEAN,
     OPT_CONFIG,
     OPT_SCRIPT,
+    OPT_INIT_CMD,
     OPT_MAX,
 };
 
@@ -67,10 +68,12 @@ extern linc_args opts[];
 extern volatile sig_atomic_t sigchld_caught;
 extern volatile sig_atomic_t sighup_caught;
 extern volatile sig_atomic_t sigint_caught;
+extern volatile sig_atomic_t sigxcpu_caught;
 
 void sigchld_handler(int);
 void sighup_handler(int);
 void sigint_handler(int);
+void sigxcpu_handler(int);
 
 void ignore_job_ctrl_signals(void);
 void sig_restore(sigset_t *og_mask);
