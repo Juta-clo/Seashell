@@ -1,58 +1,55 @@
 # Seashell
 
-A ~~simple~~ small, interactive Unix-like shell written in C.
+Seashell is a light, Unix-like interactive shell written in C.
 
-<img src="assets/demo.gif" alt="Seashell demo" width="500">
+Seashell aims to support most of your normal shell needs like scripting and
+process management while also implementing native quality of life and
+interactive features such as syntax highlighting, completion, and a
+customizable REPL.
 
-## Features
+## Building and Running
 
-- **Job Control**: Foreground and background process management
-- **Command execution**: Pipelines, redirections, conditional execution
-  (&&/||), and background execution
-- **Expansion**: Variable expansion and file globbing
-- **Interactive input**: File and PATH completion, history, and a Vim-like line
-  editor
-- **Lua configuration**: Prompt styling, aliases, and environment exports
+Building Seashell requires [Xmake](https://xmake.io) and unibilium. Development
+headers must be available for unibilium.
 
-## Building and running
+On Fedora with DNF:
 
-Building Seashell requires [Xmake](https://xmake.io), Lua 5.4, and unibilium.
-Development headers must be available for Lua and unibilium.
-
-On Fedora:
-
-```zsh
-sudo dnf install lua-devel unibilium-devel
+```sh
+sudo dnf install unibilium-devel
 ```
 
 Clone the repository:
 
-```zsh
+```sh
 git clone --recurse-submodules https://github.com/Juta-clo/Seashell
 cd Seashell
 ```
 
 Then build and run from the project root:
 
-```zsh
+```sh
 xmake
 ./sea
 ```
 
 ## Configuration
 
-Seashell supports reading a optional Lua configuration file at
-`~/.seashell.lua`. For example to configure the prompt:
+Seashell supports reading a configuration file at `~/.searc`.
 
-```lua
-return {
-    prompt = function(ctx)
-        return ctx.cwd .. "$ "
-    end
+For example to configure the prompt:
+
+```sh
+# ~/.searc
+# You can also specify a path with -e (--config-file)
+
+sea_prompt() {
+    echo $(pwd) '> '
 }
 ```
 
-See [.seashell.lua](.seashell.lua) for a larger example.
+The config file is written in the native Sea scripting language which is a
+relatively close analogue to traditional POSIX shell syntax. See
+[.searc](.searc) for a larger example.
 
 ## License
 

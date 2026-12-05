@@ -23,6 +23,9 @@ self_kill
 launch_seashell
 .xmake/
 scripts/
+book/
+index.html/
+docs/
 
 test/pty/test_bins/*.d
 test/pty/test_bins/*
