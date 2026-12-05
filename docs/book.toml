@@ -1,0 +1,7 @@
+[book]
+title = "Seashell"
+authors = ["Juta"]
+language = "en"
+
+[output.html]
+additional-css = ["custom.css"]

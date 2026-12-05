@@ -48,8 +48,7 @@ sea_prompt() {
 ```
 
 The config file is written in the native Sea scripting language which is a
-relatively close analogue to traditional POSIX shell syntax. See
-[.searc](.searc) for a larger example.
+relatively close analogue to traditional POSIX shell syntax.
 
 ## License
 
