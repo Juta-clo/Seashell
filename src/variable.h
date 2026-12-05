@@ -16,6 +16,6 @@ void update_status_variable(int status);
 sh_var *lookup_var(map_t *vars, const char *key);
 sh_var *lookup_var_n(map_t *vars, const char *key, size_t key_len);
 int delete_var(map_t *vars, char *key, bool param);
-void export_vars(map_t *vars);
+void export_vars(void);
 
 #endif

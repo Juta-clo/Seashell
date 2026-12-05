@@ -26,48 +26,14 @@ shell_env env = {0};
 char *script_file = nullptr;
 
 linc_args opts[] = {
-    [OPT_LOG_FD] = {
-        .long_name = "log-fd",
-        .short_name = 'r',
-        .has_arg = LINC_ARGS_ARG_REQ,
-        .arg_type = LINC_ARGS_ARG_INT
-    },
-    [OPT_LOG_FILE] = {
-        .long_name = "log-file",
-        .short_name = 'l',
-        .has_arg = LINC_ARGS_ARG_REQ,
-        .arg_type = LINC_ARGS_ARG_STR
-    },
-    [OPT_LOG_LEVEL] = {
-        .long_name = "log-level",
-        .short_name = 't',
-        .has_arg = LINC_ARGS_ARG_REQ,
-        .arg_type = LINC_ARGS_ARG_STR
-    },
-    [OPT_CLEAN] = {
-        .long_name = "clean",
-        .short_name = 'q',
-        .has_arg = LINC_ARGS_ARG_NONE
-    },
-    [OPT_CONFIG] = {
-        .long_name = "config-file",
-        .short_name = 'e',
-        .has_arg = LINC_ARGS_ARG_REQ,
-        .arg_type = LINC_ARGS_ARG_STR
-    },
-    [OPT_SCRIPT] = {
-        .long_name = "script",
-        .short_name = 'c',
-        .has_arg = LINC_ARGS_ARG_REQ,
-        .arg_type = LINC_ARGS_ARG_STR
-    },
-    [OPT_INIT_CMD] = {
-        .long_name = "init-command",
-        .short_name = 'C',
-        .has_arg = LINC_ARGS_ARG_REQ,
-        .arg_type = LINC_ARGS_ARG_STR
-    },
-    {0}
+    [OPT_LOG_FD] =    OPTION(log-fd,       'r', ARG_REQ, ARG_INT),
+    [OPT_LOG_FILE] =  OPTION(log-file,     'l', ARG_REQ, ARG_STR),
+    [OPT_LOG_LEVEL] = OPTION(log-level,    't', ARG_REQ, ARG_STR),
+    [OPT_CONFIG] =    OPTION(config-file,  'e', ARG_REQ, ARG_STR),
+    [OPT_SCRIPT] =    OPTION(script,       'c', ARG_REQ, ARG_STR),
+    [OPT_INIT_CMD] =  OPTION(init-command, 'C', ARG_REQ, ARG_STR),
+    [OPT_CLEAN] =     OPTION(clean,        'q', ARG_NONE),
+    [OPT_MAX] = {0}
 };
 
 volatile sig_atomic_t sigchld_caught = false;

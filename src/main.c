@@ -7,8 +7,9 @@
 #include "config.h"
 
 int main(int argc, char *const *argv) {
-    xatexit(seashell_shutdown);
     env_init(argc, argv);
+    xatexit(seashell_at_exit);
+    xatexit(input_deinit);
 
     if (opts[OPT_INIT_CMD].found)
         shell_run(opts[OPT_INIT_CMD].val_str);

@@ -878,7 +878,7 @@ static int run_pline(ps_pline *pline, bool bg, int jid, bool *intr) {
             if (apply_redirs(&res.redirs, false) == -1)
                 _exit(EXIT_FAILURE);
 
-            export_vars(&env.vars);
+            export_vars();
 
             if (cmd->kind == PS_CMD_SIMPLE) {
                 sig_restore(&env.og_mask);
@@ -1128,16 +1128,13 @@ int line_to_ast(const char *line, size_t n, ps_ast *ast, ps_scan *scan) {
     return 0;
 }
 
-void seashell_shutdown(void) {
+void seashell_at_exit(void) {
     if (env.job_ctrl) {
-        input_deinit();
         job_hangup();
 
         if (!opts[OPT_CLEAN].found)
             history_save(".sea_history");
     }
-
-    LOG_INFO("seashell shutting down");
 }
 
 void process_signals(void) {

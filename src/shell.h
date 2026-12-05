@@ -44,7 +44,7 @@ char *make_ast_str(ps_ast *ast);
 void process_signals(void);
 void print_job_event(const job_event *jev, bool verbose);
 
-void seashell_shutdown(void);
+void seashell_at_exit(void);
 int line_to_ast(const char *line, size_t n, ps_ast *ast, ps_scan *scan);
 void ast_release(ps_ast *ast);
 ps_ast *ast_acquire(const char *line, size_t n, bool alias);

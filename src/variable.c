@@ -103,9 +103,9 @@ int delete_var(map_t *vars, char *key, bool param) {
     return 0;
 }
 
-void export_vars(map_t *vars) {
-    for (size_t i = 0; i < vars->pairs.size; ++i) {
-        mpair *pair = &vars->pairs.data[i];
+void export_vars(void) {
+    for (size_t i = 0; i < env.vars.pairs.size; ++i) {
+        mpair *pair = &env.vars.pairs.data[i];
         sh_var *var = pair->value;
 
         if (var->export)

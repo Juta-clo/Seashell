@@ -2552,6 +2552,15 @@ TEST(shell, circular_in_out_redirect) {
     );
 }
 
+TEST(shell, pass_custom_name_to_exec_then_fail) {
+    vt_send_str("exec -n foo /non/existant\n");
+    assert_term_clear(2, PROMPT_LEN,
+        PROMPT "exec -n foo /non/existant",
+        "exec: No such file or directory: /non/existant",
+        PROMPT
+    );
+}
+
 // NOLINTEND(bugprone-suspicious-missing-comma)
 
 /************ Test runner ************/
@@ -2714,4 +2723,5 @@ TEST_GROUP_RUNNER(shell) {
     RUN_TEST_CASE(shell, exclusive_redirect);
     RUN_TEST_CASE(shell, in_out_redirect);
     RUN_TEST_CASE(shell, circular_in_out_redirect);
+    RUN_TEST_CASE(shell, pass_custom_name_to_exec_then_fail);
 }

@@ -20,13 +20,6 @@
 #include "builtins.h"
 #include "utils.h"
 
-#define SIMPLE_OPT(_enum, _long_name, _short_name) \
-    [_enum] = { \
-        .long_name = #_long_name, \
-        .short_name = _short_name, \
-        .has_arg = LINC_ARGS_ARG_NONE, \
-    }
-
 #define use_err(...) \
     do { \
         use_err_imp(argv[0], __VA_ARGS__); \
@@ -222,17 +215,11 @@ static sh_status run_jobs_builtin(int argc, char **argv, shell_env *env) {
     if (arg_n == -1)
         return STATUS_FAIL;
 
-    enum {
-        SHOW_PIDS,
-    };
+    enum { SHOW_PIDS, OPT_MAX };
 
     linc_args opts[] = {
-        [SHOW_PIDS] = {
-            .long_name = "long",
-            .short_name = 'l',
-            .has_arg = LINC_ARGS_ARG_NONE,
-        },
-        (linc_args){0}
+        [SHOW_PIDS] = OPTION(long, 'l', ARG_NONE),
+        [OPT_MAX]   = {0}
     };
 
     if (linc_args_parse(arg_n + 1, argv, opts, LINC_ARGS_NO_NON_OPTS) == -1)
@@ -336,18 +323,11 @@ static sh_status run_unset_builtin(int argc, char **argv, shell_env *env) {
     if (arg_n == -1)
         return STATUS_FAIL;
 
-    enum {
-        OPT_FUNC,
-    };
+    enum { FUNC, OPT_MAX };
 
     linc_args opts[] = {
-        [OPT_FUNC] = {
-            .long_name = "function",
-            .short_name = 'f',
-            .has_arg = LINC_ARGS_ARG_OPT,
-            .arg_type = LINC_ARGS_ARG_NONE
-        },
-        (linc_args){0}
+        [FUNC]    = OPTION(function, 'f', ARG_NONE),
+        [OPT_MAX] = {0}
     };
 
     if (linc_args_parse(arg_n + 1, argv, opts, 0) == -1)
@@ -356,7 +336,7 @@ static sh_status run_unset_builtin(int argc, char **argv, shell_env *env) {
     if (!argv[optind])
         use_err("missing target");
 
-    if (opts[OPT_FUNC].found) {
+    if (opts[FUNC].found) {
         void *func;
 
         if (mp_str_lookup(&env->funcs, argv[optind], &func) == 0) {
@@ -586,46 +566,47 @@ static sh_status run_ulimit_builtin(int argc, char **argv, shell_env *_) {
         LIMIT_SOFT,
         LIMIT_HARD,
         HELP,
-        LIST_ALL
+        LIST_ALL,
+        OPT_MAX,
     };
 
     linc_args opts[] = {
-        SIMPLE_OPT(RES_AS,         as,         'v'),
-        SIMPLE_OPT(RES_CORE,       core,       'c'),
-        SIMPLE_OPT(RES_CPU,        cpu,        't'),
-        SIMPLE_OPT(RES_DATA,       data,       'd'),
-        SIMPLE_OPT(RES_FSIZE,      fsize,      'f'),
-        SIMPLE_OPT(RES_NOFILE,     nofile,     'n'),
-        SIMPLE_OPT(RES_STACK,      stack,      's'),
+        [RES_AS]     = OPTION(as,     'v', ARG_NONE),
+        [RES_CORE]   = OPTION(core,   'c', ARG_NONE),
+        [RES_CPU]    = OPTION(cpu,    't', ARG_NONE),
+        [RES_DATA]   = OPTION(data,   'd', ARG_NONE),
+        [RES_FSIZE]  = OPTION(fsize,  'f', ARG_NONE),
+        [RES_NOFILE] = OPTION(nofile, 'n', ARG_NONE),
+        [RES_STACK]  = OPTION(stack,  's', ARG_NONE),
 #ifdef RLIMIT_MEMLOCK
-        SIMPLE_OPT(RES_MEMLOCK,    memlock,    'l'),
+        [RES_MEMLOCK]    = OPTION(memlock,    'l', ARG_NONE),
 #endif
 #ifdef RLIMIT_MSGQUEUE
-        SIMPLE_OPT(RES_MSGQUEUE,   msgqueue,   'q'),
+        [RES_MSGQUEUE]   = OPTION(msgqueue,   'q', ARG_NONE),
 #endif
 #ifdef RLIMIT_NICE
-        SIMPLE_OPT(RES_NICE,       nice,       'e'),
+        [RES_NICE]       = OPTION(nice,       'e', ARG_NONE),
 #endif
 #ifdef RLIMIT_NPROC
-        SIMPLE_OPT(RES_NPROC,      nproc,      'u'),
+        [RES_NPROC]      = OPTION(nproc,      'u', ARG_NONE),
 #endif
 #ifdef RLIMIT_RSS
-        SIMPLE_OPT(RES_RSS,        rss,        'm'),
+        [RES_RSS]        = OPTION(rss,        'm', ARG_NONE),
 #endif
 #ifdef RLIMIT_RTPRIO
-        SIMPLE_OPT(RES_RTPRIO,     rtprio,     'r'),
+        [RES_RTPRIO]     = OPTION(rtprio,     'r', ARG_NONE),
 #endif
 #ifdef RLIMIT_RTTIME
-        SIMPLE_OPT(RES_RTTIME,     rttime,     'R'),
+        [RES_RTTIME]     = OPTION(rttime,     'R', ARG_NONE),
 #endif
 #ifdef RLIMIT_SIGPENDING
-        SIMPLE_OPT(RES_SIGPENDING, sigpending, 'i'),
+        [RES_SIGPENDING] = OPTION(sigpending, 'i', ARG_NONE),
 #endif
-        SIMPLE_OPT(LIMIT_SOFT,     soft-limit, 'S'),
-        SIMPLE_OPT(LIMIT_HARD,     hard-limit, 'H'),
-        SIMPLE_OPT(LIST_ALL,       all,        'a'),
-        SIMPLE_OPT(HELP,           help,       'h'),
-        [LIST_ALL + 1] = (linc_args){0}
+        [LIMIT_SOFT] = OPTION(soft-limit, 'S', ARG_NONE),
+        [LIMIT_HARD] = OPTION(hard-limit, 'H', ARG_NONE),
+        [LIST_ALL]   = OPTION(all,        'a', ARG_NONE),
+        [HELP]       = OPTION(help,       'h', ARG_NONE),
+        [OPT_MAX]    = {0}
     };
 
     if (linc_args_parse(argc, argv, opts, 0) == -1)
@@ -764,13 +745,13 @@ static sh_status run_umask_builtin(int argc, char **argv, shell_env *_) {
     if (validate_argc(argv[0], argc, 0, 2) == -1)
         return STATUS_FAIL;
 
-    enum { HELP, SYMBOLIC };
+    enum { HELP, SYMBOLIC, OPT_MAX};
     const char *synop = "umask [-S] [mode]";
 
     linc_args opts[] = {
-        SIMPLE_OPT(HELP, help, 'h'),
-        SIMPLE_OPT(SYMBOLIC, symbolic, 'S'),
-        {0}
+        [HELP]     = OPTION(help,     'h', ARG_NONE),
+        [SYMBOLIC] = OPTION(symbolic, 'S', ARG_NONE),
+        [OPT_MAX]  = {0}
     };
 
     if (linc_args_parse(argc, argv, opts, 0) == -1)
@@ -824,8 +805,11 @@ static sh_status run_history_builtin(int argc, char **argv, shell_env *_) {
     if (validate_argc(argv[0], argc, 0, 1) == -1)
         return STATUS_FAIL;
 
-    enum { CLEAR };
-    linc_args opts[] = { SIMPLE_OPT(CLEAR, clear, 'c'), {0} };
+    enum { CLEAR, OPT_MAX };
+    linc_args opts[] = {
+        [CLEAR]   = OPTION(clear, 'c', ARG_NONE),
+        [OPT_MAX] = {0}
+    };
 
     if (linc_args_parse(argc, argv, opts, LINC_ARGS_NO_NON_OPTS) == -1)
         return STATUS_FAIL;
@@ -854,18 +838,13 @@ static sh_status run_read_builtin(int argc, char **argv, shell_env *env) {
     if (validate_argc(argv[0], argc, 1, -1) == -1)
         return STATUS_FAIL;
 
-    enum { READ_EOF, SHELL, PROMPT };
+    enum { READ_EOF, SHELL, PROMPT, OPT_MAX };
 
     linc_args opts[] = {
-        SIMPLE_OPT(READ_EOF, eof, 'z'),
-        SIMPLE_OPT(SHELL, shell, 's'),
-        [PROMPT] = {
-            .long_name = "prompt",
-            .short_name = 'p',
-            .has_arg = LINC_ARGS_ARG_REQ,
-            .arg_type = LINC_ARGS_ARG_STR,
-        },
-        {0}
+        [READ_EOF] = OPTION(eof,    'z', ARG_NONE),
+        [SHELL]    = OPTION(shell,  's', ARG_NONE),
+        [PROMPT]   = OPTION(prompt, 'p', ARG_REQ, ARG_STR),
+        [OPT_MAX]  = {0}
     };
 
     if (linc_args_parse(argc, argv, opts, 0) == -1)
@@ -948,6 +927,44 @@ static sh_status run_read_builtin(int argc, char **argv, shell_env *env) {
     return STATUS_SUCCESS;
 }
 
+static sh_status run_exec_builtin(int argc, char **argv, shell_env *_) {
+    if (validate_argc(argv[0], argc, 1, -1) == -1)
+        return STATUS_FAIL;
+
+    enum { NAME, NO_ENV, LOGIN_SH, OPT_MAX };
+
+    linc_args opts[] = {
+        [NAME]     = OPTION(name,     'n', ARG_REQ, ARG_STR),
+        [NO_ENV]   = OPTION(no-env,   'c', ARG_NONE),
+        [OPT_MAX]  = {0}
+    };
+
+    if (linc_args_parse(argc, argv, opts, 0) == -1)
+        return STATUS_FAIL;
+
+    if (optind == argc)
+        return STATUS_SUCCESS;
+
+    seashell_at_exit();
+
+    char *program = argv[optind];
+
+    if (opts[NAME].found)
+        argv[optind] = opts[NAME].val_str;
+
+    if (!opts[NO_ENV].found) {
+        export_vars();
+        execvp(program, &argv[optind]);
+    } else {
+        execve(program, &argv[optind], (char *[]){ nullptr });
+    }
+
+    argv[optind] = program;
+
+    use_err_imp("exec", "%m: %s", argv[optind]);
+    return STATUS_FAIL;
+}
+
 static sh_builtin builtins[BUILTIN_COUNT] = {
     { .name = "exit", .func = run_exit_builtin },
     { .name = "cd", .func = run_cd_builtin },
@@ -972,7 +989,7 @@ static sh_builtin builtins[BUILTIN_COUNT] = {
     { .name = "umask", .func = run_umask_builtin },
     { .name = "history", .func = run_history_builtin },
     { .name = "read", .func = run_read_builtin },
-    // { .name = "exec", .func = run_exec_builtin },
+    { .name = "exec", .func = run_exec_builtin },
 };
 
 sh_builtin *get_builtin(const char *arg) {

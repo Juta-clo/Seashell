@@ -108,6 +108,14 @@ LINC_ARRAY_TYPE(da_int, int);
 
 #define GET_INT_NON_NEG 1
 
+#define OPTION(_long_name, _short_name, _has_arg, ...) \
+    { \
+        .long_name = (#_long_name), \
+        .short_name = (_short_name), \
+        .has_arg = LINC_ARGS_##_has_arg, \
+        .arg_type = (int){ __VA_OPT__(LINC_ARGS_##__VA_ARGS__) }, \
+    }
+
 __attribute__ ((__warn_unused_result__))
 char **argv_copy(char **argv);
 size_t argv_len(char **argv);
