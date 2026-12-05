@@ -3,7 +3,79 @@
 This is an informal smattering of thoughts I decided to log while developing
 Seashell. Most of it is probably useless to you, but there might be some useful
 insights into certain architectural decisions buried within. I make no promises
-about the accuracy of the information.
+about the accuracy or up to date-ness of the information.
+
+---
+
+## 2026-12-5
+
+I think we are going to need an abstraction that saves execution state in a
+logical stack. Currently, when we execute stuff in the main shell, for example,
+commands, sourcing files with the `source` builtin, or main shell command
+substitutions, we save outer execution context information like the
+`saved_jid`. When we run a function, we simularly store positional parameter
+state.
+
+This seems like it's asking for a shared abstraction that unifies the semantics
+of saving and accessing stack execution state instead of relying on scattered
+variables saved in the actual C stack. This would be a good place for the saved
+main shell file descriptors to live too. Instead of needing to make yet another
+set of local variables, we can store them in the shared abstraction and
+centralize cleanup. This would also separates unwinding the logical stack from
+unwinding the actual C stack and makes execution state more inspectable.
+
+The initial implementation could be as simple as having an array of `shell_env`
+instead of just one globally declared one, with a flag for the type of the
+execution context type as cleanup up will probably depend on that. In
+`shell_env`, we currently have `saved_fds`, which is basically a mini execution
+stack for the main shell file descriptors. So we already have 2 concrete use
+cases for the abstraction: `saved_fds` and `saved_jid`.
+
+Additionally, we could have an arena allocation per execution stack frame to
+keep memory use contained, although I would want this to be proved as
+useful/necessary first.
+
+On another note I'm thinking it might be good to make the virtual terminal
+backend for the pty tests swappable. This would be pretty easy to do. Define a
+shared api which would include feed and write function pointers, and a way to
+fill out a common representation of a terminal cell to assert against. Then we
+can essentially do differential tests across the common terminal emulators.
+libvterm, libghostty-vt, libtsm, and WezTerm, all support keyboard encoding,
+reading, and exposing their screen state so their a good initial set.
+
+I also want to rewrite the harness in Rust. This has a couple benefits beyond
+learning Rust. I've had memory issues in the harness before and it's really not
+something that you want failing. Its annoying to be debugging Seashell and then
+suddenly the test harness segfaults...
+
+A direct benefit is that Alacritty and WezTerm which are both candidates for
+the virtual terminal backend, have apis implemented in Rust. That means no C
+ABI wrappers to integrate them. We'll of course have to then make wrappers for
+libghostty-vt and libvterm back to Rust though.
+
+Additionally, POSIX portability can be a core requirement during the rewrite
+instead of adhoc refactoring the C implementation. Process concurrency can also
+be a core requirement. Those synchronous valgrind run times are not acceptable.
+I can also remove the odd Unity use, as its not really a requirement of the
+harness.
+
+For the lighter native script based testing I think I am going to go with an
+inline comment approach similar to fish.
+
+```sh
+echo foo
+# EXPECT: foo
+
+false
+# STATUS: 1
+```
+
+An interesting benefit of using native scripts for tests is that it naturally
+encourages more descriptive parser errors. The harness essentially just runs
+script files with Seashell so if there is a test failure and the only
+diagnostic I get is `sea: parse error near x` that's going to introduce
+friction with a natural solution. Improve the parser diagnostics, not make more
+elaborate error reporting in the harness. Kind of like a type of dogfooding.
 
 ---
 
@@ -716,7 +788,7 @@ with "". Then there is no extra -I flag you need to pass.
 
 Related to includes, for linc_tools, a way to simplify build semantics while
 also providing namespacing for files is to use library directory prefixes.
-So #include <linc_tools/array.h>, etc, so if everything requires you to use
+So #include linc_tools/array.h, etc, so if everything requires you to use
 that prefix then all you have to provide is -I(path to linc_tools/).
 
 For linc_string I'm going to have an initializer that sets the data poitner to
@@ -2173,7 +2245,7 @@ One day at a time!
 
 ## 2026-08-21
 
-<No entry>
+No entry
 
 ---
 
@@ -2191,20 +2263,8 @@ presentation.
 
 This makes using it with ncurses much nicer. Ncurses wants to display individual
 strings with certain attributes one at a time. It's much nicer to color the
-output for example if you receive "INFO", "<usermsg>", rather then one long
+output for example if you receive "INFO", "usermsg", rather then one long
 string.
-
----
-
-## 2026-08-19
-
-<No entry>
-
----
-
-## 2026-08-18
-
-<No entry>
 
 ---
 
@@ -2303,8 +2363,8 @@ bear
 └─ wrapper
     └─ make
     └─ wrapper
-        └─ test_all  <- the test function
-            └─ wrapper <- the proc I was inspecting
+        └─ test_all  - the test function
+            └─ wrapper - the proc I was inspecting
                 └─ seashell
 
 The fix is just making an alias or shell script to run make with bear then

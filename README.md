@@ -1,5 +1,7 @@
 # Seashell
 
+[![Documentation](https://img.shields.io/badge/docs-mdBook-blue)](https://juta-clo.github.io/Seashell/)
+
 Seashell is a light, Unix-like interactive shell written in C.
 
 Seashell aims to support most of your normal shell needs like scripting and

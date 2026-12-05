@@ -6,46 +6,57 @@ eventaully.
 
 ---
 
-### Next
-
-- [ ] Make () and {} consistent accross subs and funcs and other compounds
-- [ ] Syntax highlighting and completion for cmd/proc substitution
-- [ ] `string` builtin, general string manipulation
-- [ ] Active job concept
-- [ ] umask should accept symbolic input not just output
-- [ ] Test harness should optionally ignore text with shadow attributes
-- [ ] Make Printty posix portable by using pselect with variable timeout
-- [ ] Make Seashell and the test harness posix portable
-- [ ] Conditionally save main shell stdio fds
-- [ ] Detailed parse erorr diagnostics
-- [ ] Allow recursive alias expansion (-g flag)
-- [ ] Real multi-line editing
-- [ ] Text editor builtin
-- [ ] Unicode handling and rendering (*See 2026-10-14 and 2026-10-13*)
-- [ ] Xmake completion integration
-- [ ] Many more Vim features and binds
-- [ ] Preformance tests for input subsystem and interpretor
-
 ### Scratch
 
+- Execution stack state abstraction
+- Xmake completion integration
+- Conditionally save main shell stdio fds
+- Test harness should optionally ignore text with shadow attributes
+- Make () and {} consistent accross subs and funcs and other compounds
 - `bashbug`, `$(sleep 100) | echo foo` then C-c
+- Look into the `val_sigtstp_bug.c` repro
 - Allow empty functions, loops, if, etc?
 - Write man page documentation once features start stabilizing
-- Parse code line by line, not file by file. then aliases on diff lines work
 - Should we add coprocesses? Looks pretty cool
 - Should we implement process groups as a doubly linked list with the process
   group leader as the sentinal? Seems to fit the domain particularly well. A
   process group leader is just another process, but with the unique
   characteristic that pgid == pgrp.
-- Buffer abstraction; store raw utf8 bytes, then decode on the fly?
-- Maintain smarter understanding of if a redraw is necessary?
 - Pty harness nvim-dap attach to process mode? (`--debug-attach`)
-- Make lua script that generates test runners
 - Remove redundant pview structure?
-- Look into the `val_sigtstp_bug.c` repro
+- Preformance tests for input subsystem and interpretor
+- Remove any quadratic time algorithms
+- Detailed parse erorr diagnostics
+- Allow recursive alias expansion (-g flag)
 - Switch to libghostty-vt, stable api! [grid traversal example](lib.ghostty.org/vt/c-vt-grid-traverse_2src_2main_8c-example.html)
+- Use `let` instead of set, reduce negative POSIX knowledge transfer
+- Try to abide by 0 negative knowledge transfer from posix shells?
 
-### 0.2.0 "Seashell is an actual language interpretor?"
+### 0.5.0 - Input
+
+- [ ] Unicode handling and rendering (*See 2026-10-14 and 2026-10-13*)
+- [ ] Buffer abstraction; store raw utf8 bytes, then decode on the fly?
+- [ ] Maintain smarter understanding of if a redraw is necessary
+- [ ] Text editor builtin using shared buffer abstraction
+- [ ] Real multi-line editing
+- [ ] Syntax highlighting and completion for cmd/proc substitution
+- [ ] Many more Vim features and `bind` builtin
+
+### 0.4.0 - Builtins
+
+- [ ] Add `type`, `string`, `echo`, `pwd`, `expr` and `trap`
+- [ ] Flesh out existing builtins, adding missing options and functionality
+- [ ] `umask` should accept symbolic input not just output it
+- [ ] `cd` should support a saved last current working directory
+- [ ] Active job concept for job control builtins
+
+### 0.3.0 - Portability
+
+- [ ] Make `sea`, `Printty` and tests ISO C99 + POSIX.1-2008 portable
+- [ ] Remove `Printty` `unibilium` dependency by passing sequence data
+- [ ] Remove the `Linc` dependency
+
+### 0.2.0 Language
 
 This release focuses on the native Seashell scripting language, core execution
 semantics, and an initial implementation of interactive features like syntax
@@ -53,10 +64,16 @@ highlighting and persistent history.
 
 **WIP**
 
-- [ ] Lighter sea script based test harness
+- [ ] Lighter sea script based test harness using inline commnets
+- [ ] Parse code line by line, not file by file so aliases on diff lines work
+- [ ] Make parser report the line when a syntax error is detected
+
+- [ ] Rewrite the pty test harness in Rust
+- [ ] Support multiple virtual terminal api backends
+- [ ] Decouple test running from debugging `./pty_test || ./pty_debug latest`
+
 - [ ] Here document support `<<`
 - [ ] Make case statements only expand when checking
-- [ ] Remove unibilium dependency by passing seq data. unibilium is just a provider
 - [ ] Fix read builtin signal race
 - [ ] Make test file for read and history builtins
 - [ ] only expand ~ if its a single path component
@@ -141,7 +158,7 @@ highlighting and persistent history.
 - [x] Shortened executable name (`sea`)
 - [x] Terminal rendering and attribute assertions in tests
 
-### [0.1.0](https://github.com/Juta-clo/Seashell/releases/tag/v0.1.0) "Seashell can execute and manage processes"
+### [0.1.0](https://github.com/Juta-clo/Seashell/releases/tag/v0.1.0)
 
 First milestone release of Seashell. Includes core shell functionality, job
 control, a native line editor, and external configuration through lua.

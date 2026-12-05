@@ -5,3 +5,5 @@ language = "en"
 
 [output.html]
 additional-css = ["custom.css"]
+site-url = "/Seashell/"
+git-repository-url = "https://github.com/Juta-clo/Seashell"
