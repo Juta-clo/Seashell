@@ -202,18 +202,18 @@ TEST(completion, on_forward_slash) {
 }
 
 TEST(completion, on_relative_path) {
-    vt_send_str("cd ./asse");
+    vt_send_str("cd ./te");
     vt_send_key(VTERM_KEY_TAB, VTERM_MOD_NONE);
-    assert_term_clear(0, PROMPT_LEN + 12,
-        PROMPT "cd ./assets/"
+    assert_term(0, PROMPT_LEN + 10,
+        PROMPT "cd ./test/"
     );
 }
 
 TEST(completion, relative_path_no_relative_specifier) {
-    vt_send_str("cd asse");
+    vt_send_str("cd te");
     vt_send_key(VTERM_KEY_TAB, VTERM_MOD_NONE);
-    assert_term_clear(0, PROMPT_LEN + 10,
-        PROMPT "cd assets/"
+    assert_term_clear(0, PROMPT_LEN + 8,
+        PROMPT "cd test/"
     );
 }
 

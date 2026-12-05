@@ -84,10 +84,11 @@ TEST(termios, stopped_job_termios_saved_and_restored) {
     assert_termios(changed_tio);
 
     vt_send_ch('z', VTERM_MOD_CTRL);
-    assert_term_clear(3, PROMPT_LEN,
+    assert_term_clear(4, PROMPT_LEN,
         PROMPT "change_tio 100",
         "x",
-        JOB_TSTP(1, "change_tio 100%s"),
+        "",
+        JOB_TSTP(1, "change_tio 100"),
         PROMPT
     );
     assert_termios(printty_cbreak_tio(tio));
@@ -111,14 +112,14 @@ TEST(termios, stopped_job_termios_saved_and_restored) {
     vt_send_str("fg %1\n");
     assert_term(2, 0,
         PROMPT "fg %%1",
-        JOB_RUNNING(1, "change_tio 100%s")
+        JOB_RUNNING(1, "change_tio 100")
     );
     assert_termios(changed_tio);
 
     vt_send_ch('c', VTERM_MOD_CTRL);
     assert_term_clear(2, PROMPT_LEN,
         PROMPT "fg %%1",
-        JOB_RUNNING(1, "change_tio 100%s"),
+        JOB_RUNNING(1, "change_tio 100"),
         PROMPT
     );
     assert_termios(printty_cbreak_tio(changed_tio));
@@ -148,7 +149,7 @@ TEST(termios, program_after_fg_builtin_has_correct_termios) {
 
     assert_term(2, 0,
         PROMPT "fg %%1 || cat",
-        JOB_TERM(1, "sleep 100%s")
+        JOB_TERM(1, "sleep 100")
     );
 
     assert_pstate("cat", PSTATE_SLEEPING);
@@ -157,7 +158,7 @@ TEST(termios, program_after_fg_builtin_has_correct_termios) {
     vt_send_str("abc\n");
     assert_term(4, 0,
         PROMPT "fg %%1 || cat",
-        JOB_TERM(1, "sleep 100%s"),
+        JOB_TERM(1, "sleep 100"),
         "abc",
         "abc"
     );

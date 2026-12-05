@@ -23,7 +23,7 @@
 #include "utils.h"
 #include "printty.h"
 #include "variable.h"
-#include "path_glob.h"
+#include "glob.h"
 #include "lexer.h"
 #include "arena.h"
 

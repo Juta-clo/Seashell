@@ -77,7 +77,8 @@ target("unit_test")
     add_deps(linc_targets)
     add_packages("unibilium")
     add_defines("UNITY_FIXTURE_NO_EXTRAS", "UNITY_OUTPUT_COLOR")
-    add_includedirs("src", "test/unit", "deps/unity", "deps/Printty/include")
+    add_includedirs("test/unit", "deps/unity", "deps/Printty/include")
+    add_cflags("-iquotesrc")
     add_files(
         "src/*.c|main.c|llog.c",
         "test/unit/*.c",

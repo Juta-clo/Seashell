@@ -325,7 +325,8 @@ void print_job_event(const job_event *jev, bool verbose) {
     if (env.subsh || !env.job_ctrl)
         return;
 
-    cursor_left_anchor();
+    if (env.input || jev->intr_sig)
+        printf("\n");
 
     int init_off = printf("[%d] ", jev->jid);
     int last_len;

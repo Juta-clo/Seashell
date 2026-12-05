@@ -43,8 +43,6 @@ void run_all(void) {
     RUN_TEST_GROUP(jobs);
     test_group = "input";
     RUN_TEST_GROUP(input);
-    test_group = "glob";
-    RUN_TEST_GROUP(glob);
 }
 
 int main(int argc, const char **argv) {

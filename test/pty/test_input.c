@@ -58,14 +58,14 @@ TEST(input, line_is_preserved_on_async_job_messages) {
     /* The last character is overwritten printing whitespaces to left
      * aligned the cursor and print the async message. */
     assert_term(2, PROMPT_LEN + 2,
-        PROMPT "ab%s",
+        PROMPT "abc",
         JOB_TERM(1, "sleep 100"),
         PROMPT "abc"
     );
 
     vt_send_str("def\n");
     assert_term(4, PROMPT_LEN,
-        PROMPT "ab%s",
+        PROMPT "abc",
         JOB_TERM(1, "sleep 100"),
         PROMPT "abdefc",
         "sea: command not found: abdefc",

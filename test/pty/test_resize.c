@@ -338,6 +338,24 @@ TEST(resize, pager_with_only_one_row) {
     );
 }
 
+TEST(resize, job_control_messages_hard_wrap) {
+    vt_send_str("sleep 100 &\n");
+    assert_term(2, PROMPT_LEN,
+        PROMPT "sleep 100 &",
+        JOB_START(1),
+        PROMPT
+    );
+
+    test_resize_term(TERM_DEF_ROWS, TERM_DEF_COLS * 2);
+    test_pump_ms(3);
+
+    assert_term(2, PROMPT_LEN,
+        PROMPT "sleep 100 &",
+        JOB_START(1),
+        PROMPT
+    );
+}
+
 // NOLINTEND(bugprone-suspicious-missing-comma)
 
 /************ Test runner ************/
@@ -355,4 +373,5 @@ TEST_GROUP_RUNNER(resize) {
     RUN_TEST_CASE(resize, clearing_line_from_within_pager);
     RUN_TEST_CASE(resize, resize_after_emulator_scroll);
     RUN_TEST_CASE(resize, pager_with_only_one_row);
+    RUN_TEST_CASE(resize, job_control_messages_hard_wrap);
 }

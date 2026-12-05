@@ -65,7 +65,7 @@ TEST(shell, prompt_after_bg_job_done) {
     assert_kill(SIGTERM, "sleep");
 
     assert_term(2, PROMPT_LEN + 1,
-        PROMPT "x%s",
+        PROMPT "x",
         JOB_TERM(1, "sleep 100"),
         PROMPT "x"
     );
@@ -98,7 +98,7 @@ TEST(shell, stop_fg_job) {
     assert_term(4, PROMPT_LEN,
         PROMPT "write_sleep",
         "x",
-        "^Z%s",
+        "^Z",
         JOB_TSTP(1, "write_sleep"),
         PROMPT
     );
@@ -165,7 +165,7 @@ TEST(shell, bg_job_done_with_fg_job) {
     assert_term(3, 0,
         PROMPT "write_sleep",
         "x",
-        JOB_TERM(1, "sleep 100%s")
+        JOB_TERM(1, "sleep 100")
     );
 }
 
@@ -197,7 +197,7 @@ TEST(shell, simple_bg_andor) {
     assert_term_clear(4, PROMPT_LEN,
         PROMPT "true && echo x >/tmp/shtest &",
         JOB_START(1),
-        PROMPT "%s",
+        PROMPT,
         JOB_DONE(1, "(true && echo x > /tmp/shtest)"),
         PROMPT
     );
@@ -245,7 +245,7 @@ TEST(shell, and_if_logic_bg) {
     assert_term_clear(4, PROMPT_LEN,
         PROMPT "true && echo x >/tmp/shtest &",
         JOB_START(1),
-        PROMPT "%s",
+        PROMPT,
         JOB_DONE(1, "(true && echo x > /tmp/shtest)"),
         PROMPT
     );
@@ -254,7 +254,7 @@ TEST(shell, and_if_logic_bg) {
     assert_term_clear(4, PROMPT_LEN,
         PROMPT "false && echo x >>/tmp/shtest &",
         JOB_START(1),
-        PROMPT "%s",
+        PROMPT,
         JOB_FAIL(1, "(false && echo x >> /tmp/shtest)"),
         PROMPT
     );
@@ -272,7 +272,7 @@ TEST(shell, or_if_logic_bg) {
     assert_term_clear(4, PROMPT_LEN,
         PROMPT "false || echo x >/tmp/shtest &",
         JOB_START(1),
-        PROMPT "%s",
+        PROMPT,
         JOB_DONE(1, "(false || echo x > /tmp/shtest)"),
         PROMPT
     );
@@ -281,7 +281,7 @@ TEST(shell, or_if_logic_bg) {
     assert_term_clear(4, PROMPT_LEN,
         PROMPT "true || echo x >>/tmp/shtest &",
         JOB_START(1),
-        PROMPT "%s",
+        PROMPT,
         JOB_DONE(1, "(true || echo x >> /tmp/shtest)"),
         PROMPT
     );
@@ -329,7 +329,7 @@ TEST(shell, jobs_builtin) {
     vt_send_str("jobs\n");
     assert_term(2, PROMPT_LEN,
         PROMPT "jobs",
-        JOB_RUNNING(1, "sleep 100%s"),
+        JOB_RUNNING(1, "sleep 100"),
         PROMPT
     );
 }
@@ -362,14 +362,14 @@ TEST(shell, kill_builtin_works_on_bg_jobs) {
     vt_send_str("jobs\n");
     assert_term_clear(2, PROMPT_LEN,
         PROMPT "jobs",
-        JOB_RUNNING(1, "sleep 100%s"),
+        JOB_RUNNING(1, "sleep 100"),
         PROMPT
     );
 
     vt_send_str("kill %1\n");
     assert_term_clear(2, PROMPT_LEN,
         PROMPT "kill %%1",
-        JOB_TERM(1, "sleep 100%s"),
+        JOB_TERM(1, "sleep 100"),
         PROMPT
     );
 
@@ -391,14 +391,14 @@ TEST(shell, bg_on_stopped_job_resumes_it) {
     vt_send_str("kill -STOP %1\n");
     assert_term_clear(2, PROMPT_LEN,
         PROMPT "kill -STOP %%1",
-        JOB_STOP(1, "sleep 100%s"),
+        JOB_STOP(1, "sleep 100"),
         PROMPT
     );
 
     vt_send_str("bg %1\n");
     assert_term(2, PROMPT_LEN,
         PROMPT "bg %%1",
-        JOB_RUNNING(1, "sleep 100%s"),
+        JOB_RUNNING(1, "sleep 100"),
         PROMPT
     );
 }
@@ -414,16 +414,17 @@ TEST(shell, kill_multiple_proc_job) {
     vt_send_str("kill %1\n");
     assert_term(2, PROMPT_LEN,
         PROMPT "kill %%1",
-        JOB_TERM(1, "sleep 100 | sleep 100 | sleep 100%s"),
+        JOB_TERM(1, "sleep 100 | sleep 100 | sleep 100"),
         PROMPT
     );
 }
 
 TEST(shell, sigint_on_non_final_proc_prints_newline) {
     vt_send_str("self_kill -INT | self_kill -TERM\n");
-    assert_term(3, PROMPT_LEN,
+    assert_term(4, PROMPT_LEN,
         PROMPT "self_kill -INT | self_kill -TERM",
-        JOB_INT(1, "self_kill -INT |%s"),
+        "",
+        JOB_INT(1, "self_kill -INT |"),
         JOB_TERM(1, "self_kill -TERM", true),
         PROMPT
     );
@@ -441,7 +442,7 @@ TEST(shell, fg_process_signaled) {
     vt_send_str("self_kill -TERM\n");
     assert_term(2, PROMPT_LEN,
         PROMPT "self_kill -TERM",
-        JOB_TERM(1, "self_kill -TERM%s"),
+        JOB_TERM(1, "self_kill -TERM"),
         PROMPT
     );
 }
@@ -450,16 +451,17 @@ TEST(shell, fg_process_stopped) {
     vt_send_str("self_kill -STOP\n");
     assert_term(2, PROMPT_LEN,
         PROMPT "self_kill -STOP",
-        JOB_STOP(1, "self_kill -STOP%s"),
+        JOB_STOP(1, "self_kill -STOP"),
         PROMPT
     );
 }
 
 TEST(shell, fg_process_stopped_interactively) {
     vt_send_str("self_kill -TSTP\n");
-    assert_term(2, PROMPT_LEN,
+    assert_term(3, PROMPT_LEN,
         PROMPT "self_kill -TSTP",
-        JOB_TSTP(1, "self_kill -TSTP%s"),
+        "",
+        JOB_TSTP(1, "self_kill -TSTP"),
         PROMPT
     );
 }
@@ -503,7 +505,7 @@ TEST(shell, stopped_process_then_kill_builtin) {
         PROMPT "self_kill -STOP | sleep 100 &",
         JOB_START(1),
         PROMPT "kill %%1",
-        JOB_STOP(1, "self_kill -STOP |%s"),
+        JOB_STOP(1, "self_kill -STOP |"),
         JOB_TERM(1, "sleep 100", true),
         PROMPT
     );
@@ -520,21 +522,21 @@ TEST(shell, stop_pline_with_plines_left) {
     vt_send_str("kill -STOP %1\n");
     assert_term_clear(2, PROMPT_LEN,
         PROMPT "kill -STOP %%1",
-        JOB_STOP(1, "(sleep 100 || true)%s"),
+        JOB_STOP(1, "(sleep 100 || true)"),
         PROMPT
     );
 
     vt_send_str("kill -CONT %1\n");
     assert_term_clear(2, PROMPT_LEN,
         PROMPT "kill -CONT %%1",
-        JOB_RUNNING(1, "(sleep 100 || true)%s"),
+        JOB_RUNNING(1, "(sleep 100 || true)"),
         PROMPT
     );
 
     vt_send_str("kill %1\n");
     assert_term(2, PROMPT_LEN,
         PROMPT "kill %%1",
-        JOB_TERM(1, "(sleep 100 || true)%s"),
+        JOB_TERM(1, "(sleep 100 || true)"),
         PROMPT
     );
 }
@@ -558,7 +560,7 @@ TEST(shell, cancel_andor_with_signal) {
     vt_send_str("self_kill -TERM || echo x\n");
     assert_term(3, PROMPT_LEN,
         PROMPT "self_kill -TERM || echo x",
-        JOB_TERM(1, "self_kill -TERM%s"),
+        JOB_TERM(1, "self_kill -TERM"),
         "x",
         PROMPT
     );
@@ -581,7 +583,7 @@ TEST(shell, job_id_creation_after_unordered) {
 
     assert_kill(SIGTERM, "sleep");
     assert_term_clear(2, PROMPT_LEN,
-        PROMPT "%s",
+        PROMPT "",
         JOB_TERM(1, "sleep 100"),
         PROMPT
     );
@@ -616,7 +618,7 @@ TEST(shell, async_andor_message) {
     assert_term(4, PROMPT_LEN,
         PROMPT "self_kill -TERM || true && false &",
         JOB_START(1),
-        PROMPT "%s",
+        PROMPT "",
         JOB_FAIL(1, "(self_kill -TERM || true && false)"),
         PROMPT
     );
@@ -633,21 +635,21 @@ TEST(shell, async_andor_stop_message_all_plines_execed) {
     vt_send_str("kill -STOP %1\n");
     assert_term_clear(2, PROMPT_LEN,
         PROMPT "kill -STOP %%1",
-        JOB_STOP(1, "(true && sleep 100)%s"),
+        JOB_STOP(1, "(true && sleep 100)"),
         PROMPT
     );
 
     vt_send_str("kill -CONT %1\n");
     assert_term_clear(2, PROMPT_LEN,
         PROMPT "kill -CONT %%1",
-        JOB_RUNNING(1, "(true && sleep 100)%s"),
+        JOB_RUNNING(1, "(true && sleep 100)"),
         PROMPT
     );
 
     vt_send_str("kill %1\n");
     assert_term_clear(2, PROMPT_LEN,
         PROMPT "kill %%1",
-        JOB_TERM(1, "(true && sleep 100)%s"),
+        JOB_TERM(1, "(true && sleep 100)"),
         PROMPT
     );
 }
@@ -663,21 +665,21 @@ TEST(shell, async_andor_stop_message_unexeced_plines) {
     vt_send_str("kill -STOP %1\n");
     assert_term_clear(2, PROMPT_LEN,
         PROMPT "kill -STOP %%1",
-        JOB_STOP(1, "(true && sleep 100 && false)%s"),
+        JOB_STOP(1, "(true && sleep 100 && false)"),
         PROMPT
     );
 
     vt_send_str("kill -CONT %1\n");
     assert_term_clear(2, PROMPT_LEN,
         PROMPT "kill -CONT %%1",
-        JOB_RUNNING(1, "(true && sleep 100 && false)%s"),
+        JOB_RUNNING(1, "(true && sleep 100 && false)"),
         PROMPT
     );
 
     vt_send_str("kill %1\n");
     assert_term(2, PROMPT_LEN,
         PROMPT "kill %%1",
-        JOB_TERM(1, "(true && sleep 100 && false)%s"),
+        JOB_TERM(1, "(true && sleep 100 && false)"),
         PROMPT
     );
 }
@@ -687,7 +689,7 @@ TEST(shell, async_andor_with_builtin) {
     assert_term(4, PROMPT_LEN,
         PROMPT "true && cd . && true &",
         JOB_START(1),
-        PROMPT "%s",
+        PROMPT "",
         JOB_DONE(1, "(true && cd . && true)"),
         PROMPT
     );
@@ -698,7 +700,7 @@ TEST(shell, async_andor_with_multi_cmd_pline) {
     assert_term(4, PROMPT_LEN,
         PROMPT "true | false || true | false &",
         JOB_START(1),
-        PROMPT "%s",
+        PROMPT "",
         JOB_FAIL(1, "(true | false || true | false)"),
         PROMPT
     );
@@ -709,7 +711,7 @@ TEST(shell, async_andor_message_after_skipped_commands) {
     assert_term(4, PROMPT_LEN,
         PROMPT "false && true || false &",
         JOB_START(1),
-        PROMPT "%s",
+        PROMPT "",
         JOB_FAIL(1, "(false && true || false)"),
         PROMPT
     );
@@ -720,7 +722,7 @@ TEST(shell, async_andor_with_builtin_in_subshell) {
     assert_term_clear(4, PROMPT_LEN,
         PROMPT "set FOO baz; set FOO bar && echo $FOO > /tmp/shtest &",
         JOB_START(1),
-        PROMPT "%s",
+        PROMPT "",
         JOB_DONE(1, "(set FOO bar && echo $FOO > /tmp/shtest)"),
         PROMPT
     );
@@ -745,14 +747,14 @@ TEST(shell, fg_resumed_job_stopped_again) {
     vt_send_str("kill -STOP %1\n");
     assert_term_clear(2, PROMPT_LEN,
         PROMPT "kill -STOP %%1",
-        JOB_STOP(1, "sleep 100%s"),
+        JOB_STOP(1, "sleep 100"),
         PROMPT
     );
 
     vt_send_str("fg %1 || echo x\n");
     assert_term(2, 0,
         PROMPT "fg %%1 || echo x",
-        JOB_RUNNING(1, "sleep 100%s")
+        JOB_RUNNING(1, "sleep 100")
     );
 
     verify_pstate("sleep", PSTATE_SLEEPING);
@@ -760,8 +762,8 @@ TEST(shell, fg_resumed_job_stopped_again) {
     vt_send_ch('z', VTERM_MOD_CTRL);
     assert_term_clear(5, PROMPT_LEN,
         PROMPT "fg %%1 || echo x",
-        JOB_RUNNING(1, "sleep 100%s"),
-        "^Z%s",
+        JOB_RUNNING(1, "sleep 100"),
+        "^Z",
         JOB_TSTP(1, "sleep 100"),
         "x",
         PROMPT
@@ -776,8 +778,8 @@ TEST(shell, fg_resumed_job_stopped_again) {
     vt_send_str("fg %1\n");
     assert_term(3, PROMPT_LEN,
         PROMPT "fg %%1",
-        JOB_RUNNING(1, "sleep 100%s"),
-        JOB_TERM(1, "sleep 100%s"),
+        JOB_RUNNING(1, "sleep 100"),
+        JOB_TERM(1, "sleep 100"),
         PROMPT
     );
 }
@@ -793,7 +795,7 @@ TEST(shell, fg_builtin_part_of_job_plan) {
     vt_send_str("kill -STOP %1\n");
     assert_term_clear(2, PROMPT_LEN,
         PROMPT "kill -STOP %%1",
-        JOB_STOP(1, "sleep 100%s"),
+        JOB_STOP(1, "sleep 100"),
         PROMPT
     );
 
@@ -801,7 +803,7 @@ TEST(shell, fg_builtin_part_of_job_plan) {
     assert_term(3, 0,
         PROMPT "echo x && fg %%1 || echo x",
         "x",
-        JOB_RUNNING(1, "sleep 100%s")
+        JOB_RUNNING(1, "sleep 100")
     );
 
     verify_pstate("sleep", PSTATE_SLEEPING);
@@ -810,7 +812,7 @@ TEST(shell, fg_builtin_part_of_job_plan) {
     assert_term(4, PROMPT_LEN,
         PROMPT "echo x && fg %%1 || echo x",
         "x",
-        JOB_RUNNING(1, "sleep 100%s"),
+        JOB_RUNNING(1, "sleep 100"),
         "^C%s",
         PROMPT
     );
@@ -827,14 +829,14 @@ TEST(shell, fg_bg_kill_regression) {
     vt_send_str("kill -STOP %1\n");
     assert_term_clear(2, PROMPT_LEN,
         PROMPT "kill -STOP %%1",
-        JOB_STOP(1, "sleep 100%s"),
+        JOB_STOP(1, "sleep 100"),
         PROMPT
     );
 
     vt_send_str("fg %1\n");
     assert_term(2, 0,
         PROMPT "fg %%1",
-        JOB_RUNNING(1, "sleep 100%s")
+        JOB_RUNNING(1, "sleep 100")
     );
 
     assert_pstate("sleep", PSTATE_SLEEPING);
@@ -842,7 +844,7 @@ TEST(shell, fg_bg_kill_regression) {
     vt_send_ch('c', VTERM_MOD_CTRL);
     assert_term_clear(3, PROMPT_LEN,
         PROMPT "fg %%1",
-        JOB_RUNNING(1, "sleep 100%s"),
+        JOB_RUNNING(1, "sleep 100"),
         "^C%s",
         PROMPT
     );
@@ -857,7 +859,7 @@ TEST(shell, fg_bg_kill_regression) {
     vt_send_str("true && kill %1\n");
     assert_term_clear(2, PROMPT_LEN,
         PROMPT "true && kill %%1",
-        JOB_TERM(1, "sleep 100%s"),
+        JOB_TERM(1, "sleep 100"),
         PROMPT
     );
 }
@@ -873,7 +875,7 @@ TEST(shell, multiple_fg_builtins_in_andor) {
     vt_send_str("kill -STOP %1\n");
     assert_term_clear(2, PROMPT_LEN,
         PROMPT "kill -STOP %%1",
-        JOB_STOP(1, "sleep 100%s"),
+        JOB_STOP(1, "sleep 100"),
         PROMPT
     );
 
@@ -881,7 +883,7 @@ TEST(shell, multiple_fg_builtins_in_andor) {
     assert_term_clear(4, PROMPT_LEN,
         PROMPT "cat &",
         JOB_START(2),
-        PROMPT "%s",
+        PROMPT "",
         JOB_TTIN(2, "cat"),
         PROMPT
     );
@@ -889,7 +891,7 @@ TEST(shell, multiple_fg_builtins_in_andor) {
     vt_send_str("fg %1 || fg %2 || echo x\n");
     assert_term(2, 0,
         PROMPT "fg %%1 || fg %%2 || echo x",
-        JOB_RUNNING(1, "sleep 100%s")
+        JOB_RUNNING(1, "sleep 100")
     );
 
     assert_kill(SIGTERM, "sleep");
@@ -898,9 +900,9 @@ TEST(shell, multiple_fg_builtins_in_andor) {
     vt_send_ch('c', VTERM_MOD_CTRL);
     assert_term(5, PROMPT_LEN,
         PROMPT "fg %%1 || fg %%2 || echo x",
-        JOB_RUNNING(1, "sleep 100%s"),
-        JOB_TERM(1, "sleep 100%s"),
-        JOB_RUNNING(2, "cat%s"),
+        JOB_RUNNING(1, "sleep 100"),
+        JOB_TERM(1, "sleep 100"),
+        JOB_RUNNING(2, "cat"),
         "^C%s",
         PROMPT
     );
@@ -917,7 +919,7 @@ TEST(shell, main_shell_andor_interactive_stop) {
     vt_send_ch('z', VTERM_MOD_CTRL);
     assert_term(4, PROMPT_LEN,
         PROMPT "sleep 100 || echo x",
-        "^Z%s",
+        "^Z",
         JOB_TSTP(1, "sleep 100"),
         "x",
         PROMPT
@@ -993,7 +995,7 @@ TEST(shell, subshell_background_single_pipeline) {
     assert_term_clear(4, PROMPT_LEN,
         PROMPT "(sleep 100 &) &",
         JOB_START(2),
-        PROMPT "%s",
+        PROMPT "",
         JOB_DONE(2, "(sleep 100 &)"),
         PROMPT
     );
@@ -1001,7 +1003,7 @@ TEST(shell, subshell_background_single_pipeline) {
     vt_send_str("jobs\n");
     assert_term_clear(2, PROMPT_LEN,
         PROMPT "jobs",
-        JOB_RUNNING(1, "(sleep 100)%s"),
+        JOB_RUNNING(1, "(sleep 100)"),
         PROMPT
     );
 }
@@ -1024,7 +1026,7 @@ TEST(shell, subshell_background_andif_chain) {
     assert_term_clear(4, PROMPT_LEN,
         PROMPT "(true && sleep 100 &) &",
         JOB_START(2),
-        PROMPT "%s",
+        PROMPT "",
         JOB_DONE(2, "(true && sleep 100 &)"),
         PROMPT
     );
@@ -1032,7 +1034,7 @@ TEST(shell, subshell_background_andif_chain) {
     vt_send_str("jobs\n");
     assert_term_clear(2, PROMPT_LEN,
         PROMPT "jobs",
-        JOB_RUNNING(1, "(true && sleep 100)%s"),
+        JOB_RUNNING(1, "(true && sleep 100)"),
         PROMPT
     );
 }
@@ -1094,7 +1096,7 @@ TEST(shell, jobs_after_duplicating_fd_in_subshell) {
     vt_send_str("jobs\n");
     assert_term_clear(2, PROMPT_LEN,
         PROMPT "jobs",
-        JOB_RUNNING(1, "(echo x 2> /dev/null 1>&2 && sleep 100)%s",),
+        JOB_RUNNING(1, "(echo x 2> /dev/null 1>&2 && sleep 100)",),
         PROMPT
     );
 }
@@ -1104,7 +1106,7 @@ TEST(shell, job_control_message_with_redirect) {
     assert_term_clear(4, PROMPT_LEN,
         PROMPT "echo x >/dev/null &",
         JOB_START(1),
-        PROMPT "%s",
+        PROMPT "",
         JOB_DONE(1, "echo x > /dev/null"),
         PROMPT
     );
@@ -1115,7 +1117,7 @@ TEST(shell, job_control_message_with_redirect_in_subshell) {
     assert_term_clear(4, PROMPT_LEN,
         PROMPT "(echo x >/dev/null) &",
         JOB_START(1),
-        PROMPT "%s",
+        PROMPT "",
         JOB_DONE(1, "(echo x > /dev/null)"),
         PROMPT
     );
@@ -1126,7 +1128,7 @@ TEST(shell, job_control_message_with_complex_ast_in_subshell) {
     assert_term_clear(4, PROMPT_LEN,
         PROMPT " ( true|false &&   true 1>&  2  )&",
         JOB_START(1),
-        PROMPT "%s",
+        PROMPT "",
         JOB_FAIL(1, "(true | false && true 1>&2)"),
         PROMPT
     );
@@ -1137,7 +1139,7 @@ TEST(shell, job_control_message_subshell_with_redirect) {
     assert_term_clear(4, PROMPT_LEN,
         PROMPT "(true) > /dev/null &",
         JOB_START(1),
-        PROMPT "%s",
+        PROMPT "",
         JOB_DONE(1, "(true) > /dev/null"),
         PROMPT
     );
@@ -1148,7 +1150,7 @@ TEST(shell, job_control_message_subshell_with_append_redirection) {
     assert_term_clear(4, PROMPT_LEN,
         PROMPT "true >> /dev/null &",
         JOB_START(1),
-        PROMPT "%s",
+        PROMPT "",
         JOB_DONE(1, "true >> /dev/null"),
         PROMPT
     );
@@ -1171,7 +1173,7 @@ TEST(shell, main_shell_builtin_with_redirections) {
     vt_send_str("cat /tmp/jobs-out\n");
     assert_term_clear(2, PROMPT_LEN,
         PROMPT "cat /tmp/jobs-out",
-        JOB_RUNNING(1, "sleep 100%s"),
+        JOB_RUNNING(1, "sleep 100"),
         PROMPT
     );
 }
@@ -1273,7 +1275,7 @@ TEST(shell, async_if_statement) {
     vt_send_str("kill %1\n");
     assert_term_clear(2, PROMPT_LEN,
         PROMPT "kill %%1",
-        JOB_TERM(1, "if (sleep 100) { echo done }%s"),
+        JOB_TERM(1, "if (sleep 100) { echo done }"),
         PROMPT
     );
 }
@@ -1289,7 +1291,7 @@ TEST(shell, async_while_statement) {
     vt_send_str("kill %1\n");
     assert_term_clear(2, PROMPT_LEN,
         PROMPT "kill %%1",
-        JOB_TERM(1, "while (sleep 100) { echo done }%s"),
+        JOB_TERM(1, "while (sleep 100) { echo done }"),
         PROMPT
     );
 }
@@ -2084,7 +2086,7 @@ TEST(shell, interrupting_wait_builtin) {
     vt_send_str("jobs\n");
     assert_term_clear(2, PROMPT_LEN,
         PROMPT "jobs",
-        JOB_RUNNING(1, "sleep 100%s"),
+        JOB_RUNNING(1, "sleep 100"),
         PROMPT
     );
 }
@@ -2102,14 +2104,14 @@ TEST(shell, job_stops_while_waiting_on_it) {
     assert_term_clear(3, PROMPT_LEN,
         PROMPT "sleep 100 &; wait %%1",
         JOB_START(1),
-        JOB_STOP(1, "sleep 100%s"),
+        JOB_STOP(1, "sleep 100"),
         PROMPT
     );
 
     vt_send_str("jobs\n");
     assert_term_clear(2, PROMPT_LEN,
         PROMPT "jobs",
-        JOB_STOP(1, "sleep 100%s"),
+        JOB_STOP(1, "sleep 100"),
         PROMPT
     );
 }
@@ -2125,7 +2127,7 @@ TEST(shell, wait_on_job_that_is_already_stopped) {
     vt_send_ch('z', VTERM_MOD_CTRL);
     assert_term_clear(3, PROMPT_LEN,
         PROMPT "sleep 100",
-        "^Z%s",
+        "^Z",
         JOB_TSTP(1, "sleep 100"),
         PROMPT
     );
@@ -2164,7 +2166,7 @@ TEST(shell, wait_in_script_does_not_print_job_launch) {
     vt_send_str("jobs\n");
     assert_term_clear(2, PROMPT_LEN,
         PROMPT "jobs",
-        JOB_RUNNING(1, "sleep 100%s"),
+        JOB_RUNNING(1, "sleep 100"),
         PROMPT
     );
 }
@@ -2235,7 +2237,7 @@ TEST(shell, stopping_loop_body_breaks_out_of_loop) {
     vt_send_ch('z', VTERM_MOD_CTRL);
     assert_term(3, PROMPT_LEN,
         PROMPT "while true { sleep 100; echo bad }",
-        "^Z%s",
+        "^Z",
         JOB_TSTP(1, "sleep 100"),
         PROMPT
     );
@@ -2252,7 +2254,7 @@ TEST(shell, stopping_loop_body_breaks_out_of_nested_loops) {
     vt_send_ch('z', VTERM_MOD_CTRL);
     assert_term_clear(3, PROMPT_LEN,
         PROMPT "while true { for i in foo { sleep 100; echo bad } }",
-        "^Z%s",
+        "^Z",
         JOB_TSTP(1, "sleep 100"),
         PROMPT
     );
@@ -2444,8 +2446,8 @@ TEST(shell, async_andor_multiple_times_in_function) {
     vt_send_str("jobs\n");
     assert_term(3, PROMPT_LEN,
         PROMPT "jobs",
-        JOB_RUNNING(1, "(sleep 100 && true)%s"),
-        JOB_RUNNING(2, "(sleep 100 && true)%s"),
+        JOB_RUNNING(1, "(sleep 100 && true)"),
+        JOB_RUNNING(2, "(sleep 100 && true)"),
         PROMPT
     );
 }

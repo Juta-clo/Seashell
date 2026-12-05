@@ -265,7 +265,7 @@ TEST(highlight, job_control_message_with_quotes) {
     vt_send_str("jobs\n");
     assert_term_attr(2, PROMPT_LEN,
         PROMPT HL_CMD(jobs),
-        JOB_RUNNING(1, HL_CMD(sleep) " " HL_STR("'100'") "%s"),
+        JOB_RUNNING(1, HL_CMD(sleep) " " HL_STR("'100'")),
         PROMPT
     );
 }

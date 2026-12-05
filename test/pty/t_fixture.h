@@ -3,6 +3,9 @@
 
 #include <sys/wait.h>
 
+#define TERM_DEF_ROWS 30
+#define TERM_DEF_COLS 200
+
 __attribute__ ((__format__(printf, 1, 2)))
 void test_push_err(const char *fmt, ...);
 

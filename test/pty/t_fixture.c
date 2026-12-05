@@ -8,7 +8,6 @@
 #include "linc/hds.h"
 #include "linc/hda.h"
 #include "linc/xsys.h"
-#include "t_assert.h"
 #include "t_pview.h"
 #include "unity_fixture.h" // IWYU pragma: keep
 #include "t_fixture.h"
@@ -323,7 +322,7 @@ void test_setup_imp(char **argv) {
     test = linc_array_push(&ptyh.tests);
     *test = (pty_test){ .alloc = arena_create() };
 
-    struct winsize ws = { .ws_row = 30, .ws_col = 200 };
+    struct winsize ws = { .ws_row = TERM_DEF_ROWS, .ws_col = TERM_DEF_COLS };
 
     test->argv = create_exec_argv(argv);
     test->cpid = forkpty(&test->mfd, NULL, NULL, &ws);

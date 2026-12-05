@@ -10,7 +10,7 @@
 
 #include "parser.h"
 #include "expander.h"
-#include "path_glob.h"
+#include "glob.h"
 #include "utils.h"
 #include "variable.h"
 #include "state.h"
