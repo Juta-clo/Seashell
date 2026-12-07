@@ -332,9 +332,6 @@ char *make_ast_str(ps_ast *ast) {
 }
 
 void print_job_event(const job_event *jev, bool verbose) {
-    if (env.subsh || !env.job_ctrl)
-        return;
-
     if (env.input || jev->intr_sig)
         printf("\n");
 
@@ -399,6 +396,13 @@ void print_job_event(const job_event *jev, bool verbose) {
     printf("\n");
 }
 
+static void try_display_job_message(const job_event *jev) {
+    if (env.subsh || !env.job_ctrl)
+        return;
+
+    print_job_event(jev, false);
+}
+
 static void reclaim_terminal(bool restore_termios) {
     if (!env.job_ctrl)
         return;
@@ -416,13 +420,13 @@ static void reclaim_terminal(bool restore_termios) {
 
 static void handle_job_event(job_event *jev) {
     if (env.frame->fg_jid != jev->jid) {
-        print_job_event(jev, false);
+        try_display_job_message(jev);
         input_on_new_line();
     } else if (jev->type == JEXITED) {
         reclaim_terminal(jev->signaled);
 
         if (jev->signaled)
-            print_job_event(jev, false);
+            try_display_job_message(jev);
     } else if (jev->type == JSTOPPED) {
         jc_job *job = job_lookup(jev->jid);
         if (!job) {
@@ -433,7 +437,7 @@ static void handle_job_event(job_event *jev) {
         if (env.job_ctrl)
             xtcgetattr(env.tty_fd, &job->tio);
         reclaim_terminal(true);
-        print_job_event(jev, false);
+        try_display_job_message(jev);
     }
 }
 

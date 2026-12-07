@@ -176,9 +176,8 @@ TEST(shell, pipeline_of_builtins_does_not_duplicate_prompt) {
      * from a subshell, the prompt was duplicated. */
 
     vt_send_str("jobs | cd .\n");
-    assert_term(2, PROMPT_LEN,
+    assert_term(1, PROMPT_LEN,
         PROMPT "jobs | cd .",
-        "jobs: no job control in this shell",
         PROMPT
     );
 }

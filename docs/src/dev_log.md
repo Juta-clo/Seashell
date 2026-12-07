@@ -7,6 +7,19 @@ about the accuracy or up to date-ness of the information.
 
 ---
 
+## 2026-12-7
+
+Implented the execution frame thing. It definitely gave saving main shell fds a
+good home. It also revealed a bug with `source`. I was unconditionally setting
+`sourcing` to `false` before returning so if the flag was previously set to
+`true`, we would incorrectly clear it. We could fix that with more elaborate
+checks inside of `source`, checking first if its already set to `true`, then
+conditionally setting it to `false`, but the frame is a natural place to store
+it. When pushing a new frame we inherit the current frames `sourcing` flag,
+then popping naturally sets it back to the outer frames state.
+
+---
+
 ## 2026-12-5
 
 I think we are going to need an abstraction that saves execution state in a

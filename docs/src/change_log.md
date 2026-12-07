@@ -8,8 +8,6 @@ eventaully.
 
 ### Scratch
 
-- Execution stack state abstraction
-- Conditionally save main shell stdio fds
 
 - Xmake completion integration
 - Test harness should optionally ignore text with shadow attributes
@@ -108,12 +106,10 @@ highlighting and persistent history.
 
 - [x] Arbitrary file descriptor redirections
 - [x] File descriptor duplication (`<&` and `>&`)
-- [x] Expansion of file descriptor duplication targets
 - [x] Main shell redirections
-- [x] Builtin command redirections
-- [x] Subshell redirections
-- [x] Noclobber redirection support
-- [x] Bidirectional input/output redirections (`<>`)
+- [x] Noclobber redirections
+- [x] Input output redirections (`<>`)
+- [x] Conditionally save main shell stdio fds
 
 **Builtins**
 
@@ -126,38 +122,16 @@ highlighting and persistent history.
 **Interactive features**
 
 - [x] Persistent command history
-- [x] History-based shadow suggestions
-- [x] Parser-aware tab completion with cycling
-- [x] File completion fallback at command positions
-- [x] Tab completion after parser errors
-- [x] Preservation of path prefixes during completion
+- [x] Inline history shadow suggestions
+- [x] Tab completion
 - [x] Syntax highlighting
-- [x] Command, builtin, alias, and function highlighting
-- [x] Quotation highlighting
-- [x] Redirection highlighting
-- [x] Subshell highlighting
-- [x] Syntax error highlighting
-- [x] Colored job control messages
-- [x] Preservation of redirections and subshells in job messages
+- [x] Syntax highlighted job messages
 
 **Configuration**
 
 - [x] Native Sea configuration scripts
 - [x] Configuration through `~/.searc`
-- [x] Prompt customization through a native function (`sea_prompt`)
-
-**Execution and infrastructure**
-
-- [x] Recursive descent parser
-- [x] Parser token span tracking
-- [x] Consistent parser error reporting
-- [x] Explicit execution status representation
-- [x] Recursive execution of compound commands
-- [x] Internal file descriptor isolation
-- [x] Terminal restoration on abnormal signal exit
-- [x] CPU time limits for the test harness
-- [x] Shortened executable name (`sea`)
-- [x] Terminal rendering and attribute assertions in tests
+- [x] Prompt customization through a function (`sea_prompt`)
 
 ### [0.1.0](https://github.com/Juta-clo/Seashell/releases/tag/v0.1.0)
 

@@ -207,10 +207,7 @@ static sh_status run_kill_builtin(int argc, char **argv, shell_env *env) {
     return STATUS_SUCCESS;
 }
 
-static sh_status run_jobs_builtin(int argc, char **argv, shell_env *env) {
-    if (env->subsh || !env->job_ctrl)
-        use_err("no job control in this shell");
-
+static sh_status run_jobs_builtin(int argc, char **argv, shell_env *_) {
     int arg_n = validate_argc(argv[0], argc, 0, 1);
     if (arg_n == -1)
         return STATUS_FAIL;
