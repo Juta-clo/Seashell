@@ -149,6 +149,7 @@ echo foo >/tmp/shtest; echo bar >?/tmp/shtest;
 cat /tmp/shtest; rm /tmp/shtest; echo bee >?/tmp/shtest; cat /tmp/shtest;
 echo foo >/tmp/shtest; head -c 4 <>/tmp/shtest >&0; cat /tmp/shtest;
 exec -n foo /non/existant;
+echo SHOULD_NOT_RUN $(if); echo status=$?;
 echo 'source <(echo echo foo); return' >/tmp/shtest;
 source /tmp/shtest;
 

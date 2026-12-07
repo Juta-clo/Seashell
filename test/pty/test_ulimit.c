@@ -21,16 +21,16 @@ TEST_TEAR_DOWN(ulimit) {
 // NOLINTBEGIN(bugprone-suspicious-missing-comma)
 
 TEST(ulimit, displaying_and_setting_a_limit) {
-    vt_send_str("ulimit -n 1000\n");
+    vt_send_str("ulimit -c 10000\n");
     assert_term_clear(1, PROMPT_LEN,
-        PROMPT "ulimit -n 1000",
+        PROMPT "ulimit -c 10000",
         PROMPT
     );
 
-    vt_send_str("ulimit -n\n");
+    vt_send_str("ulimit -c\n");
     assert_term_clear(2, PROMPT_LEN,
-        PROMPT "ulimit -n",
-        "1000",
+        PROMPT "ulimit -c",
+        "10000",
         PROMPT
     );
 }

@@ -7,6 +7,21 @@ about the accuracy or up to date-ness of the information.
 
 ---
 
+## 2026-12-8
+
+Going to move command and process substitution parsing from the expander. The
+main motivation is that it simplifies expansion. With a more structured
+representation of words, expansion can simply execute the nested ast(s) without
+having to verify parse success. Currently that requires exposing
+`ast_acquire()` for captures that fork, then propagating the error, becuase it
+should cancel the enclosing ast not just the substitution.
+
+We can now incrementally parse input! Currently we just do it on every
+semi-colon unless instructed otherwise but we might want to make that dependent
+on newlines instead.
+
+---
+
 ## 2026-12-7
 
 Implented the execution frame thing. It definitely gave saving main shell fds a
@@ -17,6 +32,17 @@ checks inside of `source`, checking first if its already set to `true`, then
 conditionally setting it to `false`, but the frame is a natural place to store
 it. When pushing a new frame we inherit the current frames `sourcing` flag,
 then popping naturally sets it back to the outer frames state.
+
+Added the first iteration of the lighter script based tests. Went for the
+simpler "golden" file approach for now. It seems simple enough and we can
+always swap to inline comments later if necessary.
+
+I'm definitely going to want parsing to happen line by line becuase I actaully
+can't assert errors that fail at the initial parse of the ast. It aborts the
+entire file even if It's only one list thats faulty. Also newlines just being
+white space is going to change. It's very annoying to have to add newlines
+after every single line and control structure. The benefit of multiline
+continuation does not seem worth it.
 
 ---
 

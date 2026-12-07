@@ -205,10 +205,6 @@ void env_init(int argc, char *const *argv) {
         linc_string_free(&data);
 
         sig_set_handler(SIGXCPU, sigxcpu_handler);
-
-        /* TODO: make this a config file option */
-        if (opts[OPT_CLEAN].found || opts[OPT_CONFIG].found)
-            input_opt_completion_shadow(false);
     }
 
     if (!opts[OPT_CLEAN].found)

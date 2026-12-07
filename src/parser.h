@@ -6,6 +6,10 @@
 #include <linc/array.h>
 #include "lexer.h"
 
+#define PS_OK    0
+#define PS_NONE  1
+#define PS_ERROR -1
+
 typedef enum {
     PS_NO_IF,
     PS_AND_IF,
@@ -60,6 +64,7 @@ typedef struct ps_for ps_for;
 typedef struct ps_func ps_func;
 typedef struct ps_switch ps_switch;
 typedef struct ps_case ps_case;
+typedef struct ps_opts ps_opts;
 
 LINC_ARRAY_TYPE(da_segment, ps_segment);
 LINC_ARRAY_TYPE(da_word, ps_word);
@@ -183,7 +188,7 @@ struct ps_andor {
 
 struct ps_info {
     uint64_t kinds;
-    linc_allo allo;
+    ps_ast *ast;
 
     ps_ast *subsh;
     ps_ast *bgroup;
@@ -195,17 +200,31 @@ struct ps_info {
     ps_segment *seg;
 };
 
-typedef struct {
+struct ps_opts {
     bool print_err;
     bool alias;
+    bool cont_on_err;
+    bool parse_all;
+};
+
+typedef struct {
     linc_allo allo;
+    ps_opts opts;
+    da_tok toks;
+    lx_tok *tok;
+    size_t tok_i;
     da_tok err_toks;
-    const da_tok *toks;
-} ps_scan;
+    /* internal use */
+    ps_ast *ast;
+} ps_parse;
 
-int ps_parse(ps_scan *scan, ps_ast *ast);
-void ps_free(ps_ast *ast);
+void ast_ref(ps_ast *ast);
+ps_ast *ast_create(void);
+void ast_release(ps_ast *ast);
 
+void ps_free(ps_parse *p);
+void ps_init(ps_parse *p, da_tok *toks, ps_opts opts);
+int ps_next(ps_parse *scan, ps_ast **ast);
 void ps_get_info(int i, ps_ast *ast, ps_info *info);
 
 #endif

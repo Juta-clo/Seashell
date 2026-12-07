@@ -255,14 +255,24 @@ static int expand_seg(ps_segment *seg, da_word_part *parts, ex_res *res) {
             add_part(parts, tok->str, tok->str_len, true,
                     (seg->quote == PS_Q_NONE));
         } else if (tok->type == EXT_CMD_SUB) {
-            ps_ast *ast = ast_acquire(&tok->str[2], tok->str_len - 2, true);
-            if (!ast)
+            int rfd;
+            sh_status status = shell_capture_internal(
+                &tok->str[2],
+                tok->str_len - 2,
+                &rfd,
+                (ps_opts){
+                    .print_err = true,
+                    .alias = true,
+                    .parse_all = true,
+                }
+            );
+
+            if (status.err) {
+                err_msg("parse error in command substitution");
                 goto cleanup;
+            }
 
-            int rfd = shell_run_capture_internal(ast);
-            ast_release(ast);
-
-            if (rfd == -1) {
+            if (status.intr) {
                 res->interrupted = true;
                 goto cleanup;
             }
@@ -297,15 +307,24 @@ static int expand_seg(ps_segment *seg, da_word_part *parts, ex_res *res) {
             linc_string_free(&data);
             xclose(rfd);
         } else if (tok->type == EXT_PROC_SUB) {
-            ps_ast *ast = ast_acquire(&tok->str[2], tok->str_len - 2, true);
-            if (!ast)
-                goto cleanup;
+            int rfd;
+            sh_status status = shell_run_capture(
+                &tok->str[2],
+                tok->str_len - 2,
+                &rfd,
+                (ps_opts){
+                    .print_err = true,
+                    .alias = true,
+                    .parse_all = true,
+                }
+            );
 
-            int rfd = shell_run_capture(ast, nullptr);
-            ast_release(ast);
+            if (status.err) {
+                err_msg("parse error in process substitution");
+                goto cleanup;
+            }
 
             linc_string path = LINC_STRING_INIT;
-
             linc_string_appendf(&path, "/dev/fd/%d", rfd);
             add_part(parts, path.cstr, path.len, true,
                     (seg->quote == PS_Q_NONE));

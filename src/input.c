@@ -1,5 +1,4 @@
 #include "builtins.h"
-#include "shell.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <linux/limits.h>
@@ -13,7 +12,7 @@
 #include "linc/xsys.h"
 #include "linc/hda.h"
 #include "linc/hds.h"
-
+#include "parser.h"
 #include "input.h"
 #include "input_internal.h"
 #include "expander.h"
@@ -25,7 +24,6 @@
 #include "variable.h"
 #include "glob.h"
 #include "lexer.h"
-#include "arena.h"
 
 #define DELETE_CURSOR 1
 #define DELETE_WORD   2
@@ -654,12 +652,12 @@ static char *history_get_shadow(void) {
     return shadow;
 }
 
-static bool is_err_tok(lx_tok *tok, ps_scan *scan) {
-    for (size_t i = 0; i < scan->err_toks.size; ++i) {
-        if (scan->err_toks.data[i].kind == LX_TOK_EOF)
+static bool is_err_tok(lx_tok *tok, ps_parse *p) {
+    for (size_t i = 0; i < p->err_toks.size; ++i) {
+        if (p->err_toks.data[i].kind == LX_TOK_EOF)
             continue;
 
-        if (tok->i == scan->err_toks.data[i].i)
+        if (tok->i == p->err_toks.data[i].i)
             return true;
     }
 
@@ -667,68 +665,54 @@ static bool is_err_tok(lx_tok *tok, ps_scan *scan) {
 }
 
 void input_highlight(input_buf *ibuf, char *line, size_t n, int start_i) {
-    bool hl_complete = false;
-    da_tok toks = {0};
+    if (n == 0)
+        return;
 
+    da_tok toks = {0};
     lx_tokenize(line, n, &toks);
 
-    while (!hl_complete) {
-        ps_ast ast = {0};
-        ps_scan scan = { .toks = &toks };
-        size_t err_tok_i = 0;
-        ps_parse(&scan, &ast);
+    ps_opts popts = { .cont_on_err = true, .parse_all = true };
+    ps_ast *ast;
+    ps_parse p = {0};
 
-        for (size_t i = 0; i < toks.size; ++i) {
-            lx_tok *tok = &toks.data[i];
+    ps_init(&p, &toks, popts);
 
-            ps_info pinfo = {0};
-            ps_get_info(tok->i, &ast, &pinfo);
-
-            if (is_err_tok(tok, &scan)) {
-                highlight_err(tok->i, tok->i + (tok->n - 1), ibuf, start_i);
-                err_tok_i = i + 1;
-            } else if (tok->kind != LX_TOK_WORD || (tok->spec != LX_SP_NONE &&
-                    tok->spec != LX_SP_SIMPLE && !pinfo.word)) {
-                input_highlight_tok(tok->i, tok->i + (tok->n - 1), tok->kind,
-                        ibuf, start_i);
-            } else if (pinfo.word) {
-                if (pinfo.kinds & PS_INFO_NAME) {
-                    expand_word_input(pinfo.word);
-                    highlight_command(pinfo.word, ibuf, start_i);
-                } else if (pinfo.kinds & PS_INFO_REDIR) {
-                    expand_word_input(pinfo.word);
-                    highlight_arg(pinfo.word, ibuf, start_i, line, false);
-                } else if (pinfo.kinds & PS_INFO_ARG) {
-                    expand_word_input(pinfo.word);
-                    highlight_arg(pinfo.word, ibuf, start_i, line, true);
-                } else {
-                    expand_word_input(pinfo.word);
-                    highlight_arg(pinfo.word, ibuf, start_i, line, false);
-                }
-            }
-        }
-
-        if (scan.err_toks.size > 0) {
-            if (scan.err_toks.data[0].kind == LX_TOK_EOF) {
-                hl_complete = true;
-            } else {
-                da_tok next_toks = {0};
-
-                for (size_t i = err_tok_i; i < toks.size; ++i) {
-                    lx_tok *tok = linc_array_push(&next_toks);
-                    lx_tkcpy(tok, &toks.data[i], nullptr);
-                }
-
-                lx_free(&toks);
-                toks = next_toks;
-            }
-        } else {
-            hl_complete = true;
-        }
-
-        ps_free(&ast);
+    if (ps_next(&p, &ast) == PS_NONE) {
+        ps_free(&p);
+        return;
     }
 
+    for (size_t i = 0; i < toks.size; ++i) {
+        lx_tok *tok = &toks.data[i];
+
+        ps_info pinfo = {0};
+        ps_get_info(tok->i, ast, &pinfo);
+
+        if (is_err_tok(tok, &p)) {
+            highlight_err(tok->i, tok->i + (tok->n - 1), ibuf, start_i);
+        } else if (tok->kind != LX_TOK_WORD || (tok->spec != LX_SP_NONE &&
+                tok->spec != LX_SP_SIMPLE && !pinfo.word)) {
+            input_highlight_tok(tok->i, tok->i + (tok->n - 1), tok->kind,
+                    ibuf, start_i);
+        } else if (pinfo.word) {
+            if (pinfo.kinds & PS_INFO_NAME) {
+                expand_word_input(pinfo.word);
+                highlight_command(pinfo.word, ibuf, start_i);
+            } else if (pinfo.kinds & PS_INFO_REDIR) {
+                expand_word_input(pinfo.word);
+                highlight_arg(pinfo.word, ibuf, start_i, line, false);
+            } else if (pinfo.kinds & PS_INFO_ARG) {
+                expand_word_input(pinfo.word);
+                highlight_arg(pinfo.word, ibuf, start_i, line, true);
+            } else {
+                expand_word_input(pinfo.word);
+                highlight_arg(pinfo.word, ibuf, start_i, line, false);
+            }
+        }
+    }
+
+    ast_release(ast);
+    ps_free(&p);
     lx_free(&toks);
 }
 
@@ -747,91 +731,50 @@ static void input_shadow(char *shadow, size_t n, input_buf *ibuf) {
     }
 }
 
-static bool on_last_word(void) {
-    da_tok toks = {0};
-    lx_tokenize(lstart(), line_len(), &toks);
-
-    bool out;
-    int ind = input.off;
-    lx_tok *last = nullptr;
-    size_t last_i;
-
-    for (size_t i = 0; i < toks.size; ++i) {
-        lx_tok *tok = &toks.data[i];
-        if (tok->kind == LX_TOK_WORD) {
-            last = tok;
-            last_i = i;
-        }
-    }
-
-    if (!last || last_i < toks.size - 1) {
-        out =  false;
-        lx_free(&toks);
-        return out;
-    }
-
-    out = (ind >= last->i && ind <= last->i + last->n);
-    lx_free(&toks);
-    return out;
-}
-
 static int get_completion_info(ps_info *info) {
-    int status = -1;
     da_tok toks = {0};
-
     lx_tokenize(lstart(), line_len(), &toks);
 
-    *info = (ps_info){
-        .allo = (linc_allo){
-            .ctx = arena_create(),
-            .alloc = arena_alloc,
-            .free = arena_free
-        }
-    };
+    ps_ast *ast;
+    ps_parse p = {0};
+    ps_opts popts = { .cont_on_err = true, .parse_all = true };
+    ps_init(&p, &toks, popts);
+    lx_free(&toks);
 
-    ps_scan scan = { .toks = &toks, .allo = info->allo };
-    ps_ast ast = {0};
+    if (ps_next(&p, &ast) == PS_NONE) {
+        ps_free(&p);
+        return -1;
+    }
 
-    ps_parse(&scan, &ast);
-
-    for (size_t tok_i = 0; tok_i < toks.size; ++tok_i) {
-        lx_tok *tok = &toks.data[tok_i];
+    for (size_t i = 0; i < p.toks.size - 1; ++i) {
+        lx_tok *tok = &p.toks.data[i];
 
         if (input.off < tok->i)
             continue;
 
-        if (is_err_tok(tok, &scan)) {
-            da_tok next_toks = {0};
-
-            for (size_t i = tok_i + 1; i < toks.size; ++i)
-                lx_tkcpy(linc_array_push(&next_toks), &toks.data[i], nullptr);
-
-            lx_free(&toks);
-
-            toks = next_toks;
-            tok_i = SIZE_MAX;
-
-            scan = (ps_scan){ .toks = &toks, .allo = info->allo };
-            ps_parse(&scan, &ast);
-
+        if (is_err_tok(tok, &p))
             continue;
-        }
 
         if (input.off > tok->i + tok->n)
             continue;
 
         if (tok->kind == LX_TOK_WORD) {
-            ps_get_info(tok->i, &ast, info);
+            *info = (ps_info){0};
 
-            if (info->word)
-                status = 0;
+            ps_get_info(tok->i, ast, info);
+
+            if (info->word) {
+                ps_free(&p);
+                return 0;
+            }
         }
 
         break;
     }
 
-    lx_free(&toks);
-    return status;
+    ast_release(ast);
+    ps_free(&p);
+    return -1;
 }
 
 static void input_update(bool add_shadow);
@@ -839,8 +782,8 @@ static void input_update(bool add_shadow);
 static void input_reset_comp(void) {
     argv_free_free(&input.comp.hits);
 
-    if (input.comp.info.allo.ctx)
-        arena_destroy(input.comp.info.allo.ctx);
+    if (input.comp.info.ast)
+        ast_release(input.comp.info.ast);
 
     input.comp = (input_comp){0};
 }
@@ -878,50 +821,6 @@ static void input_complete_hits(ps_info *info, da_charp *hits, bool log) {
             LOG_INFO("    %zu Matches", hits->size);
         }
     }
-}
-
-[[maybe_unused]] static bool input_completion_shadow(input_buf *ibuf) {
-    ASSERT(ibuf);
-
-    if (input.comp.cycling)
-        return false;
-
-    if (input.off != line_len() || !on_last_word())
-        return false;
-
-    ps_info *info = &input.comp.info;
-    da_charp *hits = &input.comp.hits;
-
-    if (!input.comp.saved) {
-        input.comp.saved = true;
-
-        if (get_completion_info(info) == -1)
-            goto reset;
-
-        expand_word_input(info->word);
-
-        bool has_glob;
-        text_has_glob(info->word->arg, strlen(info->word->arg), &has_glob);
-        if (has_glob)
-            goto reset;
-
-        input_complete_hits(info, hits, false);
-        if (hits->size == 0)
-            goto reset;
-    }
-
-    char *match = hits->data[0];
-    ps_word *word = info->word;
-    int shadow_len = strlen(match) - word->n;
-    if (shadow_len < 0)
-        goto reset;
-
-    input_shadow(&match[word->n], shadow_len, ibuf);
-    return true;
-
-reset:
-    input_reset_comp();
-    return false;
 }
 
 static void input_update(bool add_shadow) {

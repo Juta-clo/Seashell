@@ -855,6 +855,8 @@ TEST(shell, fg_bg_kill_regression) {
         PROMPT
     );
 
+    assert_pstate("sleep", PSTATE_SLEEPING);
+
     vt_send_str("true && kill %1\n");
     assert_term_clear(2, PROMPT_LEN,
         PROMPT "true && kill %%1",
@@ -2576,6 +2578,84 @@ TEST(shell, nested_source_builtins) {
     );
 }
 
+TEST(shell, interrupting_after_partial_ast_parsing) {
+    vt_send_str("sh -c 'kill -INT $$' && echo bad; echo bad\n");
+    assert_term_clear(1, PROMPT_LEN,
+        PROMPT "sh -c 'kill -INT $$' && echo bad; echo bad",
+        PROMPT
+    );
+}
+
+TEST(shell, aliases_can_expand_on_same_line) {
+    vt_send_str("alias p 'echo foo'; p\n");
+    assert_term_clear(2, PROMPT_LEN,
+        PROMPT "alias p 'echo foo'; p",
+        "foo",
+        PROMPT
+    );
+}
+
+TEST(shell, command_before_parse_error_executes) {
+    vt_send_str("echo foo; if\n");
+    assert_term_clear(3, PROMPT_LEN,
+        PROMPT "echo foo; if",
+        "foo",
+        "sea: parse error near 'EOF'",
+        PROMPT
+    );
+}
+
+TEST(shell, syntax_error_in_cmdsub_cancels_ast) {
+    vt_send_str("echo $(echo bad; if)\n");
+    assert_term_clear(3, PROMPT_LEN,
+        PROMPT "echo $(echo bad; if)",
+        "sea: parse error near 'EOF'",
+        "sea: parse error in command substitution",
+        PROMPT
+    );
+}
+
+TEST(shell, syntax_error_in_procsub_cancels_ast) {
+    vt_send_str("cat <(echo bad; if)\n");
+    assert_term_clear(3, PROMPT_LEN,
+        PROMPT "cat <(echo bad; if)",
+        "sea: parse error near 'EOF'",
+        "sea: parse error in process substitution",
+        PROMPT
+    );
+}
+
+TEST(shell, interrupt_prompt_function) {
+    vt_send_str("sea_prompt() { echo foo; sleep 100; echo bar; }\n");
+    assert_term(1, 0,
+        PROMPT "sea_prompt() { echo foo; sleep 100; echo bar; }"
+    );
+
+    assert_pstate("sleep", PSTATE_SLEEPING);
+
+    vt_send_ch('c', VTERM_MOD_CTRL);
+    assert_term_clear(2, 3,
+        PROMPT "sea_prompt() { echo foo; sleep 100; echo bar; }",
+        "^C",
+        "foo"
+    );
+}
+
+TEST(shell, status_var_is_preserved_after_prompt_function) {
+    vt_send_str("sea_prompt() { echo foo }; false\n");
+    assert_term_clear(1, 3,
+        PROMPT "sea_prompt() { echo foo }; false",
+        "foo"
+    );
+
+    vt_send_str("echo $?\n");
+    assert_term(2, 3,
+        "fooecho $?",
+        "1",
+        "foo"
+    );
+}
+
 // NOLINTEND(bugprone-suspicious-missing-comma)
 
 /************ Test runner ************/
@@ -2740,4 +2820,11 @@ TEST_GROUP_RUNNER(shell) {
     RUN_TEST_CASE(shell, circular_in_out_redirect);
     RUN_TEST_CASE(shell, pass_custom_name_to_exec_then_fail);
     RUN_TEST_CASE(shell, nested_source_builtins);
+    RUN_TEST_CASE(shell, interrupting_after_partial_ast_parsing);
+    RUN_TEST_CASE(shell, aliases_can_expand_on_same_line);
+    RUN_TEST_CASE(shell, command_before_parse_error_executes);
+    RUN_TEST_CASE(shell, syntax_error_in_cmdsub_cancels_ast);
+    RUN_TEST_CASE(shell, syntax_error_in_procsub_cancels_ast);
+    RUN_TEST_CASE(shell, interrupt_prompt_function);
+    RUN_TEST_CASE(shell, status_var_is_preserved_after_prompt_function);
 }

@@ -37,7 +37,6 @@ void input_highlight(input_buf *ibuf, char *line, size_t n, int start_i);
 void input_highlight_tok(int start, int end, lx_kind kind, input_buf *ibuf,
         int start_i);
 
-void input_opt_completion_shadow(bool set);
 void input_set_suspend_mask(sigset_t suspend_mask);
 void history_save(const char *file);
 char *const *input_get_history(void);

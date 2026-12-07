@@ -14,13 +14,14 @@ typedef struct sh_status sh_status;
 
 LINC_ARRAY_TYPE(da_sh_proc, sh_proc);
 
+#define STATUS_ERROR    (sh_status){ .val = EXIT_FAILURE, .err = true }
 #define STATUS_FAIL    (sh_status){ .val = EXIT_FAILURE }
 #define STATUS_SUCCESS (sh_status){0}
 
 struct sh_status {
     int val;
     bool intr;
-    bool stop;
+    bool err;
 };
 
 struct sh_pgrp {
@@ -44,23 +45,21 @@ char *make_ast_str(ps_ast *ast);
 void process_signals(void);
 void print_job_event(const job_event *jev, bool verbose);
 
+int deregister_func(char *name);
+int register_func(ps_cmd *cmd);
 void seashell_at_exit(void);
-int line_to_ast(const char *line, size_t n, ps_ast *ast, ps_scan *scan);
-void ast_release(ps_ast *ast);
-ps_ast *ast_acquire(const char *line, size_t n, bool alias);
-
 void set_param_list(da_charp *params);
 void unset_param_list(da_charp *params);
 da_charp create_param_list(int argc, char **argv);
 void destroy_param_list(da_charp *params);
-
-int shell_run_capture_internal(const ps_ast *ast);
-int shell_run_capture(const ps_ast *ast, int *pid);
-
 sh_status shell_wait_pline(int jid, bool return_intr);
-sh_status shell_run_file(const char *path, bool silent);
+
 sh_status shell_run_chain(ps_chain *chain);
 sh_status shell_run_ast(const ps_ast *ast);
-sh_status shell_run(const char *line);
+sh_status shell_run(const char *cmd, size_t n, ps_opts popts);
+sh_status shell_run_file(const char *path, ps_opts popts, bool silent);
+sh_status shell_capture_internal(const char *src, size_t n, int *rfd,
+        ps_opts popts);
+sh_status shell_run_capture(const char *src, size_t n, int *rfd, ps_opts popts);
 
 #endif

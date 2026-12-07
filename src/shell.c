@@ -16,58 +16,6 @@
 
 #define WAIT_EXIT 193 /* +1 highest signal exit status */
 
-static ps_ast ast_nd = {
-    .next = &ast_nd,
-    .prev = &ast_nd
-};
-
-[[maybe_unused]] static void ast_ref(ps_ast *ast) {
-    ASSERT(ast && ast->refs > 0);
-    ASSERT(ast != &ast_nd);
-
-    ++ast->refs;
-}
-
-ps_ast *ast_acquire(const char *line, size_t n, bool alias) {
-    ASSERT(line);
-
-    ps_ast *out = xmalloc(sizeof(ps_ast));
-    *out = (ps_ast){0};
-
-    ps_scan scan = {
-        .print_err = true,
-        .alias = alias,
-    };
-
-    if (line_to_ast(line, n, out, &scan) == -1) {
-        free(out);
-        return nullptr;
-    }
-
-    out->refs = 1;
-    out->prev = ast_nd.prev;
-    out->next = &ast_nd;
-
-    ast_nd.prev->next = out;
-    ast_nd.prev = out;
-
-    return out;
-}
-
-void ast_release(ps_ast *ast) {
-    ASSERT(ast && ast->refs > 0);
-
-    if (--ast->refs == 0) {
-        LOG_INFO("ast->refs hit 0: releasing ast");
-
-        ast->prev->next = ast->next;
-        ast->next->prev = ast->prev;
-
-        ps_free(ast);
-        free(ast);
-    }
-}
-
 static void subshell_setup(int type) {
     env.subsh |= type;
 
@@ -727,7 +675,20 @@ cleanup:
     return status;
 }
 
-static int register_func(ps_cmd *cmd) {
+int deregister_func(char *name) {
+    void *func;
+
+    if (mp_str_lookup(&env.funcs, name, &func) == 0) {
+        ast_release(((ps_cmd *)func)->ast);
+
+        if (mp_str_delete(&env.funcs, name, false) == -1)
+            return -1;
+    }
+
+    return 0;
+}
+
+int register_func(ps_cmd *cmd) {
     ASSERT(cmd && cmd->kind == PS_CMD_FUNC);
 
     if (mp_str_add(&env.funcs, cmd->func.name, cmd) == -1)
@@ -1124,32 +1085,6 @@ sh_status shell_run_chain(ps_chain *chain) {
     return status;
 }
 
-int line_to_ast(const char *line, size_t n, ps_ast *ast, ps_scan *scan) {
-    da_tok toks = {0};
-    *ast = (ps_ast){0};
-
-    int rv = lx_tokenize(line, n, &toks);
-    if (rv != LX_OK) {
-        err_msg("%s", lx_errstr(rv));
-        lx_free(&toks);
-        return -1;
-    }
-
-    if (toks.size == 0)
-        return 0;
-
-    scan->toks = &toks;
-
-    if (ps_parse(scan, ast) == -1) {
-        lx_free(&toks);
-        ps_free(ast);
-        return -1;
-    }
-
-    lx_free(&toks);
-    return 0;
-}
-
 void seashell_at_exit(void) {
     if (env.job_ctrl) {
         job_hangup();
@@ -1189,7 +1124,62 @@ void process_signals(void) {
     }
 }
 
-sh_status shell_run_file(const char *path, bool silent) {
+sh_status shell_run_ast(const ps_ast *ast) {
+    ASSERT(ast);
+
+    sh_status status = {0};
+
+    for (size_t i = 0; i < ast->chains.size; ++i) {
+        if (env.breaking || env.continuing || env.returning)
+            break;
+
+        status = shell_run_chain(&ast->chains.data[i]);
+        if (status.intr)
+            break;
+    }
+
+    return status;
+}
+
+sh_status shell_run(const char *cmd, size_t n, ps_opts popts) {
+    int lx_rv;
+    da_tok toks;
+    if ((lx_rv = lx_tokenize(cmd, n, &toks)) != LX_OK) {
+        err_msg("%s", lx_errstr(lx_rv));
+        return STATUS_ERROR;
+    }
+
+    if (toks.size == 0) {
+        lx_free(&toks);
+        return STATUS_SUCCESS;
+    }
+
+    ps_parse p = {0};
+    ps_init(&p, &toks, popts);
+    lx_free(&toks);
+
+    ps_ast *ast = nullptr;
+    sh_status status = STATUS_SUCCESS;
+    int ps_rv;
+
+    while ((ps_rv = ps_next(&p, &ast)) != PS_NONE) {
+        if (ps_rv == PS_ERROR) {
+            status = STATUS_ERROR;
+            break;
+        }
+
+        status = shell_run_ast(ast);
+        ast_release(ast);
+
+        if (status.intr)
+            break;
+    }
+
+    ps_free(&p);
+    return status;
+}
+
+sh_status shell_run_file(const char *path, ps_opts popts, bool silent) {
     ASSERT(path);
 
     linc_string file_content = LINC_STRING_INIT;
@@ -1205,18 +1195,64 @@ sh_status shell_run_file(const char *path, bool silent) {
     read_to_eof(fd, &file_content);
     xclose(fd);
 
-    ps_ast *ast = ast_acquire(file_content.cstr, file_content.len, true);
+    sh_status out = shell_run(file_content.cstr, file_content.len, popts);
     linc_string_free(&file_content);
 
-    if (!ast)
-        return (sh_status){ .val = EXIT_FAILURE };
-
-    sh_status status = shell_run_ast(ast);
-    ast_release(ast);
-    return status;
+    return out;
 }
 
-int shell_run_capture_internal(const ps_ast *ast) {
+sh_status shell_run_capture(const char *src, size_t n, int *rfd, ps_opts popts) {
+    int lx_rv;
+    da_tok toks = {0};
+    if ((lx_rv = lx_tokenize(src, n, &toks)) != LX_OK) {
+        err_msg("%s", lx_errstr(lx_rv));
+        return STATUS_ERROR;
+    }
+
+    ps_parse p = {0};
+    ps_init(&p, &toks, popts);
+    lx_free(&toks);
+
+    ps_ast *ast = nullptr;
+    int ps_rv = ps_next(&p, &ast);
+    ps_free(&p);
+
+    if (ps_rv == PS_ERROR)
+        return STATUS_ERROR;
+
+    int pipe_fd[2];
+    xpipe(pipe_fd);
+
+    if (ps_rv == PS_NONE) {
+        *rfd = pipe_fd[0];
+        xclose(pipe_fd[1]);
+        ast_release(ast);
+        return STATUS_SUCCESS;
+    }
+
+    pipe_fd[0] = fd_move(pipe_fd[0], STATE_FD_PRIVATE_BASE, 0);
+    pid_t cpid = xfork();
+
+    if (cpid == 0) {
+        subshell_setup(SUBSH_ASYNC | SUBSH_CAPTURE);
+        ignore_job_ctrl_signals();
+        env.job_ctrl = false;
+
+        fd_move(pipe_fd[1], STDOUT_FILENO, FD_MOVE_EXACT);
+        xclose(pipe_fd[0]);
+
+        _exit(shell_run_ast(ast).val);
+    }
+
+    *rfd = pipe_fd[0];
+    xclose(pipe_fd[1]);
+    ast_release(ast);
+
+    return STATUS_SUCCESS;
+}
+
+sh_status shell_capture_internal(const char *src, size_t n, int *rfd,
+        ps_opts popts) {
     char template[] = "/tmp/sea-capture-XXXXXX";
 
     int tempfd = mkstemp(template);
@@ -1237,80 +1273,25 @@ int shell_run_capture_internal(const ps_ast *ast) {
     sig_handler *ttin = sig_set_handler(SIGTTIN, SIG_IGN);
     sig_handler *tstp = sig_set_handler(SIGTSTP, SIG_IGN);
 
-    sh_status status = shell_run_ast(ast);
-    fd_move(saved_out, STDOUT_FILENO, FD_MOVE_EXACT);
-
-    if (lseek(saved_tempfd, 0, SEEK_SET) == (off_t)-1)
-        err_exit("lseek");
-
-    env.job_ctrl = job_ctrl;
+    sh_status status = shell_run(src, n, popts);
 
     sig_set_handler(SIGTTOU, ttou);
     sig_set_handler(SIGTTIN, ttin);
     sig_set_handler(SIGTSTP, tstp);
 
-    if (status.intr) {
-        LOG_INFO("command substitution interrupted");
+    env.job_ctrl = job_ctrl;
+
+    fd_move(saved_out, STDOUT_FILENO, FD_MOVE_EXACT);
+
+    if (lseek(saved_tempfd, 0, SEEK_SET) == (off_t)-1)
+        err_exit("lseek");
+
+    if (status.err) {
+        LOG_INFO("cmdsub parsing failed");
         xclose(saved_tempfd);
-        return -1;
+        return status;
     }
 
-    return saved_tempfd;
-}
-
-int shell_run_capture(const ps_ast *ast, int *pid) {
-    int pipe_fd[2];
-    xpipe(pipe_fd);
-
-    pipe_fd[0] = fd_move(pipe_fd[0], STATE_FD_PRIVATE_BASE, 0);
-
-    pid_t cpid = xfork();
-
-    if (cpid == 0) {
-        subshell_setup(SUBSH_ASYNC | SUBSH_CAPTURE);
-        ignore_job_ctrl_signals();
-        env.job_ctrl = false;
-
-        fd_move(pipe_fd[1], STDOUT_FILENO, FD_MOVE_EXACT);
-        xclose(pipe_fd[0]);
-
-        sh_status status = shell_run_ast(ast);
-        _exit(status.val);
-    }
-
-    if (pid)
-        *pid = cpid;
-
-    xclose(pipe_fd[1]);
-
-    return pipe_fd[0];
-}
-
-sh_status shell_run_ast(const ps_ast *ast) {
-    ASSERT(ast);
-
-    sh_status status = {0};
-
-    for (size_t i = 0; i < ast->chains.size; ++i) {
-        if (env.breaking || env.continuing || env.returning)
-            break;
-
-        status = shell_run_chain(&ast->chains.data[i]);
-        if (status.intr)
-            break;
-    }
-
-    return status;
-}
-
-sh_status shell_run(const char *cmd) {
-    ps_ast *ast = ast_acquire(cmd, strlen(cmd), true);
-    if (!ast)
-        return (sh_status){ .val = EXIT_FAILURE };
-
-    sh_status status = shell_run_ast(ast);
-
-    ast_release(ast);
-
+    *rfd = saved_tempfd;
     return status;
 }

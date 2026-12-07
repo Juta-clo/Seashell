@@ -48,7 +48,7 @@ for testfile in ./test/script/*.test; do
     fi
 
     delta --paging=never "$expected" "$tmpfile" || {
-        fail '\n\033[31mFAIL\033[0m: %s\n' "$name"
+        fail "$(printf '\n\033[31mFAIL\033[0m: %s\n' "$name")"
     }
 
     printf $name' '

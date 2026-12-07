@@ -334,14 +334,8 @@ static sh_status run_unset_builtin(int argc, char **argv, shell_env *env) {
         use_err("missing target");
 
     if (opts[FUNC].found) {
-        void *func;
-
-        if (mp_str_lookup(&env->funcs, argv[optind], &func) == 0) {
-            ast_release(((ps_cmd *)func)->ast);
-
-            if (mp_str_delete(&env->funcs, argv[optind], false) == -1)
-                return STATUS_FAIL;
-        }
+        if (deregister_func(argv[optind]) == -1)
+            return STATUS_FAIL;
     } else {
         if (delete_var(&env->vars, argv[optind], false) == -1)
             use_err("failed to delete variable");
@@ -394,7 +388,8 @@ static sh_status run_source_builtin(int argc, char **argv, shell_env *env) {
     set_param_list(&current);
 
     env->frame->sourcing = true;
-    sh_status status = shell_run_file(argv[1], false);
+    ps_opts popts = { .print_err = true, .alias = true };
+    sh_status status = shell_run_file(argv[1], popts, false);
 
     unset_param_list(&env->cur_params);
     destroy_param_list(&env->cur_params);
