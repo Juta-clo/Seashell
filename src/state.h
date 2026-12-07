@@ -12,9 +12,8 @@
 #include "map.h"
 #include "utils.h"
 
-#define NOFG -1
+#define NOFG 0
 
-#define SUBSH_PIPE    1
 #define SUBSH_ASYNC   2
 #define SUBSH_CAPTURE 4
 
@@ -24,12 +23,19 @@
 
 typedef struct {
     int fg_jid;
+    int saved_fds[3];
+    bool sourcing;
+} sh_frame;
+
+LINC_ARRAY_TYPE(da_sh_frame, sh_frame);
+
+static da_sh_frame frames = {0};
+
+typedef struct {
     uint64_t subsh;
     bool job_ctrl;
-    da_int saved_fds;
     int loop_level;
     int func_level;
-    bool sourcing;
     int breaking;
     bool continuing;
     bool returning;
@@ -48,6 +54,8 @@ typedef struct {
     linc_log shell_log;
     linc_log assert_log;
     int log_fd;
+    da_sh_frame frames;
+    sh_frame *frame;
 } shell_env;
 
 enum {
@@ -79,8 +87,9 @@ void ignore_job_ctrl_signals(void);
 void sig_restore(sigset_t *og_mask);
 void env_init(int argc, char *const *argv);
 
-void save_shell_fds(void);
 void drop_shell_fds(bool apply);
+sh_frame *push_frame(void);
+void pop_frame(void);
 
 void shell_fatal_handler(const linc_fatal_ctx *ctx, void *);
 void assert_log_sink(const linc_log_ctx *ctx, void *user_ctx);

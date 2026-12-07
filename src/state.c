@@ -144,38 +144,30 @@ static void var_init(void) {
     add_var(&env.vars, "?", "0", false, false);
 }
 
-void save_shell_fds(void) {
-    int *fds = linc_array_insert(&env.saved_fds, env.saved_fds.size, 3);
+sh_frame *push_frame(void) {
+    env.frame = linc_array_push(&env.frames);
+    *env.frame = (sh_frame){
+        .saved_fds = { -1, -1, -1 }
+    };
 
-    fds[0] = fd_dup(STDIN_FILENO, true);
-    fds[1] = fd_dup(STDOUT_FILENO, true);
-    fds[2] = fd_dup(STDERR_FILENO, true);
+    if (env.frames.size > 1) {
+        sh_frame *last = &env.frames.data[env.frames.size - 2];
+        env.frame->sourcing = last->sourcing;
+    }
+
+    return env.frame;
 }
 
-void drop_shell_fds(bool all) {
-    if (env.saved_fds.size >= 3) {
-        if (!all) {
-            int *fds = &env.saved_fds.data[env.saved_fds.size - 3];
-            fds[0] = fd_move(fds[0], STDIN_FILENO, FD_MOVE_EXACT);
-            fds[1] = fd_move(fds[1], STDOUT_FILENO, FD_MOVE_EXACT);
-            fds[2] = fd_move(fds[2], STDERR_FILENO, FD_MOVE_EXACT);
-            linc_array_delete(&env.saved_fds, env.saved_fds.size - 3, 3);
-        } else {
-            for (size_t i = 0; i < env.saved_fds.size; ++i)
-                xclose(env.saved_fds.data[i]);
-
-            linc_array_delete(&env.saved_fds, 0, env.saved_fds.size);
-        }
-
-    }
+void pop_frame(void) {
+    ASSERT(env.frames.size > 1);
+    linc_array_delete(&env.frames, env.frames.size - 1, 1);
+    env.frame = &env.frames.data[env.frames.size - 1];
 }
 
 void env_init(int argc, char *const *argv) {
     xsetvbuf(stdin, nullptr, _IONBF, 0);
     xsetvbuf(stdout, nullptr, _IONBF, 0);
     xsetvbuf(stderr, nullptr, _IONBF, 0);
-
-    env.fg_jid = NOFG;
 
     linc_init(argc, argv);
     mp_init(&env.aliases, ALIAS_MAX);
@@ -184,6 +176,8 @@ void env_init(int argc, char *const *argv) {
     log_init();
     var_init();
     sig_init();
+
+    push_frame();
 
     script_file = argv[optind];
 

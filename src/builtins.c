@@ -121,7 +121,7 @@ static sh_status run_fg_builtin(int argc, char **argv, shell_env *env) {
         return STATUS_FAIL;
     }
 
-    env->fg_jid = jid;
+    env->frame->fg_jid = jid;
 
     return STATUS_SUCCESS;
 }
@@ -396,11 +396,8 @@ static sh_status run_source_builtin(int argc, char **argv, shell_env *env) {
     da_charp current = create_param_list(arg_n, &argv[1]);
     set_param_list(&current);
 
-    int saved_jid = env->fg_jid;
-    env->sourcing = true;
+    env->frame->sourcing = true;
     sh_status status = shell_run_file(argv[1], false);
-    env->sourcing = false;
-    env->fg_jid = saved_jid;
 
     unset_param_list(&env->cur_params);
     destroy_param_list(&env->cur_params);
@@ -446,7 +443,7 @@ static sh_status run_return_builtin(int argc, char **argv, shell_env *env) {
     if (arg_n == -1)
         return STATUS_FAIL;
 
-    if (env->func_level == 0 && !env->sourcing)
+    if (env->func_level == 0 && !env->frame->sourcing)
         use_err("can only return from a function or script");
 
     env->returning = true;

@@ -2563,6 +2563,20 @@ TEST(shell, pass_custom_name_to_exec_then_fail) {
     );
 }
 
+TEST(shell, nested_source_builtins) {
+    char *str = PROMPT
+        "echo 'source <(echo echo foo); return' >/tmp/shtest; "
+        "source /tmp/shtest; ";
+
+    vt_send_str(&str[2]);
+    vt_send_str("\n");
+    assert_term_clear(2, PROMPT_LEN,
+        str,
+        "foo",
+        PROMPT
+    );
+}
+
 // NOLINTEND(bugprone-suspicious-missing-comma)
 
 /************ Test runner ************/
@@ -2726,4 +2740,5 @@ TEST_GROUP_RUNNER(shell) {
     RUN_TEST_CASE(shell, in_out_redirect);
     RUN_TEST_CASE(shell, circular_in_out_redirect);
     RUN_TEST_CASE(shell, pass_custom_name_to_exec_then_fail);
+    RUN_TEST_CASE(shell, nested_source_builtins);
 }

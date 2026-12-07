@@ -9,8 +9,9 @@ eventaully.
 ### Scratch
 
 - Execution stack state abstraction
-- Xmake completion integration
 - Conditionally save main shell stdio fds
+
+- Xmake completion integration
 - Test harness should optionally ignore text with shadow attributes
 - Make () and {} consistent accross subs and funcs and other compounds
 - `bashbug`, `$(sleep 100) | echo foo` then C-c

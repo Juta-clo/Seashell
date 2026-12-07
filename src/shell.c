@@ -76,7 +76,17 @@ static void subshell_setup(int type) {
 
     sig_block(SIGCHLD);
     sig_set_handler(SIGCHLD, sigchld_handler);
-    drop_shell_fds(true);
+
+    for (size_t i = 0; i < env.frames.size; ++i) {
+        sh_frame *frame = &env.frames.data[i];
+
+        for (size_t i = 0; i < ARRLEN(frame->saved_fds); ++i) {
+            if (frame->saved_fds[i] != -1) {
+                xclose(frame->saved_fds[i]);
+                frame->saved_fds[i] = -1;
+            }
+        }
+    }
 }
 
 static void cursor_left_anchor(void) {
@@ -396,7 +406,7 @@ static void reclaim_terminal(bool restore_termios) {
     if (xtcsetpgrp(env.tty_fd, getpgrp()) == -1)
         err_exit("tcsetpgrp");
 
-    env.fg_jid = NOFG;
+    env.frame->fg_jid = NOFG;
 
     if (restore_termios) {
         LOG_INFO("Job exited abnormally. restoring termios");
@@ -405,7 +415,7 @@ static void reclaim_terminal(bool restore_termios) {
 }
 
 static void handle_job_event(job_event *jev) {
-    if (env.fg_jid != jev->jid) {
+    if (env.frame->fg_jid != jev->jid) {
         print_job_event(jev, false);
         input_on_new_line();
     } else if (jev->type == JEXITED) {
@@ -458,10 +468,11 @@ static int apply_redirs(da_ex_redir *redirs, bool main_shell) {
     for (size_t i = 0; i < redirs->size; ++i) {
         ex_redir *redir = &redirs->data[i];
 
-        if (main_shell && redir->io_num > 2) {
-            LOG_INFO("builtin redirect rejected: %d", redir->io_num);
+        if (main_shell && redir->io_num > 2)
             continue;
-        }
+
+        if (main_shell && env.frame->saved_fds[redir->io_num] == -1)
+            env.frame->saved_fds[redir->io_num] = fd_dup(redir->io_num, true);
 
         if (redir->fd_dup) {
             int io_target;
@@ -681,8 +692,8 @@ void destroy_param_list(da_charp *params) {
 static sh_status run_func(ps_cmd *cmd, const ex_res *res, bool main_shell) {
     sh_status status = { .val = EXIT_FAILURE };
     ex_res func_res = {0};
-    da_charp previous = env.cur_params;
 
+    da_charp previous = env.cur_params;
     unset_param_list(&previous);
     da_charp current = create_param_list(res->argc, res->argv.data);
     set_param_list(&current);
@@ -780,10 +791,7 @@ static int run_pline(ps_pline *pline, bool bg, int jid, bool *intr) {
     );
 
     if (run_in_main) {
-        int saved_jid = env.fg_jid;
         sh_status status = {0};
-
-        save_shell_fds();
 
         if (apply_redirs(&res.redirs, true) != -1) {
             if (builtin) {
@@ -820,9 +828,6 @@ static int run_pline(ps_pline *pline, bool bg, int jid, bool *intr) {
 
         char *cmd_str = make_cmd_str(cmd);
 
-        if (!builtin)
-            env.fg_jid = saved_jid;
-
         if (!builtin || !STREQ("fg", builtin->name) || status.val) {
             if (status.intr) {
                 job_queue_interrupt(jid, cmd_str);
@@ -832,7 +837,13 @@ static int run_pline(ps_pline *pline, bool bg, int jid, bool *intr) {
         }
 
         free(cmd_str);
-        drop_shell_fds(false);
+
+        for (size_t i = 0; i < ARRLEN(env.frame->saved_fds); ++i) {
+            int *fd = &env.frame->saved_fds[i];
+
+            if (*fd != -1)
+                fd_move(*fd, i, FD_MOVE_EXACT);
+        }
 
         rv = 0;
         goto cleanup;
@@ -870,7 +881,7 @@ static int run_pline(ps_pline *pline, bool bg, int jid, bool *intr) {
                 xclose(next_pipe[0]);
             }
 
-            subshell_setup(SUBSH_ASYNC | SUBSH_PIPE);
+            subshell_setup(SUBSH_ASYNC);
 
             if (!first || !expand_in_main)
                 if (expand_cmd(cmd, &res) == -1)
@@ -1040,7 +1051,7 @@ sh_status shell_run_chain(ps_chain *chain) {
             free(chain_str);
             job_add(jid, &pld);
 
-            if (!env.subsh && env.job_ctrl && !env.sourcing)
+            if (!env.subsh && env.job_ctrl && !env.frame->sourcing)
                 printf("[%d] %d\n", jid, subsh_pgid);
 
             chain->bg = true;
@@ -1057,14 +1068,19 @@ sh_status shell_run_chain(ps_chain *chain) {
         if (!andor_should_run(andor, status.val))
             continue;
 
-        env.fg_jid = job_new_id();
-
         if (!chain->bg && !env.subsh && env.job_ctrl)
             xtcgetattr(env.tty_fd, &env.tio);
 
-        bool intr;
+        push_frame()->fg_jid = job_new_id();
 
-        if (run_pline(&andor->pline, chain->bg, env.fg_jid, &intr) == -1) {
+        int jid = job_new_id();
+        bool intr;
+        int rv = run_pline(&andor->pline, chain->bg, jid, &intr);
+
+        /* fg builtin can change the frames jid */
+        jid = env.frame->fg_jid;
+
+        if (rv == -1) {
             if (intr) {
                 status.val = SIGINT + 128;
                 status.intr = true;
@@ -1073,23 +1089,24 @@ sh_status shell_run_chain(ps_chain *chain) {
             }
         } else {
             if (chain->bg) {
-                if (!env.subsh && env.job_ctrl && !env.sourcing) {
-                    pid_t pgrp = job_lookup_pgrp(env.fg_jid);
-                    printf("[%d] %d\n", env.fg_jid, pgrp);
+                if (!env.subsh && env.job_ctrl && !env.frame->sourcing) {
+                    pid_t pgrp = job_lookup_pgrp(jid);
+                    printf("[%d] %d\n", jid, pgrp);
                 }
 
-                env.fg_jid = NOFG;
+                pop_frame();
                 break;
             }
 
-            status = shell_wait_pline(env.fg_jid, false);
+            status = shell_wait_pline(jid, false);
         }
+
+        pop_frame();
 
         if (andor->pline.negated)
             status.val = !status.val;
 
         update_status_variable(status.val);
-        env.fg_jid = NOFG;
 
         if (status.intr && env.job_ctrl) {
             cursor_left_anchor();
@@ -1144,7 +1161,7 @@ void process_signals(void) {
 
         flush_wait_events();
 
-        if (env.fg_jid == NOFG && !env.subsh)
+        if (env.frame->fg_jid == NOFG && !env.subsh)
             flush_job_events();
     }
 
@@ -1204,7 +1221,6 @@ int shell_run_capture_internal(const ps_ast *ast) {
 
     xunlink(template);
 
-    int saved_jid = env.fg_jid;
     int saved_tempfd = fd_dup(tempfd, true);
     int saved_out = fd_dup(STDOUT_FILENO, true);
 
@@ -1224,7 +1240,6 @@ int shell_run_capture_internal(const ps_ast *ast) {
         err_exit("lseek");
 
     env.job_ctrl = job_ctrl;
-    env.fg_jid = saved_jid;
 
     sig_set_handler(SIGTTOU, ttou);
     sig_set_handler(SIGTTIN, ttin);
