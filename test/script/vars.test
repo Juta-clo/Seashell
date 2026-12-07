@@ -1,0 +1,52 @@
+set foo bar;
+
+# Expansion shenanigans
+echo $foo;
+echo $foo$foo;
+echo abc$foo;
+echo $fooabc;
+echo $foo\abc;
+echo $foo.txt;
+echo \$foo;
+echo $foo\$foo;
+echo \~;
+echo x\~y;
+echo "$foo";
+echo $?; false; echo $?;
+echo $nonexistantvariable;
+set foo '/tm*'; echo $foo;
+
+# Bad key
+set \$bad bar;
+
+# Unsetting
+unset foo; echo $foo;
+unset ?; echo $?;
+
+# Exporting
+export music sound; printenv music;
+
+# Weird set arguments
+set foo "b a r"; echo $foo;
+set foo foo"bar"'bee'; echo $foo;
+set ? bar; echo $?;
+set foo $(echo bar); echo $foo;
+
+# Positional parameters
+func2() {
+    echo "$0 $1";
+};
+
+func1() {
+    echo "$0 $1";
+    func2 bar;
+    echo "$0 $1";
+};
+
+echo -n "$0$1"; func1 foo; echo -n "$0$1";
+
+# For loop index variable
+for i in a b c { echo -n $i }; echo;
+for $i in a b c { echo $i };
+
+true;

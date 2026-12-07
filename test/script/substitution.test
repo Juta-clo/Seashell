@@ -1,0 +1,23 @@
+echo "--Command substitution--";
+echo $(printf foo);
+echo $(true && echo bar);
+echo $(printf a) $(printf b);
+echo $(printf c)$(printf d);
+(echo $(printf bee));
+echo baz > $(printf /tmp/shtest); cat /tmp/shtest;
+echo "hello $(printf world!)";
+echo $(printf "%s" boo);
+set tmp_dir $(echo /tmp); echo $tmp_dir;
+echo $(echo "$(printf bomb)");
+echo "$(echo "$(printf bore)")";
+
+echo "--Process substitution--";
+cat <(echo pee);
+cat <(true && echo fee);
+cat <(echo x) <(echo y);
+(cat <(echo mee));
+cat <(printf '%s\n' coo);
+cat <(echo "$(echo tremor)");
+
+echo "--Regressions--";
+echo $(printf foo#bar); cat <(echo foo#bar);

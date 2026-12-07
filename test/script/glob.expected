@@ -1,0 +1,20 @@
+--General globs--
+*foo barbaz foobar foobazbee xfoo
+barbaz
+foobazbee
+*foo foobar foobazbee xfoo
+foobazbee
+./*foo ./barbaz ./foobar ./foobazbee ./xfoo
+*foo
+*foo
+--Directory globs--
+dir2/bar dir2/dir3 dir2/foo
+dir2/dir3/baz dir2/dir3/bee
+dir2/dir3/baz
+dir2/dir3/baz dir2/dir3/bee
+dir2/dir3/baz
+dir2/dir3/bee
+dir2/dir3/bee
+--Redirect globs--
+tree
+sea: ambiguous redirect

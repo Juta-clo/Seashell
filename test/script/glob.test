@@ -1,0 +1,30 @@
+set dir "$(mktemp -d)" || exit 1;
+cd $dir || exit 1;
+
+echo --General globs--;
+touch foobar barbaz foobazbee '*'foo xfoo || { echo touch failed;  exit 1 };
+echo *;
+echo ba*;
+echo *ee;
+echo *o*;
+echo *fo*bee*;
+echo ./*;
+echo '*'f*;
+echo \*foo;
+
+echo --Directory globs--;
+mkdir -p dir2/dir3 || exit 1;
+touch dir2/foo dir2/bar dir2/dir3/baz dir2/dir3/bee;
+echo dir2/*;
+echo dir2/dir3/*;
+echo dir2/dir*/baz;
+echo dir2/dir*/b*;
+echo dir*/dir*/*a*;
+echo dir2/***/bee;
+echo dir2/d*r*/bee;
+
+echo --Redirect globs--;
+echo tree > foobaz*; cat foobazbee;
+echo spree > f*;
+
+true;

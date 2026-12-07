@@ -85,3 +85,9 @@ target("unit_test")
         "deps/Printty/src/*.c",
         "deps/unity/*.c"
     )
+
+target("script_test.sh")
+    set_kind("phony")
+    on_run(function (target)
+        os.exec("./script_test.sh")
+    end)

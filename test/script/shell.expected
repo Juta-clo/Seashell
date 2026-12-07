@@ -1,0 +1,106 @@
+foo
+sea: command not found: nonexistantcommand
+3
+bar
+bomb
+meemoo
+treetop
+bar
+bee
+moop
+beachbody
+reallybad
+class over
+foo
+god
+found
+car
+coop
+cat: /tmp/shtest: No such file or directory
+foobar
+creek
+a  b
+sea: ambiguous redirect
+foo
+good
+loop
+me too
+koolio
+captain
+abc
+123
+foo
+bee
+bot
+sea: command not found: foo
+break: can only break from inside a loop
+abc
+continue: can only continue from inside a loop
+foo
+return: can only return from a function or script
+before
+return: can only return from a function or script
+b before a before b after
+return: can only return from a function or script
+1
+99
+foo
+hello
+set: too many arguments
+1
+hello world!
+foo
+foo
+bar
+foo
+bar
+foo
+foo
+true
+true
+foo
+foo
+
+hi
+0
+0
+37
+a
+set: not enough arguments
+1
+set: too many arguments
+1
+42
+first
+second
+0
+good
+1
+0
+0
+42
+foo
+0
+good
+0
+0
+text
+0
+unknown
+0
+sea: ambiguous switch expression
+1
+hi
+5
+foo
+sea: invalid fd duplication target: 'bad'
+1
+sea: invalid fd duplication target: ''
+1
+sea: redirect failed: File exists
+foo
+bee
+foo
+foo
+exec: No such file or directory: /non/existant
+foo

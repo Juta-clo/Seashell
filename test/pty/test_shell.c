@@ -183,10 +183,10 @@ TEST(shell, pipeline_of_builtins_does_not_duplicate_prompt) {
 }
 
 TEST(shell, simple_andor) {
-    vt_send_str("true && /bin/echo x\n");
+    vt_send_str("true && /bin/echo bar\n");
     assert_term(2, PROMPT_LEN,
-        PROMPT "true && /bin/echo x",
-        "x",
+        PROMPT "true && /bin/echo bar",
+        "bar",
         PROMPT
     );
 }

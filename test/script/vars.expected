@@ -1,0 +1,28 @@
+bar
+barbar
+abcbar
+
+barabc
+bar.txt
+$foo
+bar$foo
+~
+x~y
+bar
+0
+1
+
+/tmp
+set: failed to add variable
+
+0
+sound
+b a r
+foobarbee
+0
+bar
+func1 foo
+func2 bar
+func1 foo
+abc
+sea: bad index variable: $i

@@ -1,0 +1,23 @@
+--Command substitution--
+foo
+bar
+a b
+cd
+bee
+baz
+hello world!
+boo
+/tmp
+bomb
+bore
+--Process substitution--
+pee
+fee
+x
+y
+mee
+coo
+tremor
+--Regressions--
+foo#bar
+foo#bar

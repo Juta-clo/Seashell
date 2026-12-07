@@ -22,6 +22,8 @@ typedef struct {
     bool comment_pending;
     int status;
     lx_kind kind;
+    int paren_count;
+    bool word_active;
 } lx_scan;
 
 #define TOK_ENT(_kind, _str, _redir, _delim) \
@@ -89,6 +91,9 @@ int lx_rdr_def_io(lx_kind kind) {
 }
 
 void log_toks(da_tok *toks) {
+    if (!toks)
+        return;
+
     if (toks->size == 0) {
         LOG_INFO("tokens = { NONE }");
         return;
@@ -144,6 +149,12 @@ static lx_kind get_kind(const char *cur_char, bool last) {
 }
 
 static void ensure_tok(da_tok *toks, lx_kind kind, lx_scan *scan) {
+    if (kind == LX_TOK_WORD)
+        scan->word_active = true;
+
+    if (!toks)
+        return;
+
     if (!scan->cur_tok) {
         lx_tok *tok = linc_array_push(toks);
 
@@ -157,6 +168,9 @@ static void ensure_tok(da_tok *toks, lx_kind kind, lx_scan *scan) {
 }
 
 static void ensure_part(lx_scan *scan, lx_quote quote) {
+    if (!scan->cur_tok)
+        return;
+
     if (!scan->part_start) {
         lx_part *part = linc_array_push(&scan->cur_tok->parts);
         *part = (lx_part){ .quote = quote };
@@ -214,6 +228,8 @@ static void classify_word(lx_tok *word) {
 }
 
 static void try_end_tok(lx_scan *scan, lx_kind delim) {
+    scan->word_active = false;
+
     if (!scan->cur_tok)
         return;
 
@@ -308,51 +324,11 @@ static void handle_double_quote(lx_scan *scan, lx_kind kind) {
     }
 }
 
-int lx_get_rparen(const char *str, size_t n) {
-    ASSERT(str);
+static int tokenize(const char *cmd, size_t n, da_tok *toks, int *closing_i) {
+    ASSERT(cmd);
 
-    if (n == 0 || str[0] != '(')
-        return -1;
-
-    da_tok toks = {0};
-    int rv = lx_tokenize(str, n, &toks);
-
-    if (toks.data[0].kind != LX_TOK_LPAREN || rv == LX_ERRMISSINGDLIM) {
-        lx_free(&toks);
-        return -1;
-    }
-
-    lx_tok *tok;
-    int paren_count = 0;
-
-    for (size_t i = 0; i < toks.size; ++i) {
-        tok = &toks.data[i];
-
-        if (tok->kind == LX_TOK_LPAREN)
-            ++paren_count;
-
-        if (tok->kind == LX_TOK_RPAREN)
-            --paren_count;
-
-        if (paren_count == 0)
-            break;
-    }
-
-    if (paren_count != 0) {
-        lx_free(&toks);
-        return -1;
-    }
-
-    size_t out = tok->i;
-    lx_free(&toks);
-
-    return out;
-}
-
-int lx_tokenize(const char *cmd, size_t n, da_tok *toks) {
-    ASSERT(cmd && toks);
-
-    *toks = (da_tok){0};
+    if (toks)
+        *toks = (da_tok){0};
 
     if (n == 0)
         return LX_OK;
@@ -374,7 +350,7 @@ int lx_tokenize(const char *cmd, size_t n, da_tok *toks) {
                 continue;
             }
 
-            if (*scan.cur_ch == '#' && !scan.cur_tok)
+            if (*scan.cur_ch == '#' && !scan.word_active)
                 scan.comment_pending = true;
 
             if (scan.comment_pending) {
@@ -435,6 +411,17 @@ int lx_tokenize(const char *cmd, size_t n, da_tok *toks) {
                 try_end_part(&scan);
                 try_end_tok(&scan, scan.kind);
 
+                if (closing_i) {
+                    if (scan.kind == LX_TOK_LPAREN) {
+                        ++scan.paren_count;
+                    } else if (scan.kind == LX_TOK_RPAREN) {
+                        if (--scan.paren_count == 0) {
+                            *closing_i = scan.i;
+                            return scan.status;
+                        }
+                    }
+                }
+
                 ensure_tok(toks, scan.kind, &scan);
                 try_end_tok(&scan, scan.kind);
 
@@ -463,6 +450,21 @@ int lx_tokenize(const char *cmd, size_t n, da_tok *toks) {
         log_toks(toks);
 
     return scan.status;
+}
+
+int lx_get_rparen(const char *str, size_t n) {
+    ASSERT(str);
+
+    if (n == 0 || str[0] != '(')
+        return -1;
+
+    int closing_i = -1;
+    tokenize(str, n, nullptr, &closing_i);
+    return closing_i;
+}
+
+int lx_tokenize(const char *cmd, size_t n, da_tok *toks) {
+    return tokenize(cmd, n, toks, nullptr);
 }
 
 char *lx_word_str(lx_tok *tok) {

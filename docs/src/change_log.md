@@ -43,7 +43,7 @@ eventaully.
 
 ### 0.4.0 - Builtins
 
-- [ ] Add `type`, `string`, `echo`, `pwd`, `expr` and `trap`
+- [ ] Add `type`, `string`, `echo`, `pwd`, and `expr`
 - [ ] Flesh out existing builtins, adding missing options and functionality
 - [ ] `umask` should accept symbolic input not just output it
 - [ ] `cd` should support a saved last current working directory
@@ -67,10 +67,13 @@ highlighting and persistent history.
 - [ ] Parse code line by line, not file by file so aliases on diff lines work
 - [ ] Make parser report the line when a syntax error is detected
 
+- [ ] Newlines should contexually replace semicolons
+- [ ] Traps (atexit()/signal handlers)
 - [ ] Rewrite the pty test harness in Rust
 - [ ] Support multiple virtual terminal api backends
 - [ ] Decouple test running from debugging `./pty_test || ./pty_debug latest`
 
+- [ ] Expression syntax `(())` and `{{}}`
 - [ ] Here document support `<<`
 - [ ] Make case statements only expand when checking
 - [ ] Fix read builtin signal race
