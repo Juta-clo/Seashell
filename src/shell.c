@@ -9,7 +9,7 @@
 #include "linc/xsys.h"
 #include "linc/array.h"
 #include "parser.h"
-#include "sig_funcs.h"
+#include "sigs.h"
 #include "utils.h"
 #include "variable.h"
 #include "state.h"
@@ -23,7 +23,9 @@ static void subshell_setup(int type) {
     sig_restore(&env.og_mask);
 
     sig_block(SIGCHLD);
-    sig_set_handler(SIGCHLD, sigchld_handler);
+    sig_set_handler(SIGCHLD, signal_handler);
+
+    add_var(&env.vars, "PID", nullptr, false, false);
 
     for (size_t i = 0; i < env.frames.size; ++i) {
         sh_frame *frame = &env.frames.data[i];
@@ -933,8 +935,8 @@ sh_status shell_wait_pline(int jid, bool return_intr) {
     while (true) {
         sigsuspend(&env.og_mask);
 
-        if (return_intr && sigint_caught) {
-            sigint_caught = false;
+        if (return_intr && sh_traps[SIGINT].caught) {
+            sh_traps[SIGINT].caught = false;
             status.val = SIGINT + 128;
             status.intr = true;
             break;
@@ -1037,12 +1039,8 @@ sh_status shell_run_chain(ps_chain *chain) {
 
         push_frame()->fg_jid = job_new_id();
 
-        int jid = job_new_id();
         bool intr;
-        int rv = run_pline(&andor->pline, chain->bg, jid, &intr);
-
-        /* fg builtin can change the frames jid */
-        jid = env.frame->fg_jid;
+        int rv = run_pline(&andor->pline, chain->bg, env.frame->fg_jid, &intr);
 
         if (rv == -1) {
             if (intr) {
@@ -1054,15 +1052,15 @@ sh_status shell_run_chain(ps_chain *chain) {
         } else {
             if (chain->bg) {
                 if (!env.subsh && env.job_ctrl && !env.frame->sourcing) {
-                    pid_t pgrp = job_lookup_pgrp(jid);
-                    printf("[%d] %d\n", jid, pgrp);
+                    pid_t pgrp = job_lookup_pgrp(env.frame->fg_jid);
+                    printf("[%d] %d\n", env.frame->fg_jid, pgrp);
                 }
 
                 pop_frame();
                 break;
             }
 
-            status = shell_wait_pline(jid, false);
+            status = shell_wait_pline(env.frame->fg_jid, false);
         }
 
         pop_frame();
@@ -1071,6 +1069,8 @@ sh_status shell_run_chain(ps_chain *chain) {
             status.val = !status.val;
 
         update_status_variable(status.val);
+        process_signals();
+        run_sig_traps();
 
         if (status.intr && env.job_ctrl) {
             cursor_left_anchor();
@@ -1084,43 +1084,96 @@ sh_status shell_run_chain(ps_chain *chain) {
     return status;
 }
 
-void seashell_at_exit(void) {
-    if (env.job_ctrl) {
+void try_run_trap(int trap) {
+    if (!sh_traps[trap].has_trap || !sh_traps[trap].queued || env.trapping)
+        return;
+
+    sh_traps[trap].queued = false;
+
+    int saved_status =  get_last_status();
+    env.trapping = true;
+
+    shell_run(
+        sh_traps[trap].trap.cstr,
+        sh_traps[trap].trap.len,
+        (ps_opts){ .print_err = true, .alias = true }
+    );
+
+    env.trapping = false;
+    update_status_variable(saved_status);
+}
+
+void run_sig_traps(void) {
+#define X(_name) try_run_trap(SIG##_name);
+    SIG_DATA
+#undef X
+}
+
+void seashell_exit(int status) {
+    if (!env.exiting && sh_traps[TRAP_EXIT].has_trap) {
+        env.exiting = true;
+
+        shell_run(
+            sh_traps[TRAP_EXIT].trap.cstr,
+            sh_traps[TRAP_EXIT].trap.len,
+            (ps_opts){ .print_err = true, .alias = true }
+        );
+    }
+
+    if (env.subsh)
+        _exit(status);
+
+    if (env.job_ctrl)
         job_hangup();
 
-        if (!opts[OPT_CLEAN].found)
-            history_save(".sea_history");
-    }
+    if (env.interactive && !sh_opts[OPT_CLEAN].found)
+        history_save(".sea_history");
+
+    exit(status);
 }
 
 void process_signals(void) {
-    if (sigchld_caught || sig_is_pending(SIGCHLD)) {
-        sigchld_caught = false;
+    int term_sig = -1;
 
+    if (sh_traps[SIGCHLD].caught || sig_is_pending(SIGCHLD)) {
         flush_wait_events();
 
         if (env.frame->fg_jid == NOFG && !env.subsh)
             flush_job_events();
     }
 
-    if (sigint_caught) {
-        LOG_INFO("SIGINT caught");
-        sigint_caught = false;
-
+    if (sh_traps[SIGINT].caught) {
         if (env.input) {
             printf("^C\n");
             input_reset_line_state();
         }
     }
 
-    if (sighup_caught || sigxcpu_caught) {
-        LOG_INFO("Terminal signal caught");
+    if (sh_traps[SIGHUP].caught)
+        term_sig = SIGHUP;
 
-        sighup_caught = false;
-        sigxcpu_caught = false;
+    if (sh_traps[SIGXCPU].caught)
+        term_sig = SIGXCPU;
 
-        exit(EXIT_FAILURE);
+#define X(_name) \
+    if (sh_traps[SIG##_name].caught) { \
+        sh_traps[SIG##_name].caught = false; \
+        sh_traps[SIG##_name].queued = true; \
     }
+    SIG_DATA
+#undef X
+
+    if (term_sig != -1) {
+        try_run_trap(term_sig);
+        sig_restore(&env.og_mask);
+        raise(term_sig);
+        seashell_exit(128 + term_sig);
+    }
+}
+
+void on_input_sig(void) {
+    process_signals();
+    run_sig_traps();
 }
 
 sh_status shell_run_ast(const ps_ast *ast) {

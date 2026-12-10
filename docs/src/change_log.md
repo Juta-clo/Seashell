@@ -35,6 +35,7 @@ eventaully.
 - Add a flag to the last lexer token, delim?
 - Parser owns error tokens?
 - Recursively parse command/proc substitutions?
+- Separate `interactive` from `job_control`. jctl bltin should work in script?
 
 ### 0.5.0 - Input
 
@@ -48,7 +49,7 @@ eventaully.
 
 ### 0.4.0 - Builtins
 
-- [ ] Add `type`, `string`, `echo`, `pwd`, and `expr`
+- [ ] `type`, `string`, `echo`, `pwd`, `expr`, `eval`, `local`, `getopts`
 - [ ] Flesh out existing builtins, adding missing options and functionality
 - [ ] `umask` should accept symbolic input not just output it
 - [ ] `cd` should support a saved last current working directory
@@ -68,26 +69,24 @@ highlighting and persistent history.
 
 **WIP**
 
-- [ ] Traps (atexit()/signal handlers)
+- [ ] Here document support `<<`
+- [ ] Simplify or use xmacros for ulimit builtin
 - [ ] Remove Linc dependency
-- [ ] Fix Printty bug, doesn't check `start_timerfd()` failure
-
 - [ ] Ast parse tree dump builtin; node callback plus depth tracking?
 - [ ] Parser should take ownership of lexer tokens
 - [ ] Rewrite the pty test harness in Rust
 - [ ] Support multiple virtual terminal api backends
 - [ ] Decouple test running from debugging `./pty_test || ./pty_debug latest`
 - [ ] Merge config.c & shell.c, and jobs.c and wait_stat.c
-
 - [ ] Arrays
 - [ ] Expressions; expansion token type; separate RD expression parser
-- [ ] Here document support `<<`
 - [ ] Make case statements only expand when checking
 - [ ] Fix read builtin signal race
 - [ ] Make test file for read and history builtins
 - [ ] /\[TAB\] is busted again
 - [ ] completion with variable expansion is bugged.
 - [ ] ~ should should be expanded more smartly; reference bash tests
+- [ ] Fix Printty bug, doesn't check `start_timerfd()` failure
 
 **Shell language and scripting**
 

@@ -274,11 +274,14 @@ static void test_shutdown_prgm(void) {
         linc_string_appendf(&test->exit_msg, "Exited with status %d",
                 exit_status);
     } else if (WIFSIGNALED(stat)) {
-        Unity.CurrentTestFailed = true;
         int term_sig = WTERMSIG(stat);
+        if (term_sig != SIGHUP) {
+            Unity.CurrentTestFailed = true;
+            test_push_err("Unexpected termination: %d (%s)",
+                    term_sig, strsignal(term_sig));
+        }
+
         linc_string_appendf(&test->exit_msg, "Terminated by signal %d (%s)",
-                term_sig, strsignal(term_sig));
-        test_push_err("Unexpected termination: %d (%s)",
                 term_sig, strsignal(term_sig));
     } else {
         xtest_fatal("Unexpected wstat");

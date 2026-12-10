@@ -7,6 +7,28 @@ about the accuracy or up to date-ness of the information.
 
 ---
 
+## 2026-12-10
+
+Implementing traps ended up clarifying some architectural decisions. We
+generalized signal handling in order to allow arbitrary signal traps, using a
+sparse array. Each entry stores it's own volatile signal flag so we don't need
+to make like 20 variables. Also realized that the sig argument passed to a
+handler can actually be useful! Now that we have a sparse array where the
+signal number is the index, we can just create one handler that uses the signal
+number paramter to index the array and set the correct flag.
+
+Traps were a bit tricky becuase it can mess with Seashells own signal handling
+in weird recursive ways. The fix seems to be to defer running traps until we
+are at a point that isn't currently waiting on a pline. For example imagine if
+you have a `SIGCHLD` trap. You recieve `SIGCHLD` from a process in a pipeline,
+which runs the trap, the trap then spawns more commands, which then are
+recursively waited on, which then can generate more sigchlds, etc. Also because
+we have one global job queue, a nested wait can consume a outer foreground jobs
+event as a background job, leaving the outer wait to hang becuase its job event
+will never come.
+
+---
+
 ## 2026-12-8
 
 Going to move command and process substitution parsing from the expander. The

@@ -42,12 +42,14 @@ char *make_pline_str(ps_pline *pline);
 char *make_chain_str(ps_chain *chain);
 char *make_ast_str(ps_ast *ast);
 
+void run_sig_traps(void);
 void process_signals(void);
+void on_input_sig(void);
 void print_job_event(const job_event *jev, bool verbose);
 
 int deregister_func(char *name);
 int register_func(ps_cmd *cmd);
-void seashell_at_exit(void);
+[[noreturn]] void seashell_exit(int status);
 void set_param_list(da_charp *params);
 void unset_param_list(da_charp *params);
 da_charp create_param_list(int argc, char **argv);

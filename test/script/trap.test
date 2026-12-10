@@ -1,0 +1,20 @@
+trap 'echo foo' USR1
+/bin/kill -USR1 $PID
+
+trap 'echo bar; false' USR1
+/bin/kill -USR1 $PID
+echo $?
+
+trap 'echo from chld' CHLD
+echo foo
+trap - CHLD
+
+(trap 'echo bye!; exit' EXIT; exit)
+
+(trap 'echo ouch!' HUP; /bin/kill -HUP $PID)
+echo $?
+
+(trap 'exit' USR1; trap 'echo from exit' EXIT; /bin/kill -USR1 $PID)
+
+trap 'echo caught XCPU!' XCPU
+set SAVED_PID $PID

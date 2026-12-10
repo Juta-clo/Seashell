@@ -4,7 +4,7 @@
 #include <fcntl.h>
 #include <termios.h>
 #include <unistd.h>
-#include <sys/signal.h>
+#include <limits.h>
 
 #include "linc.h"
 #include "linc/args.h"
@@ -40,6 +40,9 @@ typedef struct {
     bool continuing;
     bool returning;
     bool input;
+    bool interactive;
+    bool trapping;
+    bool exiting;
 
     int tty_fd;
     struct termios tio;
@@ -71,17 +74,7 @@ enum {
 
 extern shell_env env;
 extern char *script_file;
-extern linc_args opts[];
-
-extern volatile sig_atomic_t sigchld_caught;
-extern volatile sig_atomic_t sighup_caught;
-extern volatile sig_atomic_t sigint_caught;
-extern volatile sig_atomic_t sigxcpu_caught;
-
-void sigchld_handler(int);
-void sighup_handler(int);
-void sigint_handler(int);
-void sigxcpu_handler(int);
+extern linc_args sh_opts[];
 
 void ignore_job_ctrl_signals(void);
 void sig_restore(sigset_t *og_mask);

@@ -55,8 +55,8 @@ void shell_log_sink(const linc_log_ctx *ctx, void *_) {
     if (env.log_fd == -1)
         return;
 
-    if (opts[OPT_LOG_LEVEL].found) {
-        const char *level = opts[OPT_LOG_LEVEL].val_str;
+    if (sh_opts[OPT_LOG_LEVEL].found) {
+        const char *level = sh_opts[OPT_LOG_LEVEL].val_str;
 
         if (STREQ("info", level) && ctx->level != LINC_LOG_INFO)
             return;

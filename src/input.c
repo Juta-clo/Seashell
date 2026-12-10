@@ -72,6 +72,7 @@ typedef struct {
     int insert_mode;
     input_comp comp;
     input_hist hist;
+    bool reset;
 } input_editor;
 
 static Printty *pt = nullptr;
@@ -1311,9 +1312,7 @@ void input_reset_line_state(void) {
 
     linc_hda_delete(input.line, input.start_i, line_len());
     input.off = 0;
-
-    new_start_pos();
-    enter_mode_insert();
+    input.reset = true;
 }
 
 char *const *input_get_history(void) {
@@ -1339,10 +1338,14 @@ char *input_get_line(const char *prompt) {
 
     linc_hds_append(input.line, prompt);
     input.start_i = linc_hda_size(input.line) - 1;
-
-    input_on_new_line();
+    input.reset = true;
 
     while (true) {
+        if (input.reset) {
+            input.reset = false;
+            input_on_new_line();
+        }
+
         input_update(true);
 
         PrinttyEvent pev;

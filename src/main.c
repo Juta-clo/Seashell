@@ -8,7 +8,6 @@
 
 int main(int argc, char *const *argv) {
     env_init(argc, argv);
-    xatexit(seashell_at_exit);
     xatexit(input_deinit);
 
     ps_opts popts = {
@@ -17,23 +16,24 @@ int main(int argc, char *const *argv) {
         .alias = true,
     };
 
-    if (opts[OPT_INIT_CMD].found) {
-        char *cmd = opts[OPT_INIT_CMD].val_str;
+    if (sh_opts[OPT_INIT_CMD].found) {
+        char *cmd = sh_opts[OPT_INIT_CMD].val_str;
         shell_run(cmd, strlen(cmd), popts);
     }
 
-    if (opts[OPT_SCRIPT].found) {
-        char *script = opts[OPT_SCRIPT].val_str;
-        exit(shell_run(script, strlen(script), popts).val);
+    if (sh_opts[OPT_SCRIPT].found) {
+        char *script = sh_opts[OPT_SCRIPT].val_str;
+        seashell_exit(shell_run(script, strlen(script), popts).val);
     }
 
     if (script_file) {
         sh_status status = shell_run_file(script_file, popts, false);
-        exit(status.val);
+        seashell_exit(status.val);
     }
 
     popts.parse_all = false;
     popts.interactive = true;
+    env.interactive = true;
 
     while (true) {
         char *line;
@@ -49,7 +49,6 @@ int main(int argc, char *const *argv) {
         env.input = false;
 
         shell_run(line, strlen(line), popts);
-        process_signals();
 
         free(line);
         linc_string_free(&prompt);

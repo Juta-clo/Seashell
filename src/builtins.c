@@ -13,7 +13,7 @@
 
 #include "input.h"
 #include "shell.h"
-#include "sig_funcs.h"
+#include "sigs.h"
 #include "variable.h"
 #include "state.h"
 #include "jobs.h"
@@ -40,24 +40,9 @@ static void use_err_imp(const char *name, const char *fmt, ...) {
 }
 
 static int arg_to_sig(char *sig_arg) {
-    /* - just to be consistent */
-    if (STREQ("-HUP", sig_arg))   return SIGHUP;
-    if (STREQ("-INT", sig_arg))   return SIGINT;
-    if (STREQ("-QUIT", sig_arg))  return SIGQUIT;
-    if (STREQ("-KILL", sig_arg))  return SIGKILL;
-    if (STREQ("-USR1", sig_arg))  return SIGUSR1;
-    if (STREQ("-SEGV", sig_arg))  return SIGSEGV;
-    if (STREQ("-USR2", sig_arg))  return SIGUSR2;
-    if (STREQ("-PIPE", sig_arg))  return SIGPIPE;
-    if (STREQ("-ALRM", sig_arg))  return SIGALRM;
-    if (STREQ("-TERM", sig_arg))  return SIGTERM;
-    if (STREQ("-CHLD", sig_arg))  return SIGCHLD;
-    if (STREQ("-CONT", sig_arg))  return SIGCONT;
-    if (STREQ("-STOP", sig_arg))  return SIGSTOP;
-    if (STREQ("-TSTP", sig_arg))  return SIGTSTP;
-    if (STREQ("-TTIN", sig_arg))  return SIGTTIN;
-    if (STREQ("-TTOU", sig_arg))  return SIGTTOU;
-    if (STREQ("-WINCH", sig_arg)) return SIGWINCH;
+#define X(_name) if (STREQ(#_name, sig_arg)) return SIG##_name;
+    SIG_DATA
+#undef X
 
     return -1;
 }
@@ -179,9 +164,12 @@ static sh_status run_kill_builtin(int argc, char **argv, shell_env *env) {
     int sig = SIGTERM;
 
     if (signal_arg) {
-        sig = arg_to_sig(signal_arg);
+        if (signal_arg[0] == '\0')
+            use_err("bad signal argument");
+
+        sig = arg_to_sig(&signal_arg[1]);
         if (sig == -1)
-            use_err("unknown signal: %d", sig);
+            use_err("unknown signal: %s", signal_arg);
     }
 
     if (target_arg[0] == '%') {
@@ -244,11 +232,10 @@ static sh_status run_exit_builtin(int argc, char **argv, shell_env *_) {
             use_err("expected exit status, found '%s'", argv[1]);
     }
 
-    if (env.subsh)
-        _exit(status);
+    if (!env.subsh)
+        printf("exit\n");
 
-    printf("exit\n");
-    exit(status);
+    seashell_exit(status);
 
     ASSERT(false && "unexpected control flow");
     return STATUS_FAIL;
@@ -827,11 +814,10 @@ static sh_status run_read_builtin(int argc, char **argv, shell_env *env) {
     if (validate_argc(argv[0], argc, 1, -1) == -1)
         return STATUS_FAIL;
 
-    enum { READ_EOF, SHELL, PROMPT, OPT_MAX };
+    enum { READ_EOF, PROMPT, OPT_MAX };
 
     linc_args opts[] = {
         [READ_EOF] = OPTION(eof,    'z', ARG_NONE),
-        [SHELL]    = OPTION(shell,  's', ARG_NONE),
         [PROMPT]   = OPTION(prompt, 'p', ARG_REQ, ARG_STR),
         [OPT_MAX]  = {0}
     };
@@ -845,67 +831,19 @@ static sh_status run_read_builtin(int argc, char **argv, shell_env *env) {
     if (optind == argc)
         use_err("no variable specified");
 
-    char *line = nullptr;
+    if (!env->job_ctrl || env->subsh)
+        use_err("can't invoke shell here");
 
-    if (opts[SHELL].found) {
-        if (!env->job_ctrl || env->subsh)
-            use_err("can't invoke shell here");
+    env->input = true;
 
-        env->input = true;
+    char *line = input_get_line((opts[PROMPT].found)
+            ? opts[PROMPT].val_str
+            : "");
 
-        line = input_get_line((opts[PROMPT].found)
-                ? opts[PROMPT].val_str
-                : "");
+    env->input = false;
 
-        env->input = false;
-
-        if (!line)
-            use_err("failed to read line");
-    } else {
-        if (opts[PROMPT].found)
-            printf("%s", opts[PROMPT].val_str);
-
-        /* there is a small race here. we need to own reading */
-        sig_unblock(SIGINT);
-        sig_unblock(SIGHUP);
-        clearerr(stdin);
-
-        size_t n = 0;
-        char delim = (opts[READ_EOF].found) ? '\0' : '\n';
-
-        errno = 0;
-        ssize_t num_read = getdelim(&line, &n, delim, stdin);
-        bool interrupted = (errno == EINTR);
-
-        sig_block(SIGHUP);
-        sig_block(SIGINT);
-
-        if (interrupted) {
-            free(line);
-
-            if (sighup_caught) {
-                if (!env->subsh) {
-                    exit(EXIT_FAILURE);
-                } else {
-                    _exit(EXIT_FAILURE);
-                }
-            }
-
-            if (sigint_caught)
-                return (sh_status){ .intr = true, .val = SIGINT };
-
-            return STATUS_FAIL;
-        }
-
-        if (num_read == -1) {
-            free(line);
-            use_err("error or eof");
-        }
-
-        if (!opts[READ_EOF].found)
-            if (line[num_read - 1] == '\n')
-                line[num_read - 1] = '\0';
-    }
+    if (!line)
+        use_err("failed to read line");
 
     if (add_var(&env->vars, argv[optind], line, false, false) == -1) {
         free(line);
@@ -934,7 +872,11 @@ static sh_status run_exec_builtin(int argc, char **argv, shell_env *_) {
     if (optind == argc)
         return STATUS_SUCCESS;
 
-    seashell_at_exit();
+    if (env.job_ctrl)
+        job_hangup();
+
+    if (env.interactive && !sh_opts[OPT_CLEAN].found)
+        history_save(".sea_history");
 
     char *program = argv[optind];
 
@@ -954,31 +896,47 @@ static sh_status run_exec_builtin(int argc, char **argv, shell_env *_) {
     return STATUS_FAIL;
 }
 
+static sh_status run_trap_builtin(int argc, char **argv, shell_env *_) {
+    if (validate_argc(argv[0], argc, 2, -1) == -1)
+        return STATUS_FAIL;
+
+    for (int i = 2; i < argc; ++i) {
+        int trap;
+
+        if (STREQ("EXIT", argv[i])) {
+            trap = TRAP_EXIT;
+        } else {
+            trap = arg_to_sig(argv[i]);
+            if (trap == -1) {
+                use_err_imp(argv[0], "unknown signal: %s", argv[i]);
+                continue;
+            }
+        }
+
+        /* Note: this also initializes the linc string */
+        linc_string_free(&sh_traps[trap].trap);
+
+        if (STREQ("-", argv[1])) {
+            if (sh_traps[trap].has_trap) {
+                sh_traps[trap].has_trap = false;
+                sig_set_handler(trap, sh_traps[trap].ohandler);
+            }
+        } else {
+            linc_string_append(&sh_traps[trap].trap, argv[1]);
+            sh_traps[trap].has_trap = true;
+
+            if (trap < NSIG_MAX)
+                sh_traps[trap].ohandler = sig_set_handler(trap, signal_handler);
+        }
+    }
+
+    return STATUS_SUCCESS;
+}
+
 static sh_builtin builtins[BUILTIN_COUNT] = {
-    { .name = "exit", .func = run_exit_builtin },
-    { .name = "cd", .func = run_cd_builtin },
-    { .name = "export", .func = run_export_builtin },
-    { .name = "vars", .func = run_vars_builtin },
-    { .name = "jobs", .func = run_jobs_builtin },
-    { .name = "kill", .func = run_kill_builtin },
-    { .name = "fg", .func = run_fg_builtin },
-    { .name = "bg", .func = run_bg_builtin },
-    { .name = "set", .func = run_set_builtin },
-    { .name = "unset", .func = run_unset_builtin },
-    { .name = "alias", .func = run_alias_builtin },
-    { .name = "unalias", .func = run_unalias_builtin },
-    { .name = "break", .func = run_break_builtin },
-    { .name = "continue", .func = run_continue_builtin },
-    { .name = "return", .func = run_return_builtin },
-    { .name = "source", .func = run_source_builtin },
-    { .name = "wait", .func = run_wait_builtin },
-    { .name = "true", .func = run_true_builtin },
-    { .name = "false", .func = run_false_builtin },
-    { .name = "ulimit", .func = run_ulimit_builtin },
-    { .name = "umask", .func = run_umask_builtin },
-    { .name = "history", .func = run_history_builtin },
-    { .name = "read", .func = run_read_builtin },
-    { .name = "exec", .func = run_exec_builtin },
+#define X(_name) { .name = #_name, .func = run_##_name##_builtin },
+    BUILTIN_DATA
+#undef X
 };
 
 sh_builtin *get_builtin(const char *arg) {

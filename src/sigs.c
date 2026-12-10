@@ -3,7 +3,17 @@
 #include "linc/xsys.h"
 #include "state.h" // IWYU pragma: keep
 #include "utils.h"
-#include "sig_funcs.h"
+#include "sigs.h"
+
+sh_sig sh_traps[NSIG_MAX + 1] = {
+#define X(_name) [SIG##_name] = { .str = (#_name) },
+    SIG_DATA
+#undef X
+};
+
+void signal_handler(int sig) {
+    sh_traps[sig].caught = true;
+}
 
 bool sig_is_pending(int sig) {
     sigset_t set;

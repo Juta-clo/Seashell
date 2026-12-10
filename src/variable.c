@@ -36,6 +36,9 @@ int add_var(map_t *vars, char *key, char *value, bool export, bool param) {
     if (!verify_key(key, param))
         return -1;
 
+    if (STREQ("PID", key))
+        value = int_to_str(getpid());
+
     sh_var *var = lookup_var(vars, key);
     if (var)
         free(var->value);

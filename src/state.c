@@ -16,7 +16,7 @@
 #include "variable.h"
 #include "map.h"
 #include "state.h"
-#include "sig_funcs.h"
+#include "sigs.h"
 #include "utils.h"
 
 #define ALIAS_MAX 4096
@@ -25,7 +25,7 @@
 shell_env env = {0};
 char *script_file = nullptr;
 
-linc_args opts[] = {
+linc_args sh_opts[] = {
     [OPT_LOG_FD] =    OPTION(log-fd,       'r', ARG_REQ, ARG_INT),
     [OPT_LOG_FILE] =  OPTION(log-file,     'l', ARG_REQ, ARG_STR),
     [OPT_LOG_LEVEL] = OPTION(log-level,    't', ARG_REQ, ARG_STR),
@@ -36,13 +36,8 @@ linc_args opts[] = {
     [OPT_MAX] = {0}
 };
 
-volatile sig_atomic_t sigchld_caught = false;
-volatile sig_atomic_t sighup_caught = false;
-volatile sig_atomic_t sigint_caught = false;
-volatile sig_atomic_t sigxcpu_caught = false;
-
 void linc_init(int argc, char *const *argv) {
-    if (linc_args_parse(argc, argv, opts, 0) == -1)
+    if (linc_args_parse(argc, argv, sh_opts, 0) == -1)
         exit(EXIT_FAILURE);
 
     env.shell_fatal = (linc_fatal_target){ .handler = shell_fatal_handler };
@@ -52,11 +47,6 @@ void linc_init(int argc, char *const *argv) {
     linc_fatal_set_target(env.shell_fatal);
     linc_log_set_default(env.shell_log);
 }
-
-void sigchld_handler(int _) { sigchld_caught = true; }
-void sighup_handler(int _) { sighup_caught = true; }
-void sigint_handler(int _) { sigint_caught = true; }
-void sigxcpu_handler(int _) { sigxcpu_caught = true; }
 
 void sig_restore(sigset_t *og_mask) {
     xsigprocmask(SIG_SETMASK, og_mask, nullptr);
@@ -73,6 +63,7 @@ void sig_restore(sigset_t *og_mask) {
     sig_set_handler(SIGCHLD, SIG_DFL);
     sig_set_handler(SIGHUP, SIG_DFL);
     sig_set_handler(SIGINT, SIG_DFL);
+    sig_set_handler(SIGXCPU, SIG_DFL);
 }
 
 void ignore_job_ctrl_signals(void) {
@@ -82,15 +73,15 @@ void ignore_job_ctrl_signals(void) {
 }
 
 static void sig_init(void) {
-    sig_set_handler(SIGTTOU, SIG_IGN);
-    sig_set_handler(SIGTTIN, SIG_IGN);
-    sig_set_handler(SIGTSTP, SIG_IGN);
+    ignore_job_ctrl_signals();
+
     sig_set_handler(SIGQUIT, SIG_IGN);
     sig_set_handler(SIGTERM, SIG_IGN);
 
-    sig_set_handler(SIGCHLD, sigchld_handler);
-    sig_set_handler(SIGHUP, sighup_handler);
-    sig_set_handler(SIGINT, sigint_handler);
+    sig_set_handler(SIGCHLD, signal_handler);
+    sig_set_handler(SIGHUP, signal_handler);
+    sig_set_handler(SIGINT, signal_handler);
+    sig_set_handler(SIGXCPU, signal_handler);
 
     env.og_mask = sig_block(SIGCHLD);
     sig_block(SIGHUP);
@@ -101,12 +92,12 @@ static void log_init(void) {
 #define LOG_FILE_OPTS (O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC)
     env.log_fd = -1;
 
-    if (opts[OPT_LOG_FD].found) {
-        int logfd = opts[OPT_LOG_FD].val_int;
+    if (sh_opts[OPT_LOG_FD].found) {
+        int logfd = sh_opts[OPT_LOG_FD].val_int;
         env.log_fd = fd_move(logfd, STATE_FD_LOG,
                 FD_MOVE_CLOEXEC | FD_MOVE_EXACT);
-    } else if (opts[OPT_LOG_FILE].found) {
-        int logfd = open(opts[OPT_LOG_FILE].val_str, LOG_FILE_OPTS, 0666);
+    } else if (sh_opts[OPT_LOG_FILE].found) {
+        int logfd = open(sh_opts[OPT_LOG_FILE].val_str, LOG_FILE_OPTS, 0666);
         if (logfd == -1) {
             perror("Failed to open log file");
             exit(EXIT_FAILURE);
@@ -137,11 +128,11 @@ static void var_init(void) {
     }
 
     char cwd_buf[PATH_MAX];
-
     if (getcwd(cwd_buf, PATH_MAX))
         add_var(&env.vars, "PWD", cwd_buf, false, false);
 
     add_var(&env.vars, "?", "0", false, false);
+    add_var(&env.vars, "PID", nullptr, false, false);
 }
 
 sh_frame *push_frame(void) {
@@ -181,7 +172,7 @@ void env_init(int argc, char *const *argv) {
 
     script_file = argv[optind];
 
-    if (!opts[OPT_SCRIPT].found && argv[optind] == nullptr)
+    if (!sh_opts[OPT_SCRIPT].found && argv[optind] == nullptr)
         env.job_ctrl = true;
 
     if (env.job_ctrl) {
@@ -191,7 +182,7 @@ void env_init(int argc, char *const *argv) {
 
         linc_string data = {0};
 
-        if (!opts[OPT_CLEAN].found) {
+        if (!sh_opts[OPT_CLEAN].found) {
             int fd = open_sea_file(".sea_history", O_RDONLY, 0);
             if (fd != -1) {
                 read_to_eof(fd, &data);
@@ -201,13 +192,11 @@ void env_init(int argc, char *const *argv) {
 
         input_init(STATE_FD_TTY, data.cstr);
         input_set_suspend_mask(env.og_mask);
-        input_sig_cb = process_signals;
+        input_sig_cb = on_input_sig;
         linc_string_free(&data);
-
-        sig_set_handler(SIGXCPU, sigxcpu_handler);
     }
 
-    if (!opts[OPT_CLEAN].found)
+    if (!sh_opts[OPT_CLEAN].found)
         config_init();
 
     LOG_INFO("seashell PID(%d)", getpid());

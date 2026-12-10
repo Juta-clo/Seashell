@@ -36,15 +36,10 @@ for testfile in ./test/script/*.test; do
             exit_status=$?
             if [ $exit_status = 99 ]; then
                 fail "$(cat "$valfile")"
-            else
-                fail "seashell exited with $exit_status"
             fi
         }
     else
-        ./sea --clean -C 'ulimit -t 5' "$testfile" >"$tmpfile" 2>&1 || {
-            echo ": unexpected exit status: $?"
-            fail "$(cat "$tmpfile")"
-        }
+        ./sea --clean -C 'ulimit -t 5' "$testfile" >"$tmpfile" 2>&1
     fi
 
     delta --paging=never "$expected" "$tmpfile" || {

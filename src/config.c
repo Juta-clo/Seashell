@@ -14,6 +14,9 @@ void config_get_prompt(linc_string *prompt) {
         return;
     }
 
+    int saved_log_fd = env.log_fd;
+    env.log_fd = -1;
+
     int saved_status =  get_last_status();
     int rfd;
     ps_opts opts = { .print_err = true };
@@ -27,6 +30,8 @@ void config_get_prompt(linc_string *prompt) {
         printf("\n");
 
     update_status_variable(saved_status);
+
+    env.log_fd = saved_log_fd;
 }
 
 void config_init(void) {
@@ -38,8 +43,8 @@ void config_init(void) {
         .alias = true
     };
 
-    if (opts[OPT_CONFIG].found) {
-        shell_run_file(opts[OPT_CONFIG].val_str, popts, false);
+    if (sh_opts[OPT_CONFIG].found) {
+        shell_run_file(sh_opts[OPT_CONFIG].val_str, popts, false);
     } else {
         char *config = make_sea_file(".searc");
         shell_run_file(config, popts, true);

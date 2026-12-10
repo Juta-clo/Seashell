@@ -12,6 +12,7 @@
 #include "linc/string.h"
 #include "linc/xsys.h"
 
+#include "shell.h"
 #include "state.h"
 #include "utils.h"
 
@@ -44,11 +45,7 @@ void fatal_imp(const char *fmt, ...) {
         va_end(va);
     }
 
-    if (env.subsh) {
-        _exit(EXIT_FAILURE);
-    } else {
-        exit(EXIT_FAILURE);
-    }
+    seashell_exit(EXIT_FAILURE);
 }
 
 void assert_bool_imp(linc_site site, ...) {
