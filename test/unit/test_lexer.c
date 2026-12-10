@@ -1003,6 +1003,28 @@ TEST(lexer, special_word_not_classified_if_multiple_parts) {
     validate("i'f'", &exp);
 }
 
+TEST(lexer, newline_ending_comment_is_preserved) {
+    da_tok exp = TOKS(
+        OP(LX_TOK_PIPE, I(0), N(1)),
+        OP(LX_TOK_NL,   I(11), N(1)),
+        OP(LX_TOK_PIPE, I(12), N(1)),
+    );
+
+    validate("| # comment\n|", &exp);
+}
+
+TEST(lexer, leading_and_trailing_newlines_are_preserved) {
+    da_tok exp = TOKS(
+        OP(LX_TOK_NL,   I(0), N(1)),
+        OP(LX_TOK_NL,   I(1), N(1)),
+        OP(LX_TOK_PIPE, I(2), N(1)),
+        OP(LX_TOK_NL,   I(3), N(1)),
+        OP(LX_TOK_NL,   I(4), N(1)),
+    );
+
+    validate("\n\n|\n\n", &exp);
+}
+
 /************ Test runner ************/
 
 TEST_GROUP_RUNNER(lexer) {
@@ -1084,4 +1106,6 @@ TEST_GROUP_RUNNER(lexer) {
     RUN_TEST_CASE(lexer, left_and_right_brace_operators);
     RUN_TEST_CASE(lexer, special_words_are_is_classified);
     RUN_TEST_CASE(lexer, special_word_not_classified_if_multiple_parts);
+    RUN_TEST_CASE(lexer, newline_ending_comment_is_preserved);
+    RUN_TEST_CASE(lexer, leading_and_trailing_newlines_are_preserved);
 }

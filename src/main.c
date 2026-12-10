@@ -13,6 +13,7 @@ int main(int argc, char *const *argv) {
 
     ps_opts popts = {
         .print_err = true,
+        .parse_all = true,
         .alias = true,
     };
 
@@ -30,6 +31,9 @@ int main(int argc, char *const *argv) {
         sh_status status = shell_run_file(script_file, popts, false);
         exit(status.val);
     }
+
+    popts.parse_all = false;
+    popts.interactive = true;
 
     while (true) {
         char *line;

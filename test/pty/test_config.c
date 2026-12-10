@@ -300,7 +300,7 @@ TEST(config, alias_with_recursive_expansion) {
     vt_send_str("p\n");
     assert_term(2, PROMPT_LEN,
         PROMPT "p",
-        "sea: parse error on recursive alias expansion",
+        "sea: parse error near 'p'",
         PROMPT
     );
 }

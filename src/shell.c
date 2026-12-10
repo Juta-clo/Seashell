@@ -1194,6 +1194,8 @@ sh_status shell_run_file(const char *path, ps_opts popts, bool silent) {
     read_to_eof(fd, &file_content);
     xclose(fd);
 
+    popts.file = path;
+
     sh_status out = shell_run(file_content.cstr, file_content.len, popts);
     linc_string_free(&file_content);
 

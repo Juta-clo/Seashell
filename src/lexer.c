@@ -360,10 +360,11 @@ static int tokenize(const char *cmd, size_t n, da_tok *toks, int *closing_i) {
                 scan.comment_pending = true;
 
             if (scan.comment_pending) {
-                if (*scan.cur_ch == '\n')
+                if (scan.kind == LX_TOK_NL) {
                     scan.comment_pending = false;
-
-                continue;
+                } else {
+                    continue;
+                }
             }
 
             if (*scan.cur_ch == '"') {
@@ -390,9 +391,6 @@ static int tokenize(const char *cmd, size_t n, da_tok *toks, int *closing_i) {
                     break;
 
                 handle_single_quote(&scan);
-            } else if (scan.kind == LX_TOK_NL) {
-                try_end_part(&scan);
-                try_end_tok(&scan, LX_TOK_SPACE);
             } else if (*scan.cur_ch == ' ' || *scan.cur_ch == '\t') {
                 try_end_part(&scan);
                 try_end_tok(&scan, LX_TOK_SPACE);

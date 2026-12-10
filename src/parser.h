@@ -205,6 +205,8 @@ struct ps_opts {
     bool alias;
     bool cont_on_err;
     bool parse_all;
+    bool interactive;
+    const char *file;
 };
 
 typedef struct {
@@ -216,6 +218,7 @@ typedef struct {
     da_tok err_toks;
     /* internal use */
     ps_ast *ast;
+    int line_n;
 } ps_parse;
 
 void ast_ref(ps_ast *ast);

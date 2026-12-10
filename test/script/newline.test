@@ -1,0 +1,55 @@
+echo foo
+echo bar
+echo bee # comment
+echo baz
+
+if true {
+    echo -n hello' '
+}
+
+echo world!
+
+switch boo {
+# No semi-colons
+case foo
+    echo foo!
+
+# No newlines
+case bar; echo bar!
+
+# Multiple newlines
+case boo
+
+    echo boo!
+
+# Semi-colon and newline
+case bee;
+    echo bee!
+
+# Parse error: case baz;;(echo hi)
+}
+
+for i in a b c {
+    echo -n $i
+}
+
+echo
+
+{ echo hi } # no semi-colon required
+
+(echo -n foo &&
+    echo bar) |
+        wc -c
+
+if
+    true
+{
+    echo true!
+}
+
+foo()
+{
+    echo foo!
+}
+
+foo

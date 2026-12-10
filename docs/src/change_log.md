@@ -68,13 +68,12 @@ highlighting and persistent history.
 
 **WIP**
 
-- [ ] Make parser report the line when a syntax error is detected
-- [ ] Newlines should contexually replace semicolons
 - [ ] Traps (atexit()/signal handlers)
-
 - [ ] Remove Linc dependency
 - [ ] Fix Printty bug, doesn't check `start_timerfd()` failure
 
+- [ ] Ast parse tree dump builtin; node callback plus depth tracking?
+- [ ] Parser should take ownership of lexer tokens
 - [ ] Rewrite the pty test harness in Rust
 - [ ] Support multiple virtual terminal api backends
 - [ ] Decouple test running from debugging `./pty_test || ./pty_debug latest`

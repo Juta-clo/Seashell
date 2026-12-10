@@ -42,7 +42,7 @@ for testfile in ./test/script/*.test; do
         }
     else
         ./sea --clean -C 'ulimit -t 5' "$testfile" >"$tmpfile" 2>&1 || {
-            echo "unexpected exit status: $?"
+            echo ": unexpected exit status: $?"
             fail "$(cat "$tmpfile")"
         }
     fi
