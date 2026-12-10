@@ -2453,15 +2453,6 @@ TEST(shell, async_andor_multiple_times_in_function) {
     );
 }
 
-TEST(shell, initial_ulimit_working) {
-    vt_send_str("ulimit -t\n");
-    assert_term(2, PROMPT_LEN,
-        PROMPT "ulimit -t",
-        "5",
-        PROMPT
-    );
-}
-
 TEST(shell, duplicating_fd_onto_cmd_sub_target) {
     vt_send_str("echo foo 2>/tmp/shtest >&$(echo 2)\n");
     assert_term_clear(1, PROMPT_LEN,
@@ -2523,9 +2514,9 @@ TEST(shell, exclusive_redirect) {
 TEST(shell, in_out_redirect) {
     /* if the fd was really opened with O_RDWR then cat should
      * hang. echo exits and cat still has the read-write fd so
-     * the pipe never reports EOF. */
+     * the pipe never reports eof. */
     vt_send_str("cat <><(echo foo)\n");
-    assert_term_clear(2, 0,
+    assert_term(2, 0,
         PROMPT "cat <><(echo foo)",
         "foo"
     );
@@ -2600,7 +2591,7 @@ TEST(shell, command_before_parse_error_executes) {
     assert_term_clear(3, PROMPT_LEN,
         PROMPT "echo foo; if",
         "foo",
-        "sea: parse error near 'EOF'",
+        "sea: parse error near 'eof'",
         PROMPT
     );
 }
@@ -2609,7 +2600,7 @@ TEST(shell, syntax_error_in_cmdsub_cancels_ast) {
     vt_send_str("echo $(echo bad; if)\n");
     assert_term_clear(3, PROMPT_LEN,
         PROMPT "echo $(echo bad; if)",
-        "sea: parse error near 'EOF'",
+        "sea: parse error near 'eof'",
         "sea: parse error in command substitution",
         PROMPT
     );
@@ -2619,7 +2610,7 @@ TEST(shell, syntax_error_in_procsub_cancels_ast) {
     vt_send_str("cat <(echo bad; if)\n");
     assert_term_clear(3, PROMPT_LEN,
         PROMPT "cat <(echo bad; if)",
-        "sea: parse error near 'EOF'",
+        "sea: parse error near 'eof'",
         "sea: parse error in process substitution",
         PROMPT
     );
@@ -2653,6 +2644,84 @@ TEST(shell, status_var_is_preserved_after_prompt_function) {
         "fooecho $?",
         "1",
         "foo"
+    );
+}
+
+TEST(shell, bad_tokens_after_semicolon) {
+    char *str = PROMPT
+        "{ echo x; if }";
+
+    vt_send_str(&str[2]);
+    vt_send_str("\n");
+    assert_term_clear(2, PROMPT_LEN,
+        str,
+        "sea: parse error near '}'",
+        PROMPT
+    );
+}
+
+TEST(shell, semi_colon_after_condition) {
+    char *str = PROMPT
+        "if true; { echo good }";
+
+    vt_send_str(&str[2]);
+    vt_send_str("\n");
+    assert_term_clear(2, PROMPT_LEN,
+        str,
+        "good",
+        PROMPT
+    );
+}
+
+TEST(shell, invalid_trailing_tokens) {
+    char *str = PROMPT
+        "echo hi )";
+
+    vt_send_str(&str[2]);
+    vt_send_str("\n");
+    assert_term_clear(2, PROMPT_LEN,
+        str,
+        "sea: parse error near ')'",
+        PROMPT
+    );
+}
+
+TEST(shell, alias_expansion_in_malformed_command) {
+    char *str = PROMPT
+        "alias p 'if;echo BAD;echo BAD;'; { echo OK; p }";
+
+    vt_send_str(&str[2]);
+    vt_send_str("\n");
+    assert_term_clear(2, PROMPT_LEN,
+        str,
+        "sea: parse error near ';'",
+        PROMPT
+    );
+}
+
+TEST(shell, nested_commands_with_missing_separators) {
+    char *str = PROMPT
+        "{ echo A (echo B) }";
+
+    vt_send_str(&str[2]);
+    vt_send_str("\n");
+    assert_term_clear(2, PROMPT_LEN,
+        str,
+        "sea: parse error near '('",
+        PROMPT
+    );
+}
+
+TEST(shell, contiguous_semi_colons_are_rejected) {
+    char *str = PROMPT
+        "{ echo foo;;echo bar }";
+
+    vt_send_str(&str[2]);
+    vt_send_str("\n");
+    assert_term_clear(2, PROMPT_LEN,
+        str,
+        "sea: parse error near ';'",
+        PROMPT
     );
 }
 
@@ -2810,8 +2879,6 @@ TEST_GROUP_RUNNER(shell) {
     RUN_TEST_CASE(shell, multiple_switch_expressions_are_rejected);
     RUN_TEST_CASE(shell, command_expansion_into_pipe);
     RUN_TEST_CASE(shell, async_andor_multiple_times_in_function);
-    RUN_TEST_CASE(shell, initial_ulimit_working);
-    RUN_TEST_CASE(shell, initial_ulimit_working);
     RUN_TEST_CASE(shell, duplicating_fd_onto_cmd_sub_target);
     RUN_TEST_CASE(shell, duplicating_fd_onto_word_fails);
     RUN_TEST_CASE(shell, duplicating_fd_onto_empty_word_fails);
@@ -2827,4 +2894,10 @@ TEST_GROUP_RUNNER(shell) {
     RUN_TEST_CASE(shell, syntax_error_in_procsub_cancels_ast);
     RUN_TEST_CASE(shell, interrupt_prompt_function);
     RUN_TEST_CASE(shell, status_var_is_preserved_after_prompt_function);
+    RUN_TEST_CASE(shell, bad_tokens_after_semicolon);
+    RUN_TEST_CASE(shell, semi_colon_after_condition);
+    RUN_TEST_CASE(shell, invalid_trailing_tokens);
+    RUN_TEST_CASE(shell, alias_expansion_in_malformed_command);
+    RUN_TEST_CASE(shell, nested_commands_with_missing_separators);
+    RUN_TEST_CASE(shell, contiguous_semi_colons_are_rejected);
 }

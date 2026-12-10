@@ -5,23 +5,13 @@
 
 #include "linc/array.h"
 
-typedef enum {
-    LX_SP_NONE,
-    LX_SP_SIMPLE,
-    LX_SP_IF,
-    LX_SP_ELSE,
-    LX_SP_WHILE,
-    LX_SP_NEGATE,
-    LX_SP_FOR,
-    LX_SP_SWITCH,
-    LX_SP_CASE,
-    LX_SP_IN,
-} lx_special;
+#define LXSET(...) \
+    (int[]){ __VA_ARGS__, LX_SP_END }
 
 typedef enum {
     LX_TOK_BEGIN,
     /* redirs */
-    LX_TOK_RDR_IN,
+    LX_TOK_RDR_IN = LX_TOK_BEGIN,
     LX_TOK_RDR_OUT,
     LX_TOK_FD_IN,
     LX_TOK_FD_OUT,
@@ -41,12 +31,28 @@ typedef enum {
     LX_TOK_RBRACE,
     LX_TOK_WORD,
     LX_TOK_UNKNOWN,
+    LX_TOK_NL,
     LX_TOK_EOF,
     LX_TOK_CMD_SUB,
     LX_TOK_PROC_SUB,
     LX_TOK_SPACE,
     LX_TOK_END,
 } lx_kind;
+
+typedef enum {
+    LX_SP_BEGIN = LX_TOK_END,
+    LX_SP_NONE = LX_SP_BEGIN,
+    LX_SP_SIMPLE,
+    LX_SP_IF,
+    LX_SP_ELSE,
+    LX_SP_WHILE,
+    LX_SP_NEGATE,
+    LX_SP_FOR,
+    LX_SP_SWITCH,
+    LX_SP_CASE,
+    LX_SP_IN,
+    LX_SP_END,
+} lx_special;
 
 typedef enum {
     LX_Q_SINGLE,

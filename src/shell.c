@@ -73,7 +73,6 @@ char *make_word_str(ps_word *word) {
         }
     }
 
-
     char *word_str = xstrdup(out.cstr);
     linc_string_free(&out);
     return word_str;

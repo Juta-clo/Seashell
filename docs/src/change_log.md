@@ -30,6 +30,11 @@ eventaully.
 - Use `let` instead of set, reduce negative POSIX knowledge transfer
 - Try to abide by 0 negative knowledge transfer from posix shells?
 - How shall we implement fuzz testing?
+- Reference bash's tilde, redir, dollar-at-star, func, tests
+- Adopt similar script test behaviour as bash's `.sub` pattern
+- Add a flag to the last lexer token, delim?
+- Parser owns error tokens?
+- Recursively parse command/proc substitutions?
 
 ### 0.5.0 - Input
 
@@ -53,7 +58,6 @@ eventaully.
 
 - [ ] Make `sea`, `Printty` and tests ISO C99 + POSIX.1-2008 portable
 - [ ] Remove `Printty`s `unibilium` dependency by passing sequence data
-- [ ] Remove the `Linc` dependency
 - [ ] `args.c` can be implemented inside `sea` then exposed as a builtin
 
 ### 0.2.0 Language
@@ -64,18 +68,13 @@ highlighting and persistent history.
 
 **WIP**
 
-- [ ] Recursively parse command/proc substitutions?
-- [ ] Parser owns error tokens?
-- [ ] Parser owns lex toks; can parse after error; parse one top level list;
-      terporarily remove input modules parser knowledge
-- [ ] Parse code line by line, not file by file so aliases on diff lines work
 - [ ] Make parser report the line when a syntax error is detected
 - [ ] Newlines should contexually replace semicolons
 - [ ] Traps (atexit()/signal handlers)
+
+- [ ] Remove Linc dependency
 - [ ] Fix Printty bug, doesn't check `start_timerfd()` failure
 
-- [ ] Reference bash's tilde, redir, dollar-at-star, func, tests
-- [ ] Adopt similar script test behaviour as bash's `.sub` pattern
 - [ ] Rewrite the pty test harness in Rust
 - [ ] Support multiple virtual terminal api backends
 - [ ] Decouple test running from debugging `./pty_test || ./pty_debug latest`
@@ -87,10 +86,9 @@ highlighting and persistent history.
 - [ ] Make case statements only expand when checking
 - [ ] Fix read builtin signal race
 - [ ] Make test file for read and history builtins
-- [ ] only expand ~ if its a single path component
 - [ ] /\[TAB\] is busted again
 - [ ] completion with variable expansion is bugged.
-- [ ] ~ should should be expanded more smartly
+- [ ] ~ should should be expanded more smartly; reference bash tests
 
 **Shell language and scripting**
 

@@ -103,7 +103,7 @@ bee
 foo
 foo
 exec: No such file or directory: /non/existant
-sea: parse error near 'EOF'
+sea: parse error near 'eof'
 sea: parse error in command substitution
 status=1
 foo

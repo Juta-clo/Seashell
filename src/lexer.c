@@ -26,10 +26,11 @@ typedef struct {
     bool word_active;
 } lx_scan;
 
-#define TOK_ENT(_kind, _str, _redir, _delim) \
+#define TOK_ENT(_kind, _str, _rend_str, _redir, _delim) \
     [_kind] = { \
         .kind = (_kind), \
         .str = (_str), \
+        .rend_str = (_rend_str), \
         .len = sizeof(_str) - 1, \
         .delim = (_delim), \
         .redir = (_redir) \
@@ -39,6 +40,7 @@ typedef struct {
     [_kind] = { \
         .kind = (_kind), \
         .str = (_str), \
+        .rend_str = (_str), \
         .len = sizeof(_str) - 1, \
         .delim = true, \
         .redir = true, \
@@ -46,11 +48,12 @@ typedef struct {
     }
 
 #define TOK_SHELL(_kind, _str) \
-    TOK_ENT(_kind, _str, false, true)
+    TOK_ENT(_kind, _str, _str, false, true)
 
 [[maybe_unused]] const static struct {
     lx_kind kind;
     char *str;
+    char *rend_str;
     size_t len;
     bool delim;
     bool redir;
@@ -72,17 +75,18 @@ typedef struct {
     TOK_SHELL(LX_TOK_LBRACE, "{"),
     TOK_SHELL(LX_TOK_RBRACE, "}"),
     TOK_SHELL(LX_TOK_SEMI,   ";"),
-    TOK_ENT(LX_TOK_CMD_SUB,  "$(",        false, false),
-    TOK_ENT(LX_TOK_PROC_SUB, "<(",        false, false),
-    TOK_ENT(LX_TOK_IO_NUM,   "IO-NUMBER", false, false),
-    TOK_ENT(LX_TOK_WORD,     "WORD",      false, false),
-    TOK_ENT(LX_TOK_UNKNOWN,  "UNKNOWN",   false, false),
-    TOK_ENT(LX_TOK_EOF,      "EOF",       false, false),
-    TOK_ENT(LX_TOK_SPACE,    "SPACE",     false, true),
+    TOK_ENT(LX_TOK_CMD_SUB,  "$(",      "$(",      false, false),
+    TOK_ENT(LX_TOK_PROC_SUB, "<(",      "$<",      false, false),
+    TOK_ENT(LX_TOK_IO_NUM,   "io",      "io",      false, false),
+    TOK_ENT(LX_TOK_WORD,     "word",    "word",    false, false),
+    TOK_ENT(LX_TOK_UNKNOWN,  "unknown", "unknown", false, false),
+    TOK_ENT(LX_TOK_EOF,      "eof",     "eof",     false, false),
+    TOK_ENT(LX_TOK_NL,       "\n",      "\\n",     false, true),
+    TOK_ENT(LX_TOK_SPACE,    " ",       "SPACE",   false, true),
 };
 
 char *lx_tok_str(lx_kind kind) {
-    return tok_ents[kind].str;
+    return tok_ents[kind].rend_str;
 }
 
 int lx_rdr_def_io(lx_kind kind) {
@@ -138,7 +142,7 @@ static lx_kind get_kind(const char *cur_char, bool last) {
         }
     }
 
-    for (int i = LX_TOK_BEGIN + 1; i < LX_TOK_END; ++i) {
+    for (int i = LX_TOK_BEGIN; i < LX_TOK_END; ++i) {
         if (tok_ents[i].len != 1)
             continue;
         if (strncmp(tok_ents[i].str, cur_char, 1) == 0)
@@ -199,8 +203,10 @@ static void classify_word(lx_tok *word) {
 
     lx_part *part = &word->parts.data[0];
 
-    if (word->parts.size > 1 || part->quote != LX_Q_NONE)
+    if (word->parts.size > 1 || part->quote != LX_Q_NONE) {
+        word->spec = LX_SP_NONE;
         return;
+    }
 
     char *endptr;
     strtol(word->parts.data[0].raw, &endptr, 10);
@@ -384,7 +390,10 @@ static int tokenize(const char *cmd, size_t n, da_tok *toks, int *closing_i) {
                     break;
 
                 handle_single_quote(&scan);
-            } else if (*scan.cur_ch == ' ' || *scan.cur_ch == '\n') {
+            } else if (scan.kind == LX_TOK_NL) {
+                try_end_part(&scan);
+                try_end_tok(&scan, LX_TOK_SPACE);
+            } else if (*scan.cur_ch == ' ' || *scan.cur_ch == '\t') {
                 try_end_part(&scan);
                 try_end_tok(&scan, LX_TOK_SPACE);
             } else if(*scan.cur_ch == '\\') {
