@@ -10,7 +10,7 @@ int main(int argc, char *const *argv) {
     env_init(argc, argv);
     xatexit(input_deinit);
 
-    ps_opts popts = {
+    ps_opt popts = {
         .print_err = true,
         .parse_all = true,
         .alias = true,

@@ -8,6 +8,11 @@ eventaully.
 
 ### Scratch
 
+- Use non private range fd, instead of just 0,1,2 for main shell redirects?
+- Next: `lx_part lex_part(lx_lex *l)`
+- lx_next() can return the token type as a convenience
+- closing_i dissapears, just lex tokens until paren depth = 0
+- De-duplicate copy_word functions (remove ps_word/segment?)
 - Xmake completion integration
 - Test harness should optionally ignore text with shadow attributes
 - Make () and {} consistent accross subs and funcs and other compounds
@@ -54,12 +59,18 @@ eventaully.
 - [ ] `umask` should accept symbolic input not just output it
 - [ ] `cd` should support a saved last current working directory
 - [ ] Active job concept for job control builtins
+- [ ] Simplify or use xmacros for ulimit builtin
 
 ### 0.3.0 - Portability
 
 - [ ] Make `sea`, `Printty` and tests ISO C99 + POSIX.1-2008 portable
 - [ ] Remove `Printty`s `unibilium` dependency by passing sequence data
 - [ ] `args.c` can be implemented inside `sea` then exposed as a builtin
+- [ ] Remove Linc dependency
+- [ ] Rewrite the pty test harness in Rust
+- [ ] Support multiple virtual terminal api backends
+- [ ] Decouple test running from debugging `./pty_test || ./pty_debug latest`
+- [ ] Fix Printty bug, doesn't check `start_timerfd()` failure
 
 ### 0.2.0 Language
 
@@ -70,23 +81,17 @@ highlighting and persistent history.
 **WIP**
 
 - [ ] Here document support `<<`
-- [ ] Simplify or use xmacros for ulimit builtin
-- [ ] Remove Linc dependency
+- [ ] Proper Arrays
+- [ ] Expressions; expansion token type; separate RD expression parser
+
+- [ ] Make test file for read and history builtins
 - [ ] Ast parse tree dump builtin; node callback plus depth tracking?
 - [ ] Parser should take ownership of lexer tokens
-- [ ] Rewrite the pty test harness in Rust
-- [ ] Support multiple virtual terminal api backends
-- [ ] Decouple test running from debugging `./pty_test || ./pty_debug latest`
 - [ ] Merge config.c & shell.c, and jobs.c and wait_stat.c
-- [ ] Arrays
-- [ ] Expressions; expansion token type; separate RD expression parser
 - [ ] Make case statements only expand when checking
-- [ ] Fix read builtin signal race
-- [ ] Make test file for read and history builtins
 - [ ] /\[TAB\] is busted again
 - [ ] completion with variable expansion is bugged.
 - [ ] ~ should should be expanded more smartly; reference bash tests
-- [ ] Fix Printty bug, doesn't check `start_timerfd()` failure
 
 **Shell language and scripting**
 
@@ -102,6 +107,7 @@ highlighting and persistent history.
 - [x] Recursive shell functions with positional parameters
 - [x] Pipeline negation (`!`)
 - [x] Compound statements executing in the main shell
+- [x] Contexual newline parsing
 
 **Expansion**
 
@@ -121,8 +127,8 @@ highlighting and persistent history.
 
 **Builtins**
 
-- [x] Builtin additions: `source`, `break`, `continue`, `return`, `wait`, `true`,
-  `false`, `ulimit`, `umask`, `history`, `read`, `exec`
+- [x] Added `source`, `break`, `continue`, `return`, `wait`, `true`, `false`,
+  `ulimit`, `umask`, `history`, `read`, `exec`, `trap`
 - `cd`: No argument defaults to `HOME`; Update `PWD`
 - [x] Positional parameters for sourced scripts
 - [x] Shell function removal through `unset`

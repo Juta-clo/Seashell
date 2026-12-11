@@ -7,6 +7,34 @@ about the accuracy or up to date-ness of the information.
 
 ---
 
+## 2026-12-11
+
+I'm realizing that there is clean division between absolute and relative spans.
+And only one of them is required for syntax highlighting. Having multiple
+lexers in a stack for each type of source, each stores correct relative offsets
+but also correct global offsets for their respective source. That lets you
+highlight code with aliases, while also aliasing it. The original source
+offsets remain correct and used for rendering but you can also examine the
+expanded alias tokens for semantic anaylsis. There is no need for the expanded
+alias tokens to have a correct global source offset.
+
+In terms of the overall lexer architecture, It seems natural to move towards a
+"recursive descent" esque design. Remove state tracking by having dedicated
+functions that handle one lexical construct. Instead of having state for
+whether a token is active then using that when a delimiter is found, we parse a
+word in its entirety not stopping until a delimiter. Even deeper, when lexing a
+word, we don't store quote context or if a part is started, we detect a part
+starter and then call a function that lexes a full part. That eliminates a lot
+of state becuase its localized to the given lex function, just like the parser.
+
+This eliminates the try_add_* and try_end_* functions, which add some
+indirection that makes reasoning about control flow annoying. This also of
+course fits naturally with incremental lexing because at the top level, the
+request is to lex one token. So we should store as much state as is required to
+lex one token, nothing more. Just like all the lex functions should.
+
+---
+
 ## 2026-12-10
 
 Implementing traps ended up clarifying some architectural decisions. We

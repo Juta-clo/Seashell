@@ -2725,6 +2725,19 @@ TEST(shell, contiguous_semi_colons_are_rejected) {
     );
 }
 
+TEST(shell, last_letter_in_double_quotes_is_escaped) {
+    char *str = PROMPT
+        "echo \"fo\\o\"";
+
+    vt_send_str(&str[2]);
+    vt_send_str("\n");
+    assert_term_clear(2, PROMPT_LEN,
+        str,
+        "foo",
+        PROMPT
+    );
+}
+
 // NOLINTEND(bugprone-suspicious-missing-comma)
 
 /************ Test runner ************/
@@ -2900,4 +2913,5 @@ TEST_GROUP_RUNNER(shell) {
     RUN_TEST_CASE(shell, alias_expansion_in_malformed_command);
     RUN_TEST_CASE(shell, nested_commands_with_missing_separators);
     RUN_TEST_CASE(shell, contiguous_semi_colons_are_rejected);
+    RUN_TEST_CASE(shell, last_letter_in_double_quotes_is_escaped);
 }

@@ -577,10 +577,10 @@ static void highlight_err(int start, int end, input_buf *ibuf, int start_i) {
 
 static void highlight_command(ps_word *word, input_buf *ibuf, int start_i) {
     ASSERT(word && ibuf);
-    ASSERT(word->arg);
 
-    bool name_found = is_name(word->arg);
-    bool path_found = is_path(word->arg);
+    char *arg = expand_word_input(word);
+    bool name_found = is_name(arg);
+    bool path_found = is_path(arg);
 
     int start = word->i;
     int end = word->i + (word->n - 1);
@@ -601,8 +601,9 @@ static void highlight_command(ps_word *word, input_buf *ibuf, int start_i) {
 }
 
 static void highlight_arg(ps_word *word, input_buf *ibuf,
-        int start_i, const char *str, bool hl_opt) {
-    bool path_found = is_path(word->arg);
+        int start_i, bool hl_opt) {
+    char *arg = expand_word_input(word);
+    bool path_found = is_path(arg);
 
     for (size_t i = 0; i < word->segments.size; ++i) {
         ps_segment *seg = &word->segments.data[i];
@@ -629,8 +630,7 @@ static void highlight_arg(ps_word *word, input_buf *ibuf,
             end = seg->i + seg->n;
             fg = PRINTTY_GREEN + 8;
 
-            /* Is the quote terminated? */
-            if (str[seg->i + seg->n] == '\0')
+            if (seg->no_term)
                 --end;
         }
 
@@ -669,22 +669,19 @@ void input_highlight(input_buf *ibuf, char *line, size_t n, int start_i) {
     if (n == 0)
         return;
 
-    da_tok toks = {0};
-    lx_tokenize(line, n, &toks);
-
-    ps_opts popts = { .cont_on_err = true, .parse_all = true };
+    ps_opt popts = { .cont_on_err = true, .parse_all = true };
     ps_ast *ast;
     ps_parse p = {0};
 
-    ps_init(&p, &toks, popts);
+    ps_init(&p, line, n, popts);
 
     if (ps_next(&p, &ast) == PS_NONE) {
         ps_free(&p);
         return;
     }
 
-    for (size_t i = 0; i < toks.size; ++i) {
-        lx_tok *tok = &toks.data[i];
+    for (size_t i = 0; i < p.toks.size - 1; ++i) {
+        lx_tok *tok = &p.toks.data[i];
 
         ps_info pinfo = {0};
         ps_get_info(tok->i, ast, &pinfo);
@@ -701,20 +698,19 @@ void input_highlight(input_buf *ibuf, char *line, size_t n, int start_i) {
                 highlight_command(pinfo.word, ibuf, start_i);
             } else if (pinfo.kinds & PS_INFO_REDIR) {
                 expand_word_input(pinfo.word);
-                highlight_arg(pinfo.word, ibuf, start_i, line, false);
+                highlight_arg(pinfo.word, ibuf, start_i, false);
             } else if (pinfo.kinds & PS_INFO_ARG) {
                 expand_word_input(pinfo.word);
-                highlight_arg(pinfo.word, ibuf, start_i, line, true);
+                highlight_arg(pinfo.word, ibuf, start_i, true);
             } else {
                 expand_word_input(pinfo.word);
-                highlight_arg(pinfo.word, ibuf, start_i, line, false);
+                highlight_arg(pinfo.word, ibuf, start_i, false);
             }
         }
     }
 
     ast_release(ast);
     ps_free(&p);
-    lx_free(&toks);
 }
 
 static void input_shadow(char *shadow, size_t n, input_buf *ibuf) {
@@ -733,14 +729,10 @@ static void input_shadow(char *shadow, size_t n, input_buf *ibuf) {
 }
 
 static int get_completion_info(ps_info *info) {
-    da_tok toks = {0};
-    lx_tokenize(lstart(), line_len(), &toks);
-
     ps_ast *ast;
     ps_parse p = {0};
-    ps_opts popts = { .cont_on_err = true, .parse_all = true };
-    ps_init(&p, &toks, popts);
-    lx_free(&toks);
+    ps_opt popts = { .cont_on_err = true, .parse_all = true };
+    ps_init(&p, lstart(), line_len(), popts);
 
     if (ps_next(&p, &ast) == PS_NONE) {
         ps_free(&p);
@@ -790,11 +782,11 @@ static void input_reset_comp(void) {
 }
 
 static void input_complete_hits(ps_info *info, da_charp *hits, bool log) {
-    if (strlen(info->word->arg) == 0)
+    char *arg = expand_word_input(info->word);
+    if (strlen(arg) == 0)
         return;
 
     char *orig = make_word_str(info->word);
-    const char *arg = info->word->arg;
 
     linc_string glob = LINC_STRING_INIT;
     linc_string_appendf(&glob, "%s*", arg);

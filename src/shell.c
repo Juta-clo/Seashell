@@ -1096,7 +1096,7 @@ void try_run_trap(int trap) {
     shell_run(
         sh_traps[trap].trap.cstr,
         sh_traps[trap].trap.len,
-        (ps_opts){ .print_err = true, .alias = true }
+        (ps_opt){ .print_err = true, .alias = true }
     );
 
     env.trapping = false;
@@ -1116,7 +1116,7 @@ void seashell_exit(int status) {
         shell_run(
             sh_traps[TRAP_EXIT].trap.cstr,
             sh_traps[TRAP_EXIT].trap.len,
-            (ps_opts){ .print_err = true, .alias = true }
+            (ps_opt){ .print_err = true, .alias = true }
         );
     }
 
@@ -1193,25 +1193,13 @@ sh_status shell_run_ast(const ps_ast *ast) {
     return status;
 }
 
-sh_status shell_run(const char *cmd, size_t n, ps_opts popts) {
-    int lx_rv;
-    da_tok toks;
-    if ((lx_rv = lx_tokenize(cmd, n, &toks)) != LX_OK) {
-        err_msg("%s", lx_errstr(lx_rv));
-        return STATUS_ERROR;
-    }
-
-    if (toks.size == 0) {
-        lx_free(&toks);
-        return STATUS_SUCCESS;
-    }
-
+sh_status shell_run(const char *src, size_t n, ps_opt popts) {
     ps_parse p = {0};
-    ps_init(&p, &toks, popts);
-    lx_free(&toks);
+    if (ps_init(&p, src, n, popts) != PS_OK)
+        return STATUS_ERROR;
 
-    ps_ast *ast = nullptr;
     sh_status status = STATUS_SUCCESS;
+    ps_ast *ast = nullptr;
     int ps_rv;
 
     while ((ps_rv = ps_next(&p, &ast)) != PS_NONE) {
@@ -1231,7 +1219,7 @@ sh_status shell_run(const char *cmd, size_t n, ps_opts popts) {
     return status;
 }
 
-sh_status shell_run_file(const char *path, ps_opts popts, bool silent) {
+sh_status shell_run_file(const char *path, ps_opt popts, bool silent) {
     ASSERT(path);
 
     linc_string file_content = LINC_STRING_INIT;
@@ -1255,17 +1243,10 @@ sh_status shell_run_file(const char *path, ps_opts popts, bool silent) {
     return out;
 }
 
-sh_status shell_run_capture(const char *src, size_t n, int *rfd, ps_opts popts) {
-    int lx_rv;
-    da_tok toks = {0};
-    if ((lx_rv = lx_tokenize(src, n, &toks)) != LX_OK) {
-        err_msg("%s", lx_errstr(lx_rv));
-        return STATUS_ERROR;
-    }
-
+sh_status shell_run_capture(const char *src, size_t n, int *rfd, ps_opt popts) {
     ps_parse p = {0};
-    ps_init(&p, &toks, popts);
-    lx_free(&toks);
+    if (ps_init(&p, src, n, popts) != PS_OK)
+        return STATUS_ERROR;
 
     ps_ast *ast = nullptr;
     int ps_rv = ps_next(&p, &ast);
@@ -1306,7 +1287,7 @@ sh_status shell_run_capture(const char *src, size_t n, int *rfd, ps_opts popts) 
 }
 
 sh_status shell_capture_internal(const char *src, size_t n, int *rfd,
-        ps_opts popts) {
+        ps_opt popts) {
     char template[] = "/tmp/sea-capture-XXXXXX";
 
     int tempfd = mkstemp(template);

@@ -19,7 +19,7 @@ void config_get_prompt(linc_string *prompt) {
 
     int saved_status =  get_last_status();
     int rfd;
-    ps_opts opts = { .print_err = true };
+    ps_opt opts = { .print_err = true };
     sh_status status = shell_capture_internal(PFUNC, PFUNC_LEN, &rfd, opts);
 
     read_to_eof(rfd, prompt);
@@ -38,7 +38,7 @@ void config_init(void) {
     /* sourcing? */
     env.func_level += 1;
 
-    ps_opts popts = {
+    ps_opt popts = {
         .print_err = true,
         .alias = true
     };

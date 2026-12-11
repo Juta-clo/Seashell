@@ -58,10 +58,10 @@ sh_status shell_wait_pline(int jid, bool return_intr);
 
 sh_status shell_run_chain(ps_chain *chain);
 sh_status shell_run_ast(const ps_ast *ast);
-sh_status shell_run(const char *cmd, size_t n, ps_opts popts);
-sh_status shell_run_file(const char *path, ps_opts popts, bool silent);
+sh_status shell_run(const char *cmd, size_t n, ps_opt popts);
+sh_status shell_run_file(const char *path, ps_opt popts, bool silent);
 sh_status shell_capture_internal(const char *src, size_t n, int *rfd,
-        ps_opts popts);
-sh_status shell_run_capture(const char *src, size_t n, int *rfd, ps_opts popts);
+        ps_opt popts);
+sh_status shell_run_capture(const char *src, size_t n, int *rfd, ps_opt popts);
 
 #endif

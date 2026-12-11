@@ -160,7 +160,7 @@ static void expand_seg_input(ps_segment *seg, linc_string *out) {
     linc_array_free(&toks);
 }
 
-void expand_word_input(ps_word *word) {
+char *expand_word_input(ps_word *word) {
     ASSERT(word);
 
     linc_allo allo = word->segments.allo;
@@ -182,7 +182,7 @@ void expand_word_input(ps_word *word) {
         linc_string_free(&exp_seg);
     }
 
-    word->arg = strdup_alloc(arg.cstr, &allo);
+    return strdup_alloc(arg.cstr, &allo);
 }
 
 static char *escape_special(const char *str, size_t n) {
@@ -260,7 +260,7 @@ static int expand_seg(ps_segment *seg, da_word_part *parts, ex_res *res) {
                 &tok->str[2],
                 tok->str_len - 2,
                 &rfd,
-                (ps_opts){
+                (ps_opt){
                     .print_err = true,
                     .alias = true,
                     .parse_all = true,
@@ -312,7 +312,7 @@ static int expand_seg(ps_segment *seg, da_word_part *parts, ex_res *res) {
                 &tok->str[2],
                 tok->str_len - 2,
                 &rfd,
-                (ps_opts){
+                (ps_opt){
                     .print_err = true,
                     .alias = true,
                     .parse_all = true,

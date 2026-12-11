@@ -200,8 +200,8 @@ static char **create_exec_argv(char **args) {
 
     linc_string ulimit_arg = LINC_STRING_INIT;
     linc_string_appendf(&ulimit_arg, (memcheck)
-        ? "ulimit -t 50"
-        : "ulimit -t 5"
+        ? "ulimit -S -t 10; ulimit -H -t 10"
+        : "ulimit -S -t 5; ulimit -H -t 5"
     );
 
     linc_hds_append(*linc_hda_push(out, nullptr), ulimit_arg.cstr);

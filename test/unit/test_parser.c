@@ -413,14 +413,9 @@ static void validate_ast(const ps_ast *exp, const ps_ast *act) {
 }
 
 static int validate(const char *shell_cmd, ps_ast *exp[], size_t n,
-        ps_opts opts, bool fail) {
-    da_tok toks = {0};
-
-    if (lx_tokenize(shell_cmd, strlen(shell_cmd), &toks) != LX_OK)
-        TEST_FAIL_MESSAGE("lx_tokenize() failed");
-
-    ps_init(&p, &toks, opts);
-    lx_free(&toks);
+        ps_opt opts, bool fail) {
+    if (ps_init(&p, shell_cmd, strlen(shell_cmd), opts) != PS_OK)
+        TEST_FAIL_MESSAGE("ps_init() failed");
 
     ps_ast *ast;
 
@@ -450,7 +445,7 @@ static void validate_ok(const char *src, ps_ast *exp) {
     ps_ast *asts[] = { exp };
 
     int rv = validate(src, asts, 1,
-            (ps_opts){ .print_err = true }, false);
+            (ps_opt){ .print_err = true }, false);
 
     TEST_ASSERT_EQUAL_INT(0, rv);
     TEST_ASSERT_EQUAL_size_t(0, p.err_toks.size);
@@ -458,7 +453,7 @@ static void validate_ok(const char *src, ps_ast *exp) {
 
 static void validate_list(const char *src, ps_ast *exp[], size_t n) {
     int rv = validate(src, exp, n,
-            (ps_opts){ .print_err = true }, false);
+            (ps_opt){ .print_err = true }, false);
 
     TEST_ASSERT_EQUAL_INT(0, rv);
     TEST_ASSERT_EQUAL_size_t(0, p.err_toks.size);
@@ -468,14 +463,14 @@ static void validate_alias(const char *shell_cmd, ps_ast *exp) {
     ps_ast *asts[] = { exp };
 
     int rv = validate(shell_cmd, asts, 1,
-            (ps_opts){ .print_err = true, .alias = true }, false);
+            (ps_opt){ .print_err = true, .alias = true }, false);
 
     TEST_ASSERT_EQUAL_INT(0, rv);
     TEST_ASSERT_EQUAL_size_t(0, p.err_toks.size);
 }
 
 static void validate_fail(const char *shell_cmd) {
-    validate(shell_cmd, (ps_ast*[]){0}, 1, (ps_opts){0}, true);
+    validate(shell_cmd, (ps_ast*[]){0}, 1, (ps_opt){0}, true);
     ps_free(&p);
     p = (ps_parse){0};
 }

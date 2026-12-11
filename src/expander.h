@@ -1,8 +1,8 @@
 #ifndef EXPANDER_H
 #define EXPANDER_H
 
-#include <linc/array.h>
-#include "parser.h"
+#include "linc/array.h"
+#include "ast.h"
 #include "utils.h"
 
 #define EXPAND_REDIR   1
@@ -75,7 +75,7 @@ typedef struct {
 } ex_res;
 
 void text_has_glob(char *text, size_t n, bool *has_glob);
-void expand_word_input(ps_word *word);
+char *expand_word_input(ps_word *word);
 int expand_word(ps_word *word, da_charp *argv, ex_res *res);
 int expand_cmd(ps_cmd *cmd, ex_res *res);
 void expand_free(ex_res *res);

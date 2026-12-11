@@ -16,5 +16,6 @@ echo $?
 
 (trap 'exit' USR1; trap 'echo from exit' EXIT; /bin/kill -USR1 $PID)
 
-trap 'echo caught XCPU!' XCPU
-set SAVED_PID $PID
+trap "echo from trap; trap 'echo from nested trap' USR1" USR1
+/bin/kill -USR1 $PID
+/bin/kill -USR1 $PID

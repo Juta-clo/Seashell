@@ -8,3 +8,5 @@ bye!
 ouch!
 129
 from exit
+from trap
+from nested trap

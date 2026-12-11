@@ -3,6 +3,13 @@
 
 #include <stddef.h>
 
+#define ARENA_ALLO \
+    (linc_allo){ \
+        .alloc = arena_alloc, \
+        .free = arena_free, \
+        .ctx = arena_create(), \
+    }
+
 typedef struct Arena Arena;
 
 Arena *arena_create(void);

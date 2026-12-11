@@ -12,6 +12,13 @@
 #define FD_MOVE_CLOEXEC 1
 #define FD_MOVE_EXACT   2
 
+#define ARRLAST(_arr) \
+    ({ \
+        __auto_type ARREND_arr = (_arr); \
+        assert((ARREND_arr)->size > 0 && (ARREND_arr)->cap > 0); \
+        &(ARREND_arr)->data[(ARREND_arr)->size - 1]; \
+    })
+
 #define LOG_INFO(...) \
     linc_log_write(env.shell_log, LINC_LOG_INFO, LINC_SITE, __VA_ARGS__)
 

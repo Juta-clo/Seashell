@@ -1,5 +1,4 @@
 #include "linc/array.h"
-#include "linc/xsys.h"
 #include "map.h"
 #include "parser.h"
 #include "arena.h"
@@ -29,265 +28,7 @@ void err_tok(ps_parse *p) {
         linc_string_free(&err_msg);
     }
 
-    lx_tkcpy(linc_array_push(&p->err_toks), p->tok, &p->allo);
-}
-
-static ps_ast ast_nd = {
-    .next = &ast_nd,
-    .prev = &ast_nd
-};
-
-void ast_ref(ps_ast *ast) {
-    ASSERT(ast && ast->refs > 0);
-    ASSERT(ast != &ast_nd);
-
-    ++ast->refs;
-}
-
-ps_ast *ast_create(void) {
-    ps_ast *ast = xcalloc(1, sizeof(ps_ast));
-
-    linc_allo allo = (linc_allo){
-        .alloc = arena_alloc,
-        .free = arena_free,
-        .ctx = arena_create()
-    };
-
-    ast->allo = allo;
-    ast->chains.allo = allo;
-
-    ast->refs = 1;
-    ast->prev = ast_nd.prev;
-    ast->next = &ast_nd;
-
-    ast_nd.prev->next = ast;
-    ast_nd.prev = ast;
-
-    return ast;
-}
-
-void ast_release(ps_ast *ast) {
-    ASSERT(ast && ast->refs > 0);
-
-    if (--ast->refs == 0) {
-        ast->prev->next = ast->next;
-        ast->next->prev = ast->prev;
-
-        arena_destroy(ast->allo.ctx);
-        free(ast);
-    }
-}
-
-static bool in_chain(int ind, ps_ast *ast, ps_info *info) {
-    for (size_t i = 0; i < ast->chains.size; ++i) {
-        ps_chain *chain = &ast->chains.data[i];
-
-        if (ind < chain->i || ind > chain->i + chain->n)
-            continue;
-
-        info->kinds |= PS_INFO_CHAIN;
-        info->chain = chain;
-
-        return true;
-    }
-
-    return false;
-}
-
-static bool in_andor(int ind, ps_chain *chain, ps_info *info) {
-    for (size_t i = 0; i < chain->andors.size; ++i) {
-        ps_andor *andor = &chain->andors.data[i];
-
-        if (ind < andor->i || ind > andor->i + andor->n)
-            continue;
-
-        if (andor->op == PS_AND_IF) {
-            info->kinds |= PS_INFO_AND_IF;
-        } else if (andor->op == PS_OR_IF) {
-            info->kinds |= PS_INFO_OR_IF;
-        } else {
-            info->kinds |= PS_INFO_NO_IF;
-        }
-
-        info->andor = andor;
-
-        return true;
-    }
-
-    return false;
-}
-
-static bool in_cmd(int ind, ps_andor *andor, ps_info *info) {
-    for (size_t i = 0; i < andor->pline.cmds.size; ++i) {
-        ps_cmd *cmd = &andor->pline.cmds.data[i];
-
-        if (ind < cmd->i || ind > cmd->i + cmd->n)
-            continue;
-
-        info->kinds |= PS_INFO_CMD;
-        info->cmd = cmd;
-
-        return true;
-    }
-
-    return false;
-}
-
-static bool in_segment(int ind, ps_word *word, ps_info *info);
-
-static bool in_word(int ind, ps_word *word, ps_info *info) {
-    if (ind < word->i || ind > word->i + word->n)
-        return false;
-
-    if (word->segments.size == 0)
-        return false;
-
-    info->word = word;
-
-    in_segment(ind, word, info);
-
-    return true;
-}
-
-static bool in_redir(int ind, ps_cmd *cmd, ps_info *info) {
-    for (size_t i = 0; i < cmd->redirs.size; ++i) {
-        ps_redir *redir = &cmd->redirs.data[i];
-        ps_word *target = &cmd->redirs.data[i].target;
-
-        if (target->segments.size == 0)
-            continue;
-
-        if (ind < target->i || ind > target->i + target->n)
-            continue;
-
-        info->kinds |= PS_INFO_REDIR;
-        info->redir = redir;
-        info->word = target;
-
-        return true;
-    }
-
-    return false;
-}
-
-static bool in_segment(int ind, ps_word *word, ps_info *info) {
-    for (size_t i = 0; i < word->segments.size; ++i) {
-        ps_segment *seg = &word->segments.data[i];
-
-        if (ind < seg->i || ind > seg->i + seg->n)
-            continue;
-
-        info->kinds |= PS_INFO_SEG;
-        info->seg = seg;
-
-        return true;
-    }
-
-    return false;
-}
-
-static void in_for(int ind, ps_for *for_st, ps_info *info) {
-    if (in_word(ind, &for_st->ind, info))
-        return;
-
-    for (size_t i = 0; i < for_st->vals.size; ++i)
-        if (in_word(ind, &for_st->vals.data[i], info))
-            return;
-
-    ps_get_info(ind, &for_st->body, info);
-}
-
-static void in_switch(int ind, ps_switch *switch_st, ps_info *info) {
-    if (in_word(ind, &switch_st->expr, info))
-        return;
-
-    ps_switch *switch_og = switch_st;
-
-    for (size_t i = 0; i < switch_og->cases.size; ++i) {
-        ps_case *case_st = &switch_og->cases.data[i];
-
-        for (size_t i = 0; i < case_st->patterns.size; ++i) {
-            ps_word *pattern = &case_st->patterns.data[i];
-
-            if (in_word(ind, pattern, info))
-                return;
-        }
-
-        ps_get_info(ind, &case_st->body, info);
-        if (info->kinds != 0)
-            return;
-    }
-}
-
-static void in_simple(int ind, ps_simple *simple, ps_info *info) {
-    for (size_t i = 0; i < simple->words.size; ++i) {
-        if (in_word(ind, &simple->words.data[i], info)) {
-            if (i == 0) {
-                info->kinds |= PS_INFO_NAME;
-            } else {
-                info->kinds |= PS_INFO_ARG;
-            }
-
-            return;
-        }
-    }
-}
-
-void ps_get_info(int ind, ps_ast *ast, ps_info *info) {
-    ASSERT(ast && ind >= 0 && info);
-
-    info->ast = ast;
-    info->kinds = 0;
-
-    if (ast->chains.size == 0) {
-        info->kinds |= PS_INFO_EMPTY;
-        return;
-    }
-
-    if (in_chain(ind, ast, info)) {
-        if (in_andor(ind, info->chain, info)) {
-            if (in_cmd(ind, info->andor, info)) {
-                if (in_redir(ind, info->cmd, info)) {
-                    in_segment(ind, &info->redir->target, info);
-                } else if (info->cmd->kind == PS_CMD_SUBSH) {
-                    ps_get_info(ind, &info->cmd->subsh, info);
-                } else if (info->cmd->kind == PS_CMD_BGROUP) {
-                    ps_get_info(ind, &info->cmd->bgroup, info);
-                } else if (info->cmd->kind == PS_CMD_IF) {
-                    ps_if *if_st = &info->cmd->if_st;
-
-                    for (size_t i = 0; i < if_st->parts.size; ++i) {
-                        ps_if_part *part = &if_st->parts.data[i];
-
-                        if (part->has_cond) {
-                            ps_get_info(ind, &part->cond, info);
-                            if (info->kinds != 0)
-                                break;
-                        }
-
-                        ps_get_info(ind, &part->body, info);
-                        if (info->kinds != 0)
-                            break;
-                    }
-                } else if (info->cmd->kind == PS_CMD_WHILE) {
-                    ps_get_info(ind, &info->cmd->while_st.cond, info);
-
-                    if (info->kinds == 0)
-                        ps_get_info(ind, &info->cmd->while_st.body, info);
-                } else if (info->cmd->kind == PS_CMD_FOR) {
-                    in_for(ind, &info->cmd->for_st, info);
-                } else if (info->cmd->kind == PS_CMD_FUNC) {
-                    ps_get_info(ind, &info->cmd->func.body, info);
-                } else if (info->cmd->kind == PS_CMD_SIMPLE) {
-                    in_simple(ind, &info->cmd->simple, info);
-                } else if (info->cmd->kind == PS_CMD_SWITCH) {
-                    in_switch(ind, &info->cmd->switch_st, info);
-                } else {
-                    fatal("unexpected command type");
-                }
-            }
-        }
-    }
+    lx_tok_copy(linc_array_push(&p->err_toks), p->tok, &p->allo);
 }
 
 static void tok_advance(ps_parse *p) {
@@ -307,7 +48,7 @@ static void eat_newlines(ps_parse *p) {
 }
 
 static int end_cmd(ps_parse *p) {
-    if (!TOK_IN(p->tok->kind, LX_TOK_SEMI, LX_TOK_NL)) {
+    if (!TOKIN(p->tok->kind, LX_TOK_SEMI, LX_TOK_NL)) {
         err_tok(p);
         return -1;
     }
@@ -345,7 +86,7 @@ static int get_cur_i(ps_parse *p) {
     if (p->tok_i == 0)
         return 0;
 
-    return p->tok[-1].i +p->tok[-1].n;
+    return p->tok[-1].i + p->tok[-1].n;
 }
 
 static bool try_get_alias(char **alias, char **value, ps_parse *p) {
@@ -367,7 +108,10 @@ static bool try_get_alias(char **alias, char **value, ps_parse *p) {
 static int expand_alias(const char *alias, const char *value, ps_parse *p) {
     da_tok alias_toks = { .allo = p->ast->allo };
 
-    int rv = lx_tokenize((char *)value, strlen(value), &alias_toks);
+    lx_lex l;
+    lx_init(&l, value, strlen(value));
+
+    int rv = lx_next(&l, &alias_toks);
     if (rv != LX_OK) {
         err_tok(p);
         return -1;
@@ -380,6 +124,7 @@ static int expand_alias(const char *alias, const char *value, ps_parse *p) {
     }
 
     if (strncmp(alias, value, strlen(value)) == 0) {
+        lx_free_tok(&p->toks.data[p->tok_i]);
         linc_array_delete(&p->toks, p->tok_i, 1);
         lx_free(&alias_toks);
         p->tok = &p->toks.data[p->tok_i];
@@ -395,11 +140,12 @@ static int expand_alias(const char *alias, const char *value, ps_parse *p) {
     if (p->tok->kind != LX_TOK_EOF)
         lx_shift_toks(len, p->toks.size - (p->tok_i + 1), &p->tok[1]);
 
+    lx_free_tok(&p->toks.data[p->tok_i]);
     linc_array_delete(&p->toks, p->tok_i, 1);
 
     lx_tok *start = linc_array_insert(&p->toks, p->tok_i, alias_toks.size);
     for (size_t i = 0; i < alias_toks.size; ++i)
-        lx_tkcpy(&start[i], &alias_toks.data[i], &p->allo);
+        lx_tok_copy(&start[i], &alias_toks.data[i], nullptr);
 
     lx_free(&alias_toks);
     p->tok = &p->toks.data[p->tok_i];
@@ -423,6 +169,7 @@ static void copy_word(ps_word *dst, lx_tok *src, ps_parse *p) {
             .i = src_part->i,
             .n = src_part->n,
             .raw = p->ast->allo.alloc(n, p->ast->allo.ctx),
+            .no_term = src_part->no_term,
         };
 
         memcpy(dst_segment->raw, src_part->raw, n);
@@ -823,7 +570,7 @@ static int parse_cmd(ps_cmd *cmd, ps_parse *p) {
     if (parse_cmd_element(cmd, true, p) == -1)
         goto done;
 
-    while (TOK_IN(p->tok->kind, LX_TOK_WORD, LX_TOK_IO_NUM) ||
+    while (TOKIN(p->tok->kind, LX_TOK_WORD, LX_TOK_IO_NUM) ||
            lx_is_redir(p->tok->kind)) {
 
         if (cmd->kind != PS_CMD_SIMPLE && p->tok->kind == LX_TOK_WORD) {
@@ -992,34 +739,43 @@ void ps_free(ps_parse *p) {
     if (p->allo.ctx)
         arena_destroy(p->allo.ctx);
 
+    lx_free(&p->toks);
+
     *p = (ps_parse){0};
 }
 
-void ps_init(ps_parse *p, da_tok *toks, ps_opts popts) {
-    ASSERT(p && toks);
+int ps_init(ps_parse *p, const char *src, size_t n, ps_opt popts) {
+    ASSERT(p && src);
 
-    linc_allo allo = (linc_allo){
-        .alloc = arena_alloc,
-        .free = arena_free,
-        .ctx = arena_create()
-    };
+    linc_allo allo = ARENA_ALLO;
 
     *p = (ps_parse){
         .opts = popts,
         .allo = allo,
-        .toks.allo = allo,
         .err_toks.allo = allo,
         .line_n = 1,
     };
 
-    for (size_t i = 0; i < toks->size; ++i) {
-        lx_tok *dest = linc_array_push(&p->toks);
-        lx_tkcpy(dest, &toks->data[i], &p->allo);
+    lx_lex l;
+    lx_init(&l, src, n);
+
+    int lx_rv = lx_next(&l, &p->toks);
+
+    if (lx_rv != LX_OK) {
+        if (popts.print_err)
+            err_msg("%s", lx_errstr(lx_rv));
+        if (!popts.cont_on_err) {
+            lx_free(&p->toks);
+            arena_destroy(p->allo.ctx);
+            *p = (ps_parse){0};
+            return PS_ERROR;
+        }
     }
 
     *linc_array_push(&p->toks) = (lx_tok){ .kind = LX_TOK_EOF };
-
     p->tok = p->toks.data;
+
+    return PS_OK;
 }
 
 int parse_single(ps_parse *p) {

@@ -229,20 +229,18 @@ int fd_dup(int fd, bool cloexec) {
 
 int fd_move(int fd1, int fd2, uint64_t flags) {
     if (fd1 == fd2) {
+        int fd_flags = fcntl(fd1, F_GETFD);
+        if (fd_flags == -1)
+            err_exit("fcntl");
+
         if (flags & FD_MOVE_CLOEXEC) {
-            int fd_flags = fcntl(fd1, F_GETFD);
-            if (fd_flags == -1)
-                err_exit("fcntl");
-
-            if (fd_flags & FD_MOVE_CLOEXEC) {
-                fd_flags |= FD_CLOEXEC;
-            } else {
-                fd_flags &= ~FD_CLOEXEC;
-            }
-
-            if (fcntl(fd1, F_SETFD, fd_flags) == -1)
-                err_exit("fcntl");
+            fd_flags |= FD_CLOEXEC;
+        } else {
+            fd_flags &= ~FD_CLOEXEC;
         }
+
+        if (fcntl(fd1, F_SETFD, fd_flags) == -1)
+            err_exit("fcntl");
 
         return fd1;
     }

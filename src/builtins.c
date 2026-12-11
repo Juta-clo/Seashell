@@ -375,7 +375,7 @@ static sh_status run_source_builtin(int argc, char **argv, shell_env *env) {
     set_param_list(&current);
 
     env->frame->sourcing = true;
-    ps_opts popts = { .print_err = true, .alias = true };
+    ps_opt popts = { .print_err = true, .alias = true };
     sh_status status = shell_run_file(argv[1], popts, false);
 
     unset_param_list(&env->cur_params);
