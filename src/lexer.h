@@ -6,7 +6,7 @@
 #include "linc/array.h"
 
 #define SPANLEN(_span) \
-    (size_t)((_span)->end - (_span)->start)
+    (int)((_span)->end - (_span)->start)
 
 #define LXSET(...) \
     (int[]){ __VA_ARGS__, LX_SP_END }
@@ -74,7 +74,7 @@ typedef enum {
 } lx_quote;
 
 typedef enum {
-    LX_FAIL = -1,
+    LX_ERROR = -1,
     LX_OK,
     LX_ERRNOENDQUOTE,
     LX_ERREMPTYESC,
@@ -113,23 +113,19 @@ typedef struct lx_tok lx_tok;
 LINC_ARRAY_TYPE(da_tok, lx_tok);
 
 typedef struct {
+    int status;
     size_t src_n;
     const char *src;
     const char *cur_ch;
-    bool tok_started;
-    int status;
-    lx_quote quote;
-
-    const char *part_start;
-    lx_tok *cur_tok;
-    int paren_count;
-    bool word_active;
 } lx_lex;
 
+LINC_ARRAY_TYPE(da_lex, lx_lex);
+
 bool tok_kind_in(lx_kind kind, lx_kind *vals, size_t n);
-int lx_get_rparen(const char *src, size_t n);
-int lx_next(lx_lex *l, da_tok *tokens);
+int lx_delim_pair(const char *src, size_t n);
+int lx_next(lx_lex *l, lx_tok *tok);
 void lx_init(lx_lex *l, const char *src, size_t n);
+int lx_peek(lx_lex *l, size_t n, lx_kind *kind);
 
 void lx_free_tok(lx_tok *tok);
 void lx_free(da_tok *tokens);

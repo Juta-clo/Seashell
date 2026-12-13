@@ -153,16 +153,30 @@ void validate_toks(const da_tok *exp, const da_tok *act) {
     }
 }
 
+static lx_tok tok;
+
 void validate(const char *cmd, const da_tok *exp, int status) {
     lx_lex l;
     lx_init(&l, cmd, strlen(cmd));
 
-    int lx_rv = lx_next(&l, &actual_tokens);
+    for (size_t i = 0; i < exp->size; ++i) {
+        int act_status = lx_next(&l, &tok);
 
-    TEST_ASSERT_EQUAL_INT(lx_rv, status);
+        if (i == exp->size - 1) {
+            TEST_ASSERT_EQUAL_INT(status, act_status);
+        } else {
+            TEST_ASSERT_EQUAL_INT(LX_OK, act_status);
+        }
 
-    validate_toks(exp, &actual_tokens);
-    lx_free(&actual_tokens);
+        TEST_ASSERT_NOT_EQUAL_INT(LX_TOK_EOF, tok.kind);
+
+        validate_tok(&exp->data[i], &tok);
+        lx_free_tok(&tok);
+    }
+
+    lx_free_tok(&tok);
+    TEST_ASSERT_EQUAL_INT(LX_OK, lx_next(&l, &tok));
+    TEST_ASSERT_EQUAL_INT(LX_TOK_EOF, tok.kind);
 }
 
 void validate_ok(const char *cmd, const da_tok *exp) {
@@ -176,11 +190,11 @@ void validate_fail(const char *cmd, const da_tok *exp, int status) {
 /************ Fixture ************/
 
 TEST_SETUP(lexer) {
-    actual_tokens = (da_tok){0};
+    tok = (lx_tok){0};
 }
 
 TEST_TEAR_DOWN(lexer) {
-    lx_free(&actual_tokens);
+    lx_free_tok(&tok);
 }
 
 /************ Tests ************/
@@ -818,6 +832,18 @@ TEST(lexer, command_substitution_after_command_substitution) {
     validate_ok("$(foo)$(bar)", &exp);
 }
 
+TEST(lexer, quoted_cmdsub_with_nested_quotes) {
+    da_tok exp = TOKS(
+        WORD(I(0), N(23),
+            PART("foo", LX_Q_SINGLE, I(1), N(3)),
+            PART("$(echo \"baz\")", LX_Q_DOUBLE, I(6), N(13)),
+            PART("bee", LX_Q_NONE, I(20), N(3)),
+        ),
+    );
+
+    validate_ok("'foo'\"$(echo \"baz\")\"bee", &exp);
+}
+
 TEST(lexer, command_substitution_in_double_quotes) {
     da_tok exp = TOKS(
         WORD(I(0), N(8),
@@ -980,6 +1006,43 @@ TEST(lexer, leading_and_trailing_newlines_are_preserved) {
     validate_ok("\n\n|\n\n", &exp);
 }
 
+TEST(lexer, token_peeking) {
+    lx_lex l;
+    lx_kind type;
+
+    lx_init(&l, "|&>>||", 6);
+    TEST_ASSERT_EQUAL_INT(LX_OK, lx_peek(&l, 1, &type));
+    TEST_ASSERT_EQUAL_INT(LX_TOK_PIPE, type);
+    TEST_ASSERT_EQUAL_INT(LX_OK, lx_peek(&l, 2, &type));
+    TEST_ASSERT_EQUAL_INT(LX_TOK_AMPER, type);
+    TEST_ASSERT_EQUAL_INT(LX_OK, lx_peek(&l, 1, &type));
+    TEST_ASSERT_EQUAL_INT(LX_TOK_PIPE, type);
+
+    TEST_ASSERT_EQUAL_INT(LX_OK, lx_next(&l, &tok));
+    TEST_ASSERT_EQUAL_INT(LX_TOK_PIPE, tok.kind);
+    lx_free_tok(&tok);
+
+    lx_init(&l, "|", 1);
+    TEST_ASSERT_EQUAL_INT(LX_OK, lx_peek(&l, 1, &type));
+    TEST_ASSERT_EQUAL_INT(LX_TOK_PIPE, type);
+    TEST_ASSERT_EQUAL_INT(LX_OK, lx_peek(&l, 2, &type));
+    TEST_ASSERT_EQUAL_INT(LX_TOK_EOF, type);
+    TEST_ASSERT_EQUAL_INT(LX_OK, lx_peek(&l, 1, &type));
+    TEST_ASSERT_EQUAL_INT(LX_TOK_PIPE, type);
+
+    lx_init(&l, "|", 1);
+    TEST_ASSERT_EQUAL_INT(LX_OK, lx_next(&l, &tok));
+    TEST_ASSERT_EQUAL_INT(LX_TOK_PIPE, tok.kind);
+    lx_free_tok(&tok);
+
+    TEST_ASSERT_EQUAL_INT(LX_OK, lx_peek(&l, 1, &type));
+    TEST_ASSERT_EQUAL_INT(LX_TOK_EOF, type);
+    TEST_ASSERT_EQUAL_INT(LX_OK, lx_peek(&l, 2, &type));
+    TEST_ASSERT_EQUAL_INT(LX_TOK_EOF, type);
+    TEST_ASSERT_EQUAL_INT(LX_OK, lx_peek(&l, 1, &type));
+    TEST_ASSERT_EQUAL_INT(LX_TOK_EOF, type);
+}
+
 /************ Test runner ************/
 
 TEST_GROUP_RUNNER(lexer) {
@@ -1045,6 +1108,7 @@ TEST_GROUP_RUNNER(lexer) {
     RUN_TEST_CASE(lexer, command_substitution_after_string);
     RUN_TEST_CASE(lexer, command_substitution_before_string);
     RUN_TEST_CASE(lexer, command_substitution_after_command_substitution);
+    RUN_TEST_CASE(lexer, quoted_cmdsub_with_nested_quotes);
     RUN_TEST_CASE(lexer, command_substitution_in_double_quotes);
     RUN_TEST_CASE(lexer, process_substitution_recognized);
     RUN_TEST_CASE(lexer, process_substitution_after_word);
@@ -1060,4 +1124,5 @@ TEST_GROUP_RUNNER(lexer) {
     RUN_TEST_CASE(lexer, special_word_not_classified_if_multiple_parts);
     RUN_TEST_CASE(lexer, newline_ending_comment_is_preserved);
     RUN_TEST_CASE(lexer, leading_and_trailing_newlines_are_preserved);
+    RUN_TEST_CASE(lexer, token_peeking);
 }

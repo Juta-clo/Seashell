@@ -9,6 +9,13 @@ about the accuracy or up to date-ness of the information.
 
 ## 2026-12-11
 
+- Localize missing quote errors
+- Remove array
+
+---
+
+## 2026-12-11
+
 I'm realizing that there is clean division between absolute and relative spans.
 And only one of them is required for syntax highlighting. Having multiple
 lexers in a stack for each type of source, each stores correct relative offsets

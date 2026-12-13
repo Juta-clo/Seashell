@@ -83,14 +83,14 @@ int main(int argc, char **_) {
                 "--track-fds=bad", "--modify-fds=high", "--quiet",
             "./sea",
                 "--log-file=/tmp/shlog",
-                "-C", "ulimit -t 5",
+                "-C", "ulimit -t 5; ulimit -H -t 5",
             (char *)NULL
         );
     } else {
         execlp("./sea",
             "./sea",
                 "--log-file=/tmp/shlog",
-                "-C", "ulimit -t 5",
+                "-C", "ulimit -t 5; ulimit -H -t 5",
             (char *)NULL
         );
     }

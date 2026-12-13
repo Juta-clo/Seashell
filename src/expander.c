@@ -86,7 +86,7 @@ int ex_tokenize(const char *s, da_ex_tok *toks, bool perr) {
 
                 start = c;
 
-                int rp = lx_get_rparen(&c[1], strlen(&c[1]));
+                int rp = lx_delim_pair(&c[1], strlen(&c[1]));
                 if (rp == -1) {
                     if (perr)
                         err_msg("expand error finding matching ')'");

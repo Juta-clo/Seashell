@@ -111,11 +111,11 @@ static int expand_alias(const char *alias, const char *value, ps_parse *p) {
     lx_lex l;
     lx_init(&l, value, strlen(value));
 
-    int rv = lx_next(&l, &alias_toks);
-    if (rv != LX_OK) {
-        err_tok(p);
-        return -1;
-    }
+    // int rv = lx_next(&l, &alias_toks);
+    // if (rv != LX_OK) {
+    //     err_tok(p);
+    //     return -1;
+    // }
 
     if (mp_str_lookup(&env.aliases, value, nullptr) != -1) {
         err_tok(p);
@@ -759,18 +759,18 @@ int ps_init(ps_parse *p, const char *src, size_t n, ps_opt popts) {
     lx_lex l;
     lx_init(&l, src, n);
 
-    int lx_rv = lx_next(&l, &p->toks);
+    // int lx_rv = lx_next(&l, &p->toks);
 
-    if (lx_rv != LX_OK) {
-        if (popts.print_err)
-            err_msg("%s", lx_errstr(lx_rv));
-        if (!popts.cont_on_err) {
-            lx_free(&p->toks);
-            arena_destroy(p->allo.ctx);
-            *p = (ps_parse){0};
-            return PS_ERROR;
-        }
-    }
+    // if (lx_rv != LX_OK) {
+    //     if (popts.print_err)
+    //         err_msg("%s", lx_errstr(lx_rv));
+    //     if (!popts.cont_on_err) {
+    //         lx_free(&p->toks);
+    //         arena_destroy(p->allo.ctx);
+    //         *p = (ps_parse){0};
+    //         return PS_ERROR;
+    //     }
+    // }
 
     *linc_array_push(&p->toks) = (lx_tok){ .kind = LX_TOK_EOF };
     p->tok = p->toks.data;
