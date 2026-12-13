@@ -98,7 +98,7 @@ bool tok_kind_in(lx_kind kind, lx_kind *vals, size_t n) {
     return false;
 }
 
-char *lx_errstr(lx_status stat) {
+char *lx_err_str(lx_status stat) {
     switch (stat) {
     case LX_ERRNOENDQUOTE:    return "lex error finding matching '\"'";
     case LX_ERREMPTYESC:      return "lex error on '\\'";

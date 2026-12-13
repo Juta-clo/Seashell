@@ -137,7 +137,7 @@ char *lx_tok_str(lx_kind kind);
 int lx_rdr_def_io(lx_kind kind);
 
 void lx_shift_toks(int shift, size_t shift_n, lx_tok *toks);
-char *lx_errstr(lx_status stat);
+char *lx_err_str(lx_status stat);
 void log_toks(da_tok *toks);
 
 #endif

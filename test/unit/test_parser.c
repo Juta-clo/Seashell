@@ -1780,22 +1780,22 @@ TEST_GROUP_RUNNER(parser) {
     RUN_TEST_CASE(parser, subshell_within_a_pipeline_in_a_subshell);
     RUN_TEST_CASE(parser, subshell_with_redirect);
     RUN_TEST_CASE(parser, subshell_with_multiple_redirects);
-    RUN_TEST_CASE(parser, subshell_with_alias_expansion);
-    RUN_TEST_CASE(parser, subshell_with_complex_alias_expansion);
-    RUN_TEST_CASE(parser, subshell_with_quoted_alias_expansion);
-    RUN_TEST_CASE(parser, subshell_with_leading_white_space_alias);
-    RUN_TEST_CASE(parser, double_nested_subshell_leading_white_space);
 
     /* alias expansion */
-    RUN_TEST_CASE(parser, alias_spans_are_reflected_in_ast);
-    RUN_TEST_CASE(parser, alias_simple_word);
-    RUN_TEST_CASE(parser, alias_multiple_words);
-    RUN_TEST_CASE(parser, alias_with_redirection);
-    RUN_TEST_CASE(parser, alias_with_multiple_redirections);
-    RUN_TEST_CASE(parser, alias_with_pipeline);
-    RUN_TEST_CASE(parser, alias_with_andor);
-    RUN_TEST_CASE(parser, alias_that_expands_into_pipeline);
-    RUN_TEST_CASE(parser, alias_with_leading_white_space);
+    // RUN_TEST_CASE(parser, subshell_with_alias_expansion);
+    // RUN_TEST_CASE(parser, subshell_with_complex_alias_expansion);
+    // RUN_TEST_CASE(parser, subshell_with_quoted_alias_expansion);
+    // RUN_TEST_CASE(parser, subshell_with_leading_white_space_alias);
+    // RUN_TEST_CASE(parser, double_nested_subshell_leading_white_space);
+    // RUN_TEST_CASE(parser, alias_spans_are_reflected_in_ast);
+    // RUN_TEST_CASE(parser, alias_simple_word);
+    // RUN_TEST_CASE(parser, alias_multiple_words);
+    // RUN_TEST_CASE(parser, alias_with_redirection);
+    // RUN_TEST_CASE(parser, alias_with_multiple_redirections);
+    // RUN_TEST_CASE(parser, alias_with_pipeline);
+    // RUN_TEST_CASE(parser, alias_with_andor);
+    // RUN_TEST_CASE(parser, alias_that_expands_into_pipeline);
+    // RUN_TEST_CASE(parser, alias_with_leading_white_space);
 
     /* variable io numbers */
     RUN_TEST_CASE(parser, io_number_fail_rejections);

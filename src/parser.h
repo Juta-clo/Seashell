@@ -22,13 +22,13 @@ typedef struct {
 typedef struct {
     ps_opt opts;
     linc_allo allo;
-    da_tok toks;
-    lx_tok *tok;
-    size_t tok_i;
     da_tok err_toks;
-    /* internal use */
     ps_ast *ast;
     int line_n;
+    lx_lex l;
+    lx_tok tok;
+    size_t last_tok_i;
+    bool need_tok;
 } ps_parse;
 
 void ps_free(ps_parse *p);
