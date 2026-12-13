@@ -1195,8 +1195,7 @@ sh_status shell_run_ast(const ps_ast *ast) {
 
 sh_status shell_run(const char *src, size_t n, ps_opt popts) {
     ps_parse p = {0};
-    if (ps_init(&p, src, n, popts) != PS_OK)
-        return STATUS_ERROR;
+    ps_init(&p, src, n, popts);
 
     sh_status status = STATUS_SUCCESS;
     ps_ast *ast = nullptr;
@@ -1245,8 +1244,7 @@ sh_status shell_run_file(const char *path, ps_opt popts, bool silent) {
 
 sh_status shell_run_capture(const char *src, size_t n, int *rfd, ps_opt popts) {
     ps_parse p = {0};
-    if (ps_init(&p, src, n, popts) != PS_OK)
-        return STATUS_ERROR;
+    ps_init(&p, src, n, popts);
 
     ps_ast *ast = nullptr;
     int ps_rv = ps_next(&p, &ast);

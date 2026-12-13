@@ -7,10 +7,38 @@ about the accuracy or up to date-ness of the information.
 
 ---
 
-## 2026-12-11
+## 2026-12-13
 
-- Localize missing quote errors
-- Remove array
+Starting to think that perhaps the lexer should not construct entire words but
+return a part at a time. This removes the need for the lexer to have the
+dynamic array of pointers to each part, making it zero-alloc, removing the need
+to free every token.
+
+When the lexer is returning parts it can also return the type of token that
+delimited it so that the parser can move on without prematurely lexing a
+token. For example if the lexer returns an unquoted part, it can signal that it
+was delimited by the start of a double quoted part which lets the parser know
+that the word is not finished. If the part was delimited by a real token or
+white space then the parser knows to complete the word and move on without
+lexing the next token.
+
+This also fixes the issue I couldn't figure out where the lexer and parser both
+have basically the same representation of a dynamic array of parts. I didn't
+want to couple the interfaces by making them have a shared type, but I also
+needed to preserve the lexical context of multiple parts.
+
+With the lexer only parsing one part at a time, its natural. The lexer produces
+a part, and the parser appends to its array of parts. There will still be
+overlap with the ps_segment and lx_part types, but I think it might even be
+possible to minimize that but having the lexer return information as flags with
+some out params isntead of needing an lx_part type.
+
+This would also let me move reserved word classification into the parser where
+it arguably belongs. If a parser receives an unquoted part, and the lexer flags
+it as being the last part in the word, then it knows its a potential
+classification candidate. That simplifies the lexer, which currently has to
+maintain the table of reserved word comparisons as well as the lx_special enum.
+This would centralizes that knowledge in the parser.
 
 ---
 

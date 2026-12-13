@@ -16,6 +16,7 @@ typedef struct {
     bool cont_on_err;
     bool parse_all;
     bool interactive;
+    bool save_toks;
     const char *file;
 } ps_opt;
 
@@ -36,10 +37,11 @@ typedef struct {
     lx_tok tok;
     bool need_tok;
     bool in_nested_src;
+    da_tok toks;
 } ps_parse;
 
 void ps_free(ps_parse *p);
-int ps_init(ps_parse *p, const char *src, size_t n, ps_opt opts);
-int ps_next(ps_parse *scan, ps_ast **ast);
+void ps_init(ps_parse *p, const char *src, size_t n, ps_opt opts);
+[[nodiscard]] int ps_next(ps_parse *scan, ps_ast **ast);
 
 #endif

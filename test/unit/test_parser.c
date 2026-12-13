@@ -219,6 +219,7 @@ TEST_GROUP(parser);
 
 #define add_alias(_alias, _value) \
     do { \
+        alias_active = true; \
         char *add_alias_value = strdup(_value); \
         if (!add_alias_value) \
             TEST_FAIL_MESSAGE("strdup() failed"); \
@@ -227,13 +228,16 @@ TEST_GROUP(parser);
             TEST_FAIL_MESSAGE("mp_str_add() failed"); \
     } while (false)
 
+static bool alias_active = false;
 static ps_parse p;
 
 static void validate_ast(const ps_ast *exp, const ps_ast *act);
 
 static void validate_segment(const ps_segment *exp, const ps_segment *act) {
-    // TEST_ASSERT_EQUAL_INT(exp->i, act->i);
-    // TEST_ASSERT_EQUAL_INT(exp->n, act->n);
+    if (!alias_active) {
+        TEST_ASSERT_EQUAL_INT(exp->i, act->i);
+        TEST_ASSERT_EQUAL_INT(exp->n, act->n);
+    }
     TEST_ASSERT_EQUAL_STRING(exp->raw, act->raw);
     TEST_ASSERT_EQUAL(exp->quote, act->quote);
 }
@@ -249,8 +253,10 @@ static void validate_segments(const da_segment *exp, const da_segment *act) {
 }
 
 static void validate_word(const ps_word *exp, const ps_word *act) {
-    // TEST_ASSERT_EQUAL_INT(exp->i, act->i);
-    // TEST_ASSERT_EQUAL_INT(exp->n, act->n);
+    if (!alias_active) {
+        TEST_ASSERT_EQUAL_INT(exp->i, act->i);
+        TEST_ASSERT_EQUAL_INT(exp->n, act->n);
+    }
 
     validate_segments(&exp->segments, &act->segments);
 }
@@ -316,8 +322,10 @@ static void validate_cases(const da_case *exp, const da_case *act) {
 }
 
 static void validate_cmd(const ps_cmd *exp, const ps_cmd *act) {
-    // TEST_ASSERT_EQUAL_INT(exp->i, act->i);
-    // TEST_ASSERT_EQUAL_INT(exp->n, act->n);
+    if (!alias_active) {
+        TEST_ASSERT_EQUAL_INT(exp->i, act->i);
+        TEST_ASSERT_EQUAL_INT(exp->n, act->n);
+    }
 
     validate_redirs(&exp->redirs, &act->redirs);
 
@@ -366,16 +374,20 @@ static void validate_cmds(const da_cmd *exp, const da_cmd *act) {
 }
 
 static void validate_pipeline(const ps_pline *exp, const ps_pline *act) {
-    // TEST_ASSERT_EQUAL_INT(exp->i, act->i);
-    // TEST_ASSERT_EQUAL_INT(exp->n, act->n);
+    if (!alias_active) {
+        TEST_ASSERT_EQUAL_INT(exp->i, act->i);
+        TEST_ASSERT_EQUAL_INT(exp->n, act->n);
+    }
     TEST_ASSERT_EQUAL_INT(exp->negated, act->negated);
 
     validate_cmds(&exp->cmds, &act->cmds);
 }
 
 static void validate_andor(const ps_andor *exp, const ps_andor *act) {
-    // TEST_ASSERT_EQUAL_INT(exp->i, act->i);
-    // TEST_ASSERT_EQUAL_INT(exp->n, act->n);
+    if (!alias_active) {
+        TEST_ASSERT_EQUAL_INT(exp->i, act->i);
+        TEST_ASSERT_EQUAL_INT(exp->n, act->n);
+    }
 
     TEST_ASSERT_EQUAL(exp->op, act->op);
     validate_pipeline(&exp->pline, &act->pline);
@@ -392,9 +404,11 @@ static void validate_andors(const da_andor *exp, const da_andor *act) {
 }
 
 static void validate_chain(const ps_chain *exp, const ps_chain *act) {
+    if (!alias_active) {
+        TEST_ASSERT_EQUAL_INT(exp->i, act->i);
+        TEST_ASSERT_EQUAL_INT(exp->n, act->n);
+    }
     TEST_ASSERT_EQUAL_INT(exp->bg, act->bg);
-    // TEST_ASSERT_EQUAL_INT(exp->i, act->i);
-    // TEST_ASSERT_EQUAL_INT(exp->n, act->n);
     validate_andors(&exp->andors, &act->andors);
 }
 
@@ -414,8 +428,7 @@ static void validate_ast(const ps_ast *exp, const ps_ast *act) {
 
 static int validate(const char *shell_cmd, ps_ast *exp[], size_t n,
         ps_opt opts, bool fail) {
-    if (ps_init(&p, shell_cmd, strlen(shell_cmd), opts) != PS_OK)
-        TEST_FAIL_MESSAGE("ps_init() failed");
+    ps_init(&p, shell_cmd, strlen(shell_cmd), opts);
 
     ps_ast *ast;
 
@@ -479,6 +492,7 @@ static void validate_fail(const char *shell_cmd) {
 
 TEST_SETUP(parser) {
     p = (ps_parse){0};
+    alias_active = false;
     mp_init(&env.aliases, 4096);
 }
 
@@ -1766,7 +1780,7 @@ TEST_GROUP_RUNNER(parser) {
     RUN_TEST_CASE(parser, redir_append);
     RUN_TEST_CASE(parser, multiple_redirects);
 
-    // /* subshell */
+    /* subshell */
     RUN_TEST_CASE(parser, subshell_fail_rejections);
     RUN_TEST_CASE(parser, subshell_simple_command);
     RUN_TEST_CASE(parser, subshell_with_pipeline);

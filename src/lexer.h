@@ -6,7 +6,7 @@
 #include "linc/array.h"
 
 #define SPANLEN(_span) \
-    (int)((_span)->end - (_span)->start)
+    (size_t)((_span)->end - (_span)->start)
 
 #define LXSET(...) \
     (int[]){ __VA_ARGS__, LX_SP_END }
@@ -85,7 +85,6 @@ struct lx_part {
     lx_quote quote;
     bool no_term;
     const char *start, *end;
-
     int i, n;
 };
 
@@ -95,7 +94,6 @@ LINC_ARRAY_TYPE(da_part, lx_part);
 struct lx_tok {
     lx_kind kind;
     const char *start, *end;
-
     int i, n;
 
     union {
@@ -126,10 +124,10 @@ int lx_next(lx_lex *l, lx_tok *tok);
 void lx_init(lx_lex *l, const char *src, size_t n);
 int lx_peek(lx_lex *l, size_t n, lx_kind *kind);
 
-void lx_free_tok(lx_tok *tok);
+void lx_tok_copy(lx_tok *dest, lx_tok *src, linc_allo *allo);
+void lx_tok_free(lx_tok *tok);
 void lx_free(da_tok *tokens);
 
-char *lx_word_str(lx_tok *tok);
 bool lx_is_redir(lx_kind kind);
 char *lx_tok_str(lx_kind kind);
 int lx_rdr_def_io(lx_kind kind);

@@ -8,6 +8,14 @@ eventaully.
 
 ### Scratch
 
+- Should lex errors not immediately terminating parsing be the default?
+  Currently, the lexer can only error on the last token, and theres no real
+  difference in continuing after the lexer error or terminating early besides
+  extra control flow. The parser could have an internal status flag that it
+  just sets on lex error, so that based on if `cont_on_err` is not set it can
+  still return an error.
+- Make test harness script mode by default?
+- Better abstraction for providing access to saved tokens.
 - Use non private range fd, instead of just 0,1,2 for main shell redirects?
 - Next: `lx_part lex_part(lx_lex *l)`
 - lx_next() can return the token type as a convenience

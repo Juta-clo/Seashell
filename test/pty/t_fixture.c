@@ -88,7 +88,7 @@ static void log_test(void) {
         if (test->val_lines.size == 0)
             fprintf(ptyh.log_file, "[memcheck not used]\n");
 
-        if (!test->val_err) {
+        if (!test->val_err && test->val_lines.size > 0) {
             fprintf(ptyh.log_file, "CLEAN\n");
         } else {
             for (size_t i = 0; i < test->val_lines.size; ++i) {

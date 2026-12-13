@@ -575,7 +575,6 @@ static void highlight_err(int start, int end, input_buf *ibuf, int start_i) {
     add_highlight(start, end, fg, bg, bold, under, ibuf, start_i);
 }
 
-[[maybe_unused]]
 static void highlight_command(ps_word *word, input_buf *ibuf, int start_i) {
     ASSERT(word && ibuf);
 
@@ -601,7 +600,6 @@ static void highlight_command(ps_word *word, input_buf *ibuf, int start_i) {
     add_highlight(start, end, fg, -1, bold, under, ibuf, start_i);
 }
 
-[[maybe_unused]]
 static void highlight_arg(ps_word *word, input_buf *ibuf,
         int start_i, bool hl_opt) {
     char *arg = expand_word_input(word);
@@ -655,7 +653,6 @@ static char *history_get_shadow(void) {
     return shadow;
 }
 
-[[maybe_unused]]
 static bool is_err_tok(lx_tok *tok, ps_parse *p) {
     for (size_t i = 0; i < p->err_toks.size; ++i) {
         if (p->err_toks.data[i].kind == LX_TOK_EOF)
@@ -668,54 +665,57 @@ static bool is_err_tok(lx_tok *tok, ps_parse *p) {
     return false;
 }
 
-[[maybe_unused]]
 void input_highlight(input_buf *ibuf, char *line, size_t n, int start_i) {
-    (void)ibuf,(void)line,(void)n,(void)start_i;
-//     if (n == 0)
-//         return;
-//
-//     ps_opt popts = { .cont_on_err = true, .parse_all = true };
-//     ps_ast *ast;
-//     ps_parse p = {0};
-//
-//     ps_init(&p, line, n, popts);
-//
-//     if (ps_next(&p, &ast) == PS_NONE) {
-//         ps_free(&p);
-//         return;
-//     }
-//
-//     for (size_t i = 0; i < p.toks.size - 1; ++i) {
-//         lx_tok *tok = &p.toks.data[i];
-//
-//         ps_info pinfo = {0};
-//         ps_get_info(tok->i, ast, &pinfo);
-//
-//         if (is_err_tok(tok, &p)) {
-//             highlight_err(tok->i, tok->i + (tok->n - 1), ibuf, start_i);
-//         } else if (tok->kind != LX_TOK_WORD || (tok->spec != LX_SP_NONE &&
-//                 tok->spec != LX_SP_SIMPLE && !pinfo.word)) {
-//             input_highlight_tok(tok->i, tok->i + (tok->n - 1), tok->kind,
-//                     ibuf, start_i);
-//         } else if (pinfo.word) {
-//             if (pinfo.kinds & PS_INFO_NAME) {
-//                 expand_word_input(pinfo.word);
-//                 highlight_command(pinfo.word, ibuf, start_i);
-//             } else if (pinfo.kinds & PS_INFO_REDIR) {
-//                 expand_word_input(pinfo.word);
-//                 highlight_arg(pinfo.word, ibuf, start_i, false);
-//             } else if (pinfo.kinds & PS_INFO_ARG) {
-//                 expand_word_input(pinfo.word);
-//                 highlight_arg(pinfo.word, ibuf, start_i, true);
-//             } else {
-//                 expand_word_input(pinfo.word);
-//                 highlight_arg(pinfo.word, ibuf, start_i, false);
-//             }
-//         }
-//     }
-//
-//     ast_release(ast);
-//     ps_free(&p);
+    if (n == 0)
+        return;
+
+    ps_opt popts = {
+        .cont_on_err = true,
+        .parse_all = true,
+        .save_toks = true,
+    };
+
+    ps_ast *ast;
+    ps_parse p = {0};
+
+    ps_init(&p, line, n, popts);
+
+    if (ps_next(&p, &ast) != PS_OK || p.toks.size == 0) {
+        ps_free(&p);
+        return;
+    }
+
+    for (size_t i = 0; i < p.toks.size - 1; ++i) {
+        lx_tok *tok = &p.toks.data[i];
+
+        ps_info pinfo = {0};
+        ps_get_info(tok->i, ast, &pinfo);
+
+        if (is_err_tok(tok, &p)) {
+            highlight_err(tok->i, tok->i + (tok->n - 1), ibuf, start_i);
+        } else if (tok->kind != LX_TOK_WORD || (tok->spec != LX_SP_NONE &&
+                tok->spec != LX_SP_SIMPLE && !pinfo.word)) {
+            input_highlight_tok(tok->i, tok->i + (tok->n - 1), tok->kind,
+                    ibuf, start_i);
+        } else if (pinfo.word) {
+            if (pinfo.kinds & PS_INFO_NAME) {
+                expand_word_input(pinfo.word);
+                highlight_command(pinfo.word, ibuf, start_i);
+            } else if (pinfo.kinds & PS_INFO_REDIR) {
+                expand_word_input(pinfo.word);
+                highlight_arg(pinfo.word, ibuf, start_i, false);
+            } else if (pinfo.kinds & PS_INFO_ARG) {
+                expand_word_input(pinfo.word);
+                highlight_arg(pinfo.word, ibuf, start_i, true);
+            } else {
+                expand_word_input(pinfo.word);
+                highlight_arg(pinfo.word, ibuf, start_i, false);
+            }
+        }
+    }
+
+    ast_release(ast);
+    ps_free(&p);
 }
 
 static void input_shadow(char *shadow, size_t n, input_buf *ibuf) {
@@ -733,47 +733,52 @@ static void input_shadow(char *shadow, size_t n, input_buf *ibuf) {
     }
 }
 
-// static int get_completion_info(ps_info *info) {
-//     ps_ast *ast;
-//     ps_parse p = {0};
-//     ps_opt popts = { .cont_on_err = true, .parse_all = true };
-//     ps_init(&p, lstart(), line_len(), popts);
-//
-//     if (ps_next(&p, &ast) == PS_NONE) {
-//         ps_free(&p);
-//         return -1;
-//     }
-//
-//     for (size_t i = 0; i < p.toks.size - 1; ++i) {
-//         lx_tok *tok = &p.toks.data[i];
-//
-//         if (input.off < tok->i)
-//             continue;
-//
-//         if (is_err_tok(tok, &p))
-//             continue;
-//
-//         if (input.off > tok->i + tok->n)
-//             continue;
-//
-//         if (tok->kind == LX_TOK_WORD) {
-//             *info = (ps_info){0};
-//
-//             ps_get_info(tok->i, ast, info);
-//
-//             if (info->word) {
-//                 ps_free(&p);
-//                 return 0;
-//             }
-//         }
-//
-//         break;
-//     }
-//
-//     ast_release(ast);
-//     ps_free(&p);
-//     return -1;
-// }
+static int get_completion_info(ps_info *info) {
+    ps_ast *ast;
+    ps_parse p = {0};
+    ps_opt popts = {
+        .cont_on_err = true,
+        .parse_all = true,
+        .save_toks = true,
+    };
+
+    ps_init(&p, lstart(), line_len(), popts);
+
+    if (ps_next(&p, &ast) == PS_NONE || p.toks.size == 0) {
+        ps_free(&p);
+        return -1;
+    }
+
+    for (size_t i = 0; i < p.toks.size - 1; ++i) {
+        lx_tok *tok = &p.toks.data[i];
+
+        if (input.off < tok->i)
+            continue;
+
+        if (is_err_tok(tok, &p))
+            continue;
+
+        if (input.off > tok->i + tok->n)
+            continue;
+
+        if (tok->kind == LX_TOK_WORD) {
+            *info = (ps_info){0};
+
+            ps_get_info(tok->i, ast, info);
+
+            if (info->word) {
+                ps_free(&p);
+                return 0;
+            }
+        }
+
+        break;
+    }
+
+    ast_release(ast);
+    ps_free(&p);
+    return -1;
+}
 
 static void input_update(bool add_shadow);
 
@@ -1121,8 +1126,8 @@ static void input_complete(void) {
     if (!input.comp.saved) {
         input.comp.saved = true;
 
-        // if (get_completion_info(info) == -1)
-        //     goto reset;
+        if (get_completion_info(info) == -1)
+            goto reset;
 
         expand_word_input(info->word);
 

@@ -170,10 +170,10 @@ void validate(const char *cmd, const da_tok *exp, int status) {
         TEST_ASSERT_NOT_EQUAL_INT(LX_TOK_EOF, tok.kind);
 
         validate_tok(&exp->data[i], &tok);
-        lx_free_tok(&tok);
+        lx_tok_free(&tok);
     }
 
-    lx_free_tok(&tok);
+    lx_tok_free(&tok);
     TEST_ASSERT_EQUAL_INT(LX_OK, lx_next(&l, &tok));
     TEST_ASSERT_EQUAL_INT(LX_TOK_EOF, tok.kind);
 }
@@ -193,7 +193,7 @@ TEST_SETUP(lexer) {
 }
 
 TEST_TEAR_DOWN(lexer) {
-    lx_free_tok(&tok);
+    lx_tok_free(&tok);
 }
 
 /************ Tests ************/
@@ -1019,7 +1019,7 @@ TEST(lexer, token_peeking) {
 
     TEST_ASSERT_EQUAL_INT(LX_OK, lx_next(&l, &tok));
     TEST_ASSERT_EQUAL_INT(LX_TOK_PIPE, tok.kind);
-    lx_free_tok(&tok);
+    lx_tok_free(&tok);
 
     lx_init(&l, "|", 1);
     TEST_ASSERT_EQUAL_INT(LX_OK, lx_peek(&l, 1, &type));
@@ -1032,7 +1032,7 @@ TEST(lexer, token_peeking) {
     lx_init(&l, "|", 1);
     TEST_ASSERT_EQUAL_INT(LX_OK, lx_next(&l, &tok));
     TEST_ASSERT_EQUAL_INT(LX_TOK_PIPE, tok.kind);
-    lx_free_tok(&tok);
+    lx_tok_free(&tok);
 
     TEST_ASSERT_EQUAL_INT(LX_OK, lx_peek(&l, 1, &type));
     TEST_ASSERT_EQUAL_INT(LX_TOK_EOF, type);

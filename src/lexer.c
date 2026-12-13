@@ -112,7 +112,25 @@ bool lx_is_redir(lx_kind kind) {
     return tok_ents[kind].redir;
 }
 
-void lx_free_tok(lx_tok *tok) {
+void lx_tok_copy(lx_tok *dest, lx_tok *src, linc_allo *allo) {
+    *dest = *src;
+
+    if (src->kind == LX_TOK_WORD) {
+        dest->parts = (da_part){0};
+
+        if (allo)
+            dest->parts.allo = *allo;
+
+        for (size_t i = 0; i < src->parts.size; ++i) {
+            lx_part *src_part = &src->parts.data[i];
+            lx_part *dest_part = linc_array_push(&dest->parts);
+
+            *dest_part = *src_part;
+        }
+    }
+}
+
+void lx_tok_free(lx_tok *tok) {
     if (tok->kind == LX_TOK_WORD)
         linc_array_free(&tok->parts);
 
@@ -124,7 +142,7 @@ void lx_free(da_tok *toks) {
         return;
 
     for (size_t i = 0; i < toks->size; ++i)
-        lx_free_tok(&toks->data[i]);
+        lx_tok_free(&toks->data[i]);
 
     linc_array_free(toks);
     *toks = (da_tok){0};
@@ -153,7 +171,7 @@ void log_toks(da_tok *toks) {
     for (size_t i = 0; i < toks->size; ++i) {
         lx_tok *tok = &toks->data[i];
 
-        LOG_INFO("    [%.*s], i=%d, n=%d", SPANLEN(tok), tok->start,
+        LOG_INFO("    [%.*s], i=%d, n=%d", (int)SPANLEN(tok), tok->start,
                 tok->i, tok->n);
     }
 
@@ -198,8 +216,8 @@ static int lex_io_num(lx_tok *tok) {
     int io_num;
     lx_part *part = &tok->parts.data[0];
 
-    for (int i = 0; i < SPANLEN(part); ++i) {
-        const char *c = part->start;
+    for (size_t i = 0; i < SPANLEN(part); ++i) {
+        const char *c = &part->start[i];
         if (*c < 48 || *c > 57)
             return LX_ERROR;
     }
@@ -460,7 +478,7 @@ int lex_word(lx_lex *l, lx_tok *word) {
     int io_num = lex_io_num(word);
 
     if (io_num != LX_ERROR) {
-        lx_free_tok(word);
+        lx_tok_free(word);
         word->kind = LX_TOK_IO_NUM;
         word->io_num = io_num;
     }
@@ -509,7 +527,6 @@ int lx_next(lx_lex *l, lx_tok *tok) {
 
     const tok_ent *ent = get_tok_ent(l);
 
-    // TODO: Store status locally, doesn't need to be state
     if (ent->delim) {
         lex_delim(l, tok, ent->kind);
     } else {
@@ -530,12 +547,12 @@ int lx_peek(lx_lex *l, size_t n, lx_kind *kind) {
         status = lx_next(&l2, &tok);
         if (status != LX_OK)
             break;
-        lx_free_tok(&tok);
+        lx_tok_free(&tok);
     }
 
     *kind = tok.kind;
 
-    lx_free_tok(&tok);
+    lx_tok_free(&tok);
     return status;
 }
 
@@ -564,7 +581,7 @@ int lx_delim_pair(const char *src, size_t n) {
         if (depth == 0)
             break;
 
-        lx_free_tok(&tok);
+        lx_tok_free(&tok);
     }
 
     if (status != LX_OK)
@@ -572,10 +589,10 @@ int lx_delim_pair(const char *src, size_t n) {
 
     int out = tok.i;
 
-    lx_free_tok(&tok);
+    lx_tok_free(&tok);
     return out;
 
 fail:
-    lx_free_tok(&tok);
+    lx_tok_free(&tok);
     return -1;
 }
