@@ -46,6 +46,9 @@
 
 #define STREQ(_a, _b) (strcmp(_a, _b) == 0)
 
+#define STREQN(_a, _b, _n) \
+    (strlen(_a) == (_n) && strncmp(_a, _b, _n) == 0)
+
 #define STRINGIFY(_str) #_str
 
 #define ARRLEN(_arr) \

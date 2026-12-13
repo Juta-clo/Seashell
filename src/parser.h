@@ -20,15 +20,22 @@ typedef struct {
 } ps_opt;
 
 typedef struct {
+    lx_lex l;
+    size_t last_tok_end;
+} ps_src;
+
+LINC_ARRAY_TYPE(da_src, ps_src);
+
+typedef struct {
     ps_opt opts;
     linc_allo allo;
     da_tok err_toks;
     ps_ast *ast;
     int line_n;
-    lx_lex l;
+    da_src srcs;
     lx_tok tok;
-    size_t last_tok_i;
     bool need_tok;
+    bool in_nested_src;
 } ps_parse;
 
 void ps_free(ps_parse *p);

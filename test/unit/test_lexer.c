@@ -19,9 +19,9 @@ TEST_GROUP(lexer);
         .size = sizeof((ELEM_T[]) { __VA_ARGS__ }) / sizeof(ELEM_T) \
      })
 
-#define PART(_raw, _quote, _i, _n) \
+#define PART(_start, _quote, _i, _n) \
     ((lx_part){ \
-        .raw = _raw, \
+        .start = _start, \
         .quote = _quote, \
         .i = _i, \
         .n = _n, \
@@ -45,22 +45,22 @@ TEST_GROUP(lexer);
         .io_num = _io_num \
     })
 
-#define WORD_SP(_i, _n, _spec, _raw) \
+#define WORD_SP(_i, _n, _spec, _start) \
     ((lx_tok){ \
         .kind = LX_TOK_WORD, \
         .spec = _spec, \
         .i = _i, \
         .n = _n, \
-        .parts = PARTS(PART(_raw, LX_Q_NONE, _i, _n)), \
+        .parts = PARTS(PART(_start, LX_Q_NONE, _i, _n)), \
     })
 
-#define WORD_SP_SIMPLE(_i, _n, _raw) \
+#define WORD_SP_SIMPLE(_i, _n, _start) \
     ((lx_tok){ \
         .kind = LX_TOK_WORD, \
         .spec = LX_SP_SIMPLE, \
         .i = _i, \
         .n = _n, \
-        .parts = PARTS(PART(_raw, LX_Q_NONE, _i, _n)), \
+        .parts = PARTS(PART(_start, LX_Q_NONE, _i, _n)), \
     })
 
 #define WORD(_i, _n, ...) \
@@ -72,14 +72,14 @@ TEST_GROUP(lexer);
         .parts = PARTS(__VA_ARGS__), \
     })
 
-#define WORD_SIMPLE(_raw, _i, _n) \
-    WORD_SP_SIMPLE(_i, _n, _raw)
+#define WORD_SIMPLE(_start, _i, _n) \
+    WORD_SP_SIMPLE(_i, _n, _start)
 
-#define WORD_DOUBLE(_raw, _i, _n) \
-    WORD(_i, _n, PART(_raw, LX_Q_DOUBLE, _i + 1, _n - 1))
+#define WORD_DOUBLE(_start, _i, _n) \
+    WORD(_i, _n, PART(_start, LX_Q_DOUBLE, _i + 1, _n - 1))
 
-#define WORD_SINGLE(_raw, _i, _n) \
-    WORD(_i, _n, PART(_raw, LX_Q_SINGLE, _i + 1, _n - 1))
+#define WORD_SINGLE(_start, _i, _n) \
+    WORD(_i, _n, PART(_start, LX_Q_SINGLE, _i + 1, _n - 1))
 
 #define SPEC_IF(_i, _n) \
     WORD_SP(_i, _n, LX_SP_IF, "if")
@@ -115,9 +115,8 @@ da_tok actual_tokens;
 void validate_part(const lx_part *exp, const lx_part *act) {
     TEST_ASSERT_EQUAL(exp->quote, act->quote);
     TEST_ASSERT_EQUAL_size_t(exp->n, SPANLEN(act));
-    TEST_ASSERT_EQUAL_STRING_LEN(exp->raw, act->start, exp->n);
+    TEST_ASSERT_EQUAL_STRING_LEN(exp->start, act->start, exp->n);
 
-    TEST_ASSERT_EQUAL_STRING(exp->raw, act->raw);
     TEST_ASSERT_EQUAL_INT(exp->i, act->i);
     TEST_ASSERT_EQUAL_INT(exp->n, act->n);
 }

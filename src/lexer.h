@@ -82,7 +82,6 @@ typedef enum {
 } lx_status;
 
 struct lx_part {
-    char *raw;
     lx_quote quote;
     bool no_term;
     const char *start, *end;
@@ -129,14 +128,12 @@ int lx_peek(lx_lex *l, size_t n, lx_kind *kind);
 
 void lx_free_tok(lx_tok *tok);
 void lx_free(da_tok *tokens);
-void lx_tok_copy(lx_tok *dest, lx_tok *src, linc_allo *allo);
 
 char *lx_word_str(lx_tok *tok);
 bool lx_is_redir(lx_kind kind);
 char *lx_tok_str(lx_kind kind);
 int lx_rdr_def_io(lx_kind kind);
 
-void lx_shift_toks(int shift, size_t shift_n, lx_tok *toks);
 char *lx_err_str(lx_status stat);
 void log_toks(da_tok *toks);
 

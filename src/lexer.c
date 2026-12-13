@@ -108,72 +108,13 @@ char *lx_err_str(lx_status stat) {
     }
 }
 
-char *lx_word_str(lx_tok *tok) {
-    static char out[BUFSIZ];
-
-    for (size_t part_i = 0; part_i < tok->parts.size; ++part_i) {
-        lx_part *part = &tok->parts.data[part_i];
-
-        if (part->quote == LX_Q_NONE) {
-            snprintf(out, BUFSIZ - 1, "%s", part->raw);
-        } else if (part->quote == LX_Q_DOUBLE) {
-            snprintf(out, BUFSIZ - 1, "\"%s\"", part->raw);
-        } else if (part->quote == LX_Q_SINGLE) {
-            snprintf(out, BUFSIZ - 1, "'%s'", part->raw);
-        }
-    }
-
-    return out;
-}
-
 bool lx_is_redir(lx_kind kind) {
     return tok_ents[kind].redir;
 }
 
-void lx_shift_toks(int shift, size_t shift_n, lx_tok *toks) {
-    if (shift == 0)
-        return;
-
-    for (size_t i = 0; i < shift_n; ++i) {
-        toks[i].i += shift;
-
-        if (toks[i].kind == LX_TOK_WORD)
-            for (size_t y = 0; y < toks[i].parts.size; ++y)
-                toks[i].parts.data[y].i += shift;
-    }
-}
-
-void lx_tok_copy(lx_tok *dest, lx_tok *src, linc_allo *allo) {
-    *dest = *src;
-
-    if (src->kind == LX_TOK_WORD) {
-        dest->parts = (da_part){0};
-
-        if (allo)
-            dest->parts.allo = *allo;
-
-        for (size_t i = 0; i < src->parts.size; ++i) {
-            lx_part *src_part = &src->parts.data[i];
-            lx_part *dest_part = linc_array_push(&dest->parts);
-
-            *dest_part = *src_part;
-
-            if (allo) {
-                dest_part->raw = strdup_alloc(src_part->raw, allo);
-            } else {
-                dest_part->raw = xstrdup(src_part->raw);
-            }
-        }
-    }
-}
-
 void lx_free_tok(lx_tok *tok) {
-    if (tok->kind == LX_TOK_WORD) {
-        for (size_t i = 0; i < tok->parts.size; ++i)
-            free(tok->parts.data[i].raw);
-
+    if (tok->kind == LX_TOK_WORD)
         linc_array_free(&tok->parts);
-    }
 
     tok->parts = (da_part){0};
 }
@@ -251,19 +192,24 @@ static const tok_ent *get_tok_ent(lx_lex *l) {
 }
 
 static int lex_io_num(lx_tok *tok) {
-    int io_num;
-
     if (tok->spec != LX_SP_SIMPLE)
         return LX_ERROR;
 
-    for (const char *c = tok->parts.data[0].raw; *c != '\0'; ++c)
+    int io_num;
+    lx_part *part = &tok->parts.data[0];
+
+    for (int i = 0; i < SPANLEN(part); ++i) {
+        const char *c = part->start;
         if (*c < 48 || *c > 57)
             return LX_ERROR;
-
-    if (get_int(tok->parts.data[0].raw, &io_num, GET_INT_NON_NEG) == -1) {
-        LOG_INFO("io-num conversion failed: %s", tok->parts.data[0].raw);
-        return LX_ERROR;
     }
+
+    char *raw = xstrndup(part->start, SPANLEN(part));
+    int rv = get_int(raw, &io_num, GET_INT_NON_NEG);
+    free(raw);
+
+    if (rv == -1)
+        return LX_ERROR;
 
     return io_num;
 }
@@ -278,21 +224,21 @@ static void classify_word(lx_tok *word) {
         return;
     }
 
-    if (STREQ("if", part->raw)) {
+    if (STREQN("if", part->start, SPANLEN(part))) {
         word->spec = LX_SP_IF;
-    } else if (STREQ("else", part->raw)) {
+    } else if (STREQN("else", part->start, SPANLEN(part))) {
         word->spec = LX_SP_ELSE;
-    } else if (STREQ("while", part->raw)) {
+    } else if (STREQN("while", part->start, SPANLEN(part))) {
         word->spec = LX_SP_WHILE;
-    } else if (STREQ("for", part->raw)) {
+    } else if (STREQN("for", part->start, SPANLEN(part))) {
         word->spec = LX_SP_FOR;
-    } else if (STREQ("!", part->raw)) {
+    } else if (STREQN("!", part->start, SPANLEN(part))) {
         word->spec = LX_SP_NEGATE;
-    } else if (STREQ("switch", part->raw)) {
+    } else if (STREQN("switch", part->start, SPANLEN(part))) {
         word->spec = LX_SP_SWITCH;
-    } else if (STREQ("case", part->raw)) {
+    } else if (STREQN("case", part->start, SPANLEN(part))) {
         word->spec = LX_SP_CASE;
-    } else if (STREQ("in", part->raw)) {
+    } else if (STREQN("in", part->start, SPANLEN(part))) {
         word->spec = LX_SP_IN;
     } else {
         word->spec = LX_SP_SIMPLE;
@@ -383,13 +329,8 @@ int lex_singleq(lx_lex *l, lx_part *part) {
         }
     }
 
-    linc_string raw = LINC_STRING_INIT;
-    linc_string_reserve(&raw, 1);
-    linc_string_append_n(&raw, part->start, l->cur_ch - part->start);
-
     part->end = l->cur_ch;
-    part->raw = raw.cstr;
-    part->n = raw.len;
+    part->n = SPANLEN(part);
 
     if (!part->no_term)
         scan_advance(l, 1);
@@ -433,13 +374,8 @@ int lex_doubleq(lx_lex *l, lx_part *part) {
         }
     }
 
-    linc_string raw = LINC_STRING_INIT;
-    linc_string_reserve(&raw, 1);
-    linc_string_append_n(&raw, part->start, l->cur_ch - part->start);
-
     part->end = l->cur_ch;
-    part->raw = raw.cstr;
-    part->n = raw.len;
+    part->n = SPANLEN(part);
 
     if (!part->no_term)
         scan_advance(l, 1);
@@ -477,13 +413,8 @@ int lex_noquote(lx_lex *l, lx_part *part) {
     }
 
 done:
-    linc_string raw = LINC_STRING_INIT;
-    linc_string_reserve(&raw, 1);
-    linc_string_append_n(&raw, part->start, l->cur_ch - part->start);
-
     part->end = l->cur_ch;
-    part->raw = raw.cstr;
-    part->n = raw.len;
+    part->n = SPANLEN(part);
 
     return status;
 }
