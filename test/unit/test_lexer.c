@@ -155,8 +155,7 @@ void validate_toks(const da_tok *exp, const da_tok *act) {
 static lx_tok tok;
 
 void validate(const char *cmd, const da_tok *exp, int status) {
-    lx_lex l;
-    lx_init(&l, cmd, strlen(cmd));
+    lx_lex l = lx_create(cmd, strlen(cmd));
 
     for (size_t i = 0; i < exp->size; ++i) {
         int act_status = lx_next(&l, &tok);
@@ -1006,10 +1005,9 @@ TEST(lexer, leading_and_trailing_newlines_are_preserved) {
 }
 
 TEST(lexer, token_peeking) {
-    lx_lex l;
     lx_kind type;
 
-    lx_init(&l, "|&>>||", 6);
+    lx_lex l = lx_create("|&>>||", 6);
     TEST_ASSERT_EQUAL_INT(LX_OK, lx_peek(&l, 1, &type));
     TEST_ASSERT_EQUAL_INT(LX_TOK_PIPE, type);
     TEST_ASSERT_EQUAL_INT(LX_OK, lx_peek(&l, 2, &type));
@@ -1021,7 +1019,7 @@ TEST(lexer, token_peeking) {
     TEST_ASSERT_EQUAL_INT(LX_TOK_PIPE, tok.kind);
     lx_tok_free(&tok);
 
-    lx_init(&l, "|", 1);
+    l = lx_create("|", 1);
     TEST_ASSERT_EQUAL_INT(LX_OK, lx_peek(&l, 1, &type));
     TEST_ASSERT_EQUAL_INT(LX_TOK_PIPE, type);
     TEST_ASSERT_EQUAL_INT(LX_OK, lx_peek(&l, 2, &type));
@@ -1029,7 +1027,7 @@ TEST(lexer, token_peeking) {
     TEST_ASSERT_EQUAL_INT(LX_OK, lx_peek(&l, 1, &type));
     TEST_ASSERT_EQUAL_INT(LX_TOK_PIPE, type);
 
-    lx_init(&l, "|", 1);
+    l = lx_create("|", 1);
     TEST_ASSERT_EQUAL_INT(LX_OK, lx_next(&l, &tok));
     TEST_ASSERT_EQUAL_INT(LX_TOK_PIPE, tok.kind);
     lx_tok_free(&tok);
@@ -1045,6 +1043,8 @@ TEST(lexer, token_peeking) {
 /************ Test runner ************/
 
 TEST_GROUP_RUNNER(lexer) {
+    lx_init();
+
     RUN_TEST_CASE(lexer, failure_cases);
     RUN_TEST_CASE(lexer, all_operators);
     RUN_TEST_CASE(lexer, shell_usage);

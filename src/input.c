@@ -699,17 +699,11 @@ void input_highlight(input_buf *ibuf, char *line, size_t n, int start_i) {
                     ibuf, start_i);
         } else if (pinfo.word) {
             if (pinfo.kinds & PS_INFO_NAME) {
-                expand_word_input(pinfo.word);
                 highlight_command(pinfo.word, ibuf, start_i);
             } else if (pinfo.kinds & PS_INFO_REDIR) {
-                expand_word_input(pinfo.word);
                 highlight_arg(pinfo.word, ibuf, start_i, false);
-            } else if (pinfo.kinds & PS_INFO_ARG) {
-                expand_word_input(pinfo.word);
-                highlight_arg(pinfo.word, ibuf, start_i, true);
             } else {
-                expand_word_input(pinfo.word);
-                highlight_arg(pinfo.word, ibuf, start_i, false);
+                highlight_arg(pinfo.word, ibuf, start_i, true);
             }
         }
     }

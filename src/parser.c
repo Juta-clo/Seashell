@@ -206,7 +206,7 @@ static int push_source(const char *src, ps_parse *p) {
     ps_src *source = linc_array_push(&p->srcs);
     *source = (ps_src){0};
 
-    lx_init(&source->l, src, strlen(src));
+    source->l = lx_create(src, strlen(src));
 
     if (tok_advance(p) == -1)
         return -1;
@@ -841,8 +841,7 @@ void ps_init(ps_parse *p, const char *src, size_t n, ps_opt popts) {
         .need_tok = true,
     };
 
-    ps_src *source = linc_array_push(&p->srcs);
-    lx_init(&source->l, src, n);
+    linc_array_push(&p->srcs)->l = lx_create(src, n);
 }
 
 [[nodiscard]]
@@ -890,7 +889,7 @@ static int parse_all(ps_parse *p) {
     return PS_OK;
 }
 
-/* **NOTE**
+/* Note**
  *
  * When parsing with `cont_on_err`, lex errors should essentially
  * be ignored. This is becuase the lexer only errors on the last token (such

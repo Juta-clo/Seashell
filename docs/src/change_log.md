@@ -8,19 +8,19 @@ eventaully.
 
 ### Scratch
 
+- Lexer should return parts not words, removes the need for `da_part`
 - Should lex errors not immediately terminating parsing be the default?
   Currently, the lexer can only error on the last token, and theres no real
   difference in continuing after the lexer error or terminating early besides
   extra control flow. The parser could have an internal status flag that it
   just sets on lex error, so that based on if `cont_on_err` is not set it can
   still return an error.
+- Parser callbacks/Ast node visitor, for syntax highlighting would remove the
+  need to store construct spans directly in the ast.
+- Remove self sending SIGCHLD, bad for builtins in a hot loop
+- Should probably call job_hangup() in the termsig path in process_signals)
 - Make test harness script mode by default?
-- Better abstraction for providing access to saved tokens.
 - Use non private range fd, instead of just 0,1,2 for main shell redirects?
-- Next: `lx_part lex_part(lx_lex *l)`
-- lx_next() can return the token type as a convenience
-- closing_i dissapears, just lex tokens until paren depth = 0
-- De-duplicate copy_word functions (remove ps_word/segment?)
 - Xmake completion integration
 - Test harness should optionally ignore text with shadow attributes
 - Make () and {} consistent accross subs and funcs and other compounds
@@ -35,9 +35,8 @@ eventaully.
   characteristic that pgid == pgrp.
 - Pty harness nvim-dap attach to process mode? (`--debug-attach`)
 - Remove redundant pview structure?
-- Preformance tests for input subsystem and interpretor
 - Remove any quadratic time algorithms
-- Detailed parse erorr diagnostics
+- Detailed parser erorr diagnostics
 - Allow recursive alias expansion (-g flag)
 - Switch to libghostty-vt, stable api! [grid traversal example](lib.ghostty.org/vt/c-vt-grid-traverse_2src_2main_8c-example.html)
 - Use `let` instead of set, reduce negative POSIX knowledge transfer
@@ -45,7 +44,6 @@ eventaully.
 - How shall we implement fuzz testing?
 - Reference bash's tilde, redir, dollar-at-star, func, tests
 - Adopt similar script test behaviour as bash's `.sub` pattern
-- Add a flag to the last lexer token, delim?
 - Parser owns error tokens?
 - Recursively parse command/proc substitutions?
 - Separate `interactive` from `job_control`. jctl bltin should work in script?
@@ -69,7 +67,7 @@ eventaully.
 - [ ] Active job concept for job control builtins
 - [ ] Simplify or use xmacros for ulimit builtin
 
-### 0.3.0 - Portability
+### 0.3.0 - Portability and Preformance
 
 - [ ] Make `sea`, `Printty` and tests ISO C99 + POSIX.1-2008 portable
 - [ ] Remove `Printty`s `unibilium` dependency by passing sequence data
@@ -79,6 +77,9 @@ eventaully.
 - [ ] Support multiple virtual terminal api backends
 - [ ] Decouple test running from debugging `./pty_test || ./pty_debug latest`
 - [ ] Fix Printty bug, doesn't check `start_timerfd()` failure
+- [ ] Preformance tests for input and ast construction
+- [ ] Each trie node stores 256 indexes into a static node array which can be
+      constructed at compile time.
 
 ### 0.2.0 Language
 

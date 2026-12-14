@@ -163,6 +163,7 @@ void env_init(int argc, char *const *argv) {
     linc_init(argc, argv);
     mp_init(&env.aliases, ALIAS_MAX);
     mp_init(&env.funcs, FUNC_MAX);
+    lx_init();
 
     log_init();
     var_init();

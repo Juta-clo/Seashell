@@ -913,7 +913,11 @@ static sh_status run_trap_builtin(int argc, char **argv, shell_env *_) {
             }
         }
 
-        /* Note: this also initializes the linc string */
+        /* Note**
+         *
+         * This also initializes the linc_string
+         * */
+
         linc_string_free(&sh_traps[trap].trap);
 
         if (STREQ("-", argv[1])) {

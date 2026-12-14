@@ -17,55 +17,64 @@
         sizeof((lx_kind[]){ __VA_ARGS__ }) / sizeof(lx_kind) \
     )
 
-typedef enum {
-    LX_TOK_BEGIN,
-    /* redirs */
-    LX_TOK_RDR_IN = LX_TOK_BEGIN,
-    LX_TOK_RDR_OUT,
-    LX_TOK_FD_IN,
-    LX_TOK_FD_OUT,
-    LX_TOK_APPEND,
-    LX_TOK_RDR_EXCL,
-    LX_TOK_RDR_IO,
-    /* shell */
-    LX_TOK_PIPE,
-    LX_TOK_AMPER,
-    LX_TOK_AND_IF,
-    LX_TOK_OR_IF,
-    LX_TOK_LPAREN,
-    LX_TOK_RPAREN,
-    LX_TOK_SEMI,
-    LX_TOK_LBRACE,
-    LX_TOK_RBRACE,
-    LX_TOK_NL,
-    /* parts of words */
-    LX_TOK_CMD_SUB,
-    LX_TOK_PROC_SUB,
-    LX_TOK_SINGLEQ,
-    LX_TOK_DOUBLEQ,
-    LX_TOK_BACKSL,
-    LX_TOK_WORD,
-    /* no source trigger */
-    LX_TOK_IO_NUM,
-    LX_TOK_SPACE,
-    LX_TOK_EOF,
-    LX_TOK_END,
-} lx_kind;
+/* _kind, _delim, _redir, _str, _rend_str, _str_len, _default_io */
+#define TOK_DATA \
+    X(LX_TOK_RDR_IN  ,true ,true ,"<" ,"<"  ,1,0 ) \
+    X(LX_TOK_RDR_OUT ,true ,true ,">" ,">"  ,1,1 ) \
+    X(LX_TOK_FD_IN   ,true ,true ,"<&","<&" ,2,0 ) \
+    X(LX_TOK_FD_OUT  ,true ,true ,">&",">&" ,2,1 ) \
+    X(LX_TOK_APPEND  ,true ,true ,">>",">>" ,2,1 ) \
+    X(LX_TOK_RDR_EXCL,true ,true ,">?",">?" ,2,1 ) \
+    X(LX_TOK_RDR_IO  ,true ,true ,"<>","<>" ,2,0 ) \
+    X(LX_TOK_PIPE    ,true ,false,"|" ,"|"  ,1,-1) \
+    X(LX_TOK_AMPER   ,true ,false,"&" ,"&"  ,1,-1) \
+    X(LX_TOK_AND_IF  ,true ,false,"&&","&&" ,2,-1) \
+    X(LX_TOK_OR_IF   ,true ,false,"||","||" ,2,-1) \
+    X(LX_TOK_LPAREN  ,true ,false,"(" ,"("  ,1,-1) \
+    X(LX_TOK_RPAREN  ,true ,false,")" ,")"  ,1,-1) \
+    X(LX_TOK_LBRACE  ,true ,false,"{" ,"{"  ,1,-1) \
+    X(LX_TOK_RBRACE  ,true ,false,"}" ,"}"  ,1,-1) \
+    X(LX_TOK_SEMI    ,true ,false,";" ,";"  ,1,-1) \
+    X(LX_TOK_NL      ,true ,false,"\n","\\n",1,-1) \
+    X(LX_TOK_CMD_SUB ,false,false,"$(","$(" ,2,-1) \
+    X(LX_TOK_PROC_SUB,false,false,"<(","<(" ,2,-1) \
+    X(LX_TOK_DOUBLEQ ,false,false,"\"","\"" ,1,-1) \
+    X(LX_TOK_SINGLEQ ,false,false,"'" ,"'"  ,1,-1) \
+    X(LX_TOK_BACKSL  ,false,false,"\\","\\" ,1,-1) \
+    X(LX_TOK_EOF     ,false,false,""  ,"eof",0,-1) \
+    X(LX_TOK_WORD    ,false,false,""  ,""   ,0,-1) \
+    X(LX_TOK_IO_NUM  ,false,false,""  ,""   ,0,-1) \
+    X(LX_TOK_SPACE   ,true ,false,""  ,""   ,0,-1)
 
+/* _kind, _str */
+#define SP_DATA \
+    X(LX_SP_NONE  ,""      ) \
+    X(LX_SP_SIMPLE,""      ) \
+    X(LX_SP_IF    ,"if"    ) \
+    X(LX_SP_ELSE  ,"else"  ) \
+    X(LX_SP_WHILE ,"while" ) \
+    X(LX_SP_NEGATE,"!"     ) \
+    X(LX_SP_FOR   ,"for"   ) \
+    X(LX_SP_SWITCH,"switch") \
+    X(LX_SP_CASE  ,"case"  ) \
+    X(LX_SP_IN    ,"in"    )
+
+#define X(_kind, ...) _kind,
 typedef enum {
-    LX_SP_BEGIN = LX_TOK_END,
-    LX_SP_NONE = LX_SP_BEGIN,
-    LX_SP_SIMPLE,
-    LX_SP_IF,
-    LX_SP_ELSE,
-    LX_SP_WHILE,
-    LX_SP_NEGATE,
-    LX_SP_FOR,
-    LX_SP_SWITCH,
-    LX_SP_CASE,
-    LX_SP_IN,
+    TOK_DATA
+    LX_TOK_END,
+    LX_TOK_BEGIN = 0,
+} lx_kind;
+#undef X
+
+#define X(_kind, ...) _kind,
+typedef enum {
+    LX_SP_INTERNAL_START = LX_TOK_END - 1,
+    SP_DATA
     LX_SP_END,
+    LX_SP_BEGIN = LX_TOK_END,
 } lx_special;
+#undef X
 
 typedef enum {
     LX_Q_NONE,
@@ -74,7 +83,6 @@ typedef enum {
 } lx_quote;
 
 typedef enum {
-    LX_ERROR = -1,
     LX_OK,
     LX_ERRNOENDQUOTE,
     LX_ERREMPTYESC,
@@ -110,7 +118,6 @@ typedef struct lx_tok lx_tok;
 LINC_ARRAY_TYPE(da_tok, lx_tok);
 
 typedef struct {
-    int status;
     size_t src_n;
     const char *src;
     const char *cur_ch;
@@ -118,21 +125,19 @@ typedef struct {
 
 LINC_ARRAY_TYPE(da_lex, lx_lex);
 
-bool tok_kind_in(lx_kind kind, lx_kind *vals, size_t n);
-int lx_delim_pair(const char *src, size_t n);
+void lx_init(void);
+lx_lex lx_create(const char *src, size_t n);
+
 int lx_next(lx_lex *l, lx_tok *tok);
-void lx_init(lx_lex *l, const char *src, size_t n);
 int lx_peek(lx_lex *l, size_t n, lx_kind *kind);
+int lx_delim_pair(const char *src, size_t n);
+char *lx_err_str(lx_status stat);
 
 void lx_tok_copy(lx_tok *dest, lx_tok *src, linc_allo *allo);
 void lx_tok_free(lx_tok *tok);
-void lx_free(da_tok *tokens);
 
 bool lx_is_redir(lx_kind kind);
-char *lx_tok_str(lx_kind kind);
 int lx_rdr_def_io(lx_kind kind);
-
-char *lx_err_str(lx_status stat);
-void log_toks(da_tok *toks);
+bool tok_kind_in(lx_kind kind, lx_kind *vals, size_t n);
 
 #endif

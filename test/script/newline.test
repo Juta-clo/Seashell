@@ -53,3 +53,8 @@ foo()
 }
 
 foo
+
+# first
+# second
+echo good
+# third
