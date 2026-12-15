@@ -9,6 +9,84 @@ about the accuracy or up to date-ness of the information.
 
 ## 2026-12-14
 
+Word construction is a parser concern. The lexer can return lexical units like
+command substitutions, variables, etc, which lets the parser parse nested asts
+immediately and store them in a richer word representation.
+
+Additionally in some combinations a part then a top level token might not
+necessarily have to be separate. Because the lexer is not deciding word
+boundaries the parser can come up with more sophisticated rules for when a word
+is delimited.
+
+This solves recursive parsing inside of command substitutions having synthetic
+EOF tokens. For example, if you have a redirect and then a closing parentheses
+currently you get something like parse error near 'eof'. If the lexer instead
+returns a token for the command substitution starter, the parser can
+immediately just start parsing an AST directly. No nesting. Then if you have
+the same situation you receive the correct diagnostic of parse error near ')'.
+
+(Also source lines would not need extra work. imagine a substitution with
+newlines, currently the lexer skips it and thus we would misreport line number,
+although the is particular issue might be better addressed with storing new
+line tracking on the lexer cursor itself, again, imagine newlines in a single
+quoted string)
+
+In essence, a lexical part is not just a region of text enclosed within
+quotations, or the lack of, but a lexical unit like a command substitution,
+process substitution, or variable expansion, within a certain quoted region,
+and within the lexing of said quoted region, there can be unique delimiting
+tokens that let the parser handle it directly without nesting or loss of
+context.
+
+This also simplifies the expansion implementation considerably (which currently
+duplicates logic that is already handled by the lexer in the initial pass) by
+centralizing parsing logic. The expander can now operate on structured word
+representations.
+
+The same goes, and arguably even more so, for syntax highlighting. Source spans
+for nested command substitution AST's will have consistent indexes, so there
+would be no need to manually track a starting offset and add it. Not to mention
+also not having to manage recursively invoking the parser for every command
+substitution or nested construct in a word part (which you would have to
+locate) just to highlight it.
+
+Imagine something like:
+
+```c
+typedef enum {
+    PS_SEG_RAW,
+    PS_SEG_VAR,
+    PS_SEG_CMDSUB,
+    PS_SEG_PROCSUB,
+    PS_SEG_ESCAPE,
+} ps_kind;
+
+struct ps_segment {
+    ps_kind kind;
+    int i, n;
+
+    union {
+        char *raw;
+        char *var;
+        ps_ast cmdsub;
+        ps_ast procsub;
+        char esc;
+    };
+};
+
+/* One quoted region, ie, "foo" or bar or 'baz' */
+
+struct ps_region {
+    da_segment segments;
+    ps_quote quote;
+};
+
+struct ps_word {
+    int i, n;
+    da_region regions;
+};
+```
+
 ---
 
 ## 2026-12-13

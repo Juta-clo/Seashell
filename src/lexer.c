@@ -31,6 +31,7 @@ typedef struct {
     struct {
         bool delim;
         bool redir;
+        bool word;
         const char *str;
         const char *rend_str;
         size_t str_len;
@@ -61,6 +62,10 @@ bool tok_kind_in(lx_kind kind, lx_kind *vals, size_t n) {
             return true;
 
     return false;
+}
+
+bool lx_is_word(lx_kind kind) {
+    return toks[kind].word;
 }
 
 typedef enum {

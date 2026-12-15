@@ -162,7 +162,12 @@ static int end_cmd(ps_parse *p) {
 
 [[nodiscard]]
 static int tok_expect(lx_kind kind, ps_parse *p) {
-    if (p->tok.kind != kind) {
+    if (kind == LX_TOK_WORD) {
+        if (!lx_is_word(kind)) {
+            err_tok(p);
+            return -1;
+        }
+    } else if (p->tok.kind != kind) {
         err_tok(p);
         return -1;
     }
@@ -177,7 +182,7 @@ static int tok_expect(lx_kind kind, ps_parse *p) {
 static int try_get_alias(char **value, ps_parse *p) {
     *value = nullptr;
 
-    if (p->tok.kind != LX_TOK_WORD)
+    if (!lx_is_word(p->tok.kind))
         return 0;
 
     if (p->tok.parts.size != 1 || p->tok.parts.data[0].quote != LX_Q_NONE)
@@ -218,7 +223,7 @@ static int push_source(const char *src, ps_parse *p) {
 static int parse_word(ps_word *word, ps_parse *p) {
     *word = (ps_word){ .segments.allo = p->ast->allo };
 
-    if (p->tok.kind != LX_TOK_WORD) {
+    if (!lx_is_word(p->tok.kind)) {
         err_tok(p);
         return -1;
     }
@@ -295,8 +300,8 @@ static int parse_if_part(ps_if_part *part, ps_parse *p) {
         .body.chains.allo = p->ast->allo
     };
 
-    if (p->tok.kind != LX_TOK_WORD ||
-            (p->tok.spec != LX_SP_IF && p->tok.spec != LX_SP_ELSE)) {
+    if (!lx_is_word(p->tok.kind) || (p->tok.spec != LX_SP_IF &&
+            p->tok.spec != LX_SP_ELSE)) {
         err_tok(p);
         return -1;
     }
@@ -305,7 +310,7 @@ static int parse_if_part(ps_if_part *part, ps_parse *p) {
         if (tok_advance(p) == -1)
             return -1;
 
-    if (p->tok.kind == LX_TOK_WORD && p->tok.spec == LX_SP_IF) {
+    if (lx_is_word(p->tok.kind) && p->tok.spec == LX_SP_IF) {
         if (tok_advance(p) == -1)
             return -1;
         part->has_cond = true;
@@ -322,7 +327,7 @@ static int parse_if_part(ps_if_part *part, ps_parse *p) {
 
 [[nodiscard]]
 static int parse_if(ps_cmd *cmd, ps_parse *p) {
-    if (p->tok.kind != LX_TOK_WORD || p->tok.spec != LX_SP_IF) {
+    if (!lx_is_word(p->tok.kind) || p->tok.spec != LX_SP_IF) {
         err_tok(p);
         return -1;
     }
@@ -335,7 +340,7 @@ static int parse_if(ps_cmd *cmd, ps_parse *p) {
     bool on_first = true;
     bool found_final = false;
 
-    while (p->tok.kind == LX_TOK_WORD && (p->tok.spec == LX_SP_IF ||
+    while (lx_is_word(p->tok.kind) && (p->tok.spec == LX_SP_IF ||
                 p->tok.spec == LX_SP_ELSE)) {
         if (found_final) {
             err_tok(p);
@@ -360,7 +365,7 @@ static int parse_if(ps_cmd *cmd, ps_parse *p) {
 
 [[nodiscard]]
 static int parse_while(ps_cmd *cmd, ps_parse *p) {
-    if (p->tok.kind != LX_TOK_WORD || p->tok.spec != LX_SP_WHILE) {
+    if (!lx_is_word(p->tok.kind) || p->tok.spec != LX_SP_WHILE) {
         err_tok(p);
         return -1;
     }
@@ -424,7 +429,7 @@ static int parse_for(ps_cmd *cmd, ps_parse *p) {
     if (tok_advance(p) == -1)
         return -1;
 
-    while (p->tok.kind == LX_TOK_WORD) {
+    while (lx_is_word(p->tok.kind)) {
         ps_word *word = linc_array_push(&cmd->for_st.vals);
         if (parse_word(word, p) == -1)
             return -1;
@@ -487,7 +492,7 @@ static int parse_case(ps_switch *switch_st, ps_parse *p) {
     if (tok_advance(p) == -1)
         return -1;
 
-    while (p->tok.kind == LX_TOK_WORD) {
+    while (lx_is_word(p->tok.kind)) {
         ps_word *pattern = linc_array_push(&case_st->patterns);
         *pattern = (ps_word){
             .segments.allo = p->ast->allo,
@@ -542,7 +547,7 @@ static int parse_switch(ps_cmd *cmd, ps_parse *p) {
 
 [[nodiscard]]
 static int parse_cmd_element(ps_cmd *cmd, bool first, ps_parse *p) {
-    if (p->tok.kind == LX_TOK_WORD) {
+    if (lx_is_word(p->tok.kind)) {
         if (!first || p->tok.spec == LX_SP_NONE) {
             ps_word *word = linc_array_push(&cmd->simple.words);
             if (parse_word(word, p) == -1)
@@ -637,10 +642,10 @@ static int parse_cmd(ps_cmd *cmd, ps_parse *p) {
     if (parse_cmd_element(cmd, true, p) == -1)
         goto done;
 
-    while (TOKIN(p->tok.kind, LX_TOK_WORD, LX_TOK_IO_NUM) ||
-           lx_is_redir(p->tok.kind)) {
+    while (lx_is_word(p->tok.kind) || lx_is_redir(p->tok.kind) ||
+            p->tok.kind == LX_TOK_IO_NUM) {
 
-        if (cmd->kind != PS_CMD_SIMPLE && p->tok.kind == LX_TOK_WORD) {
+        if (cmd->kind != PS_CMD_SIMPLE && lx_is_word(p->tok.kind)) {
             err_tok(p);
             goto done;
         }

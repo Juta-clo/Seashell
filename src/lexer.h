@@ -19,32 +19,32 @@
 
 /* _kind, _delim, _redir, _str, _rend_str, _str_len, _default_io */
 #define TOK_DATA \
-    X(LX_TOK_RDR_IN  ,true ,true ,"<" ,"<"  ,1,0 ) \
-    X(LX_TOK_RDR_OUT ,true ,true ,">" ,">"  ,1,1 ) \
-    X(LX_TOK_FD_IN   ,true ,true ,"<&","<&" ,2,0 ) \
-    X(LX_TOK_FD_OUT  ,true ,true ,">&",">&" ,2,1 ) \
-    X(LX_TOK_APPEND  ,true ,true ,">>",">>" ,2,1 ) \
-    X(LX_TOK_RDR_EXCL,true ,true ,">?",">?" ,2,1 ) \
-    X(LX_TOK_RDR_IO  ,true ,true ,"<>","<>" ,2,0 ) \
-    X(LX_TOK_PIPE    ,true ,false,"|" ,"|"  ,1,-1) \
-    X(LX_TOK_AMPER   ,true ,false,"&" ,"&"  ,1,-1) \
-    X(LX_TOK_AND_IF  ,true ,false,"&&","&&" ,2,-1) \
-    X(LX_TOK_OR_IF   ,true ,false,"||","||" ,2,-1) \
-    X(LX_TOK_LPAREN  ,true ,false,"(" ,"("  ,1,-1) \
-    X(LX_TOK_RPAREN  ,true ,false,")" ,")"  ,1,-1) \
-    X(LX_TOK_LBRACE  ,true ,false,"{" ,"{"  ,1,-1) \
-    X(LX_TOK_RBRACE  ,true ,false,"}" ,"}"  ,1,-1) \
-    X(LX_TOK_SEMI    ,true ,false,";" ,";"  ,1,-1) \
-    X(LX_TOK_NL      ,true ,false,"\n","\\n",1,-1) \
-    X(LX_TOK_CMD_SUB ,false,false,"$(","$(" ,2,-1) \
-    X(LX_TOK_PROC_SUB,false,false,"<(","<(" ,2,-1) \
-    X(LX_TOK_DOUBLEQ ,false,false,"\"","\"" ,1,-1) \
-    X(LX_TOK_SINGLEQ ,false,false,"'" ,"'"  ,1,-1) \
-    X(LX_TOK_BACKSL  ,false,false,"\\","\\" ,1,-1) \
-    X(LX_TOK_EOF     ,false,false,""  ,"eof",0,-1) \
-    X(LX_TOK_WORD    ,false,false,""  ,""   ,0,-1) \
-    X(LX_TOK_IO_NUM  ,false,false,""  ,""   ,0,-1) \
-    X(LX_TOK_SPACE   ,true ,false,""  ,""   ,0,-1)
+    X(LX_TOK_RDR_IN  ,true ,true ,false,"<" ,"<"  ,1,0 ) \
+    X(LX_TOK_RDR_OUT ,true ,true ,false,">" ,">"  ,1,1 ) \
+    X(LX_TOK_FD_IN   ,true ,true ,false,"<&","<&" ,2,0 ) \
+    X(LX_TOK_FD_OUT  ,true ,true ,false,">&",">&" ,2,1 ) \
+    X(LX_TOK_APPEND  ,true ,true ,false,">>",">>" ,2,1 ) \
+    X(LX_TOK_RDR_EXCL,true ,true ,false,">?",">?" ,2,1 ) \
+    X(LX_TOK_RDR_IO  ,true ,true ,false,"<>","<>" ,2,0 ) \
+    X(LX_TOK_PIPE    ,true ,false,false,"|" ,"|"  ,1,-1) \
+    X(LX_TOK_AMPER   ,true ,false,false,"&" ,"&"  ,1,-1) \
+    X(LX_TOK_AND_IF  ,true ,false,false,"&&","&&" ,2,-1) \
+    X(LX_TOK_OR_IF   ,true ,false,false,"||","||" ,2,-1) \
+    X(LX_TOK_LPAREN  ,true ,false,false,"(" ,"("  ,1,-1) \
+    X(LX_TOK_RPAREN  ,true ,false,false,")" ,")"  ,1,-1) \
+    X(LX_TOK_LBRACE  ,true ,false,false,"{" ,"{"  ,1,-1) \
+    X(LX_TOK_RBRACE  ,true ,false,false,"}" ,"}"  ,1,-1) \
+    X(LX_TOK_SEMI    ,true ,false,false,";" ,";"  ,1,-1) \
+    X(LX_TOK_NL      ,true ,false,false,"\n","\\n",1,-1) \
+    X(LX_TOK_CMD_SUB ,false,false,true ,"$(","$(" ,2,-1) \
+    X(LX_TOK_PROC_SUB,false,false,true ,"<(","<(" ,2,-1) \
+    X(LX_TOK_DOUBLEQ ,false,false,true ,"\"","\"" ,1,-1) \
+    X(LX_TOK_SINGLEQ ,false,false,true ,"'" ,"'"  ,1,-1) \
+    X(LX_TOK_BACKSL  ,false,false,true ,"\\","\\" ,1,-1) \
+    X(LX_TOK_EOF     ,false,false,false,""  ,"eof",0,-1) \
+    X(LX_TOK_WORD    ,false,false,true,""  ,""   ,0,-1) \
+    X(LX_TOK_IO_NUM  ,false,false,false,""  ,""   ,0,-1) \
+    X(LX_TOK_SPACE   ,true ,false,false,""  ,""   ,0,-1)
 
 /* _kind, _str */
 #define SP_DATA \
@@ -136,6 +136,7 @@ char *lx_err_str(lx_status stat);
 void lx_tok_copy(lx_tok *dest, lx_tok *src, linc_allo *allo);
 void lx_tok_free(lx_tok *tok);
 
+bool lx_is_word(lx_kind kind);
 bool lx_is_redir(lx_kind kind);
 int lx_rdr_def_io(lx_kind kind);
 bool tok_kind_in(lx_kind kind, lx_kind *vals, size_t n);
