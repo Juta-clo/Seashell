@@ -8,6 +8,7 @@
 #include "linc/hds.h"
 #include "linc/hda.h"
 #include "linc/xsys.h"
+#include "t_assert.h"
 #include "t_pview.h"
 #include "unity_fixture.h" // IWYU pragma: keep
 #include "t_fixture.h"
@@ -18,13 +19,54 @@
 
 static struct timespec tstart, tend;
 
+static void test_open_log_files(void) {
+    char log_path[4096];
+    strcpy(log_path, dir_log_path);
+    sprintf(&log_path[dir_log_len], "/%s", test->name);
+
+    char log_raw_out_path[4096];
+    strcpy(log_raw_out_path, dir_log_path);
+    sprintf(&log_raw_out_path[dir_log_len], "/%s.out", test->name);
+
+    char log_raw_in_path[4096];
+    strcpy(log_raw_in_path, dir_log_path);
+    sprintf(&log_raw_in_path[dir_log_len], "/%s.in", test->name);
+
+    char log_snap_path[4096];
+    strcpy(log_snap_path, dir_log_path);
+    sprintf(&log_snap_path[dir_log_len], "/%s.snap", test->name);
+
+    if (ptyh.log_file)
+        fclose(ptyh.log_file);
+    if (ptyh.log_raw_out)
+        fclose(ptyh.log_raw_out);
+    if (ptyh.log_raw_in)
+        fclose(ptyh.log_raw_in);
+    if (ptyh.log_snap)
+        fclose(ptyh.log_snap);
+
+    ptyh.log_file = fopen(log_path, "w+");
+    if (!ptyh.log_file)
+        xtest_fatal("fopen: %m");
+    ptyh.log_raw_out = fopen(log_raw_out_path, "w+");
+    if (!ptyh.log_raw_out)
+        xtest_fatal("fopen: %m");
+    ptyh.log_raw_in = fopen(log_raw_in_path, "w+");
+    if (!ptyh.log_raw_in)
+        xtest_fatal("fopen: %m");
+    ptyh.log_snap = fopen(log_snap_path, "w+");
+    if (!ptyh.log_snap)
+        xtest_fatal("fopen: %m");
+}
+
 static void get_diff_msg(void) {
     if (test->vt.rows != test->vt_act.rows ||
         test->vt.rows != test->vt_exp.rows)
         xtest_fatal("unexpected row count");
 
     bool curs_dirty;
-    da_int dirty_lines = vt_ch_dirty(&test->vt_exp, &test->vt_act, &curs_dirty);
+    da_int dirty_lines = vt_ch_dirty(&test->vt_exp, &test->vt_act, &curs_dirty,
+            true);
 
     if (curs_dirty) {
         linc_string_appendf(&test->diff_msg, "CURSOR -- DIRTY\n");
@@ -46,8 +88,12 @@ static void get_diff_msg(void) {
             char *exp = test->vt_exp.lines.data[ind];
             char *act = test->vt_act.lines.data[ind];
 
+            int n = strlen(act);
+            while (n > 0 && act[n - 1] == ' ')
+                --n;
+
             linc_string_appendf(&test->diff_msg, "%d -%s\n", ind, exp);
-            linc_string_appendf(&test->diff_msg, "%d +%s\n", ind, act);
+            linc_string_appendf(&test->diff_msg, "%d +%.*s\n", ind, (int)n, act);
         }
     } else {
         linc_string_appendf(&test->diff_msg, "VTERM -- CLEAN\n");
@@ -56,70 +102,22 @@ static void get_diff_msg(void) {
     linc_array_free(&dirty_lines);
 }
 
-static void log_test(void) {
-    vt_take_snap();
-
-    fprintf(ptyh.log_file, "%s\n", ptyh.cmd_str);
-    fprintf(ptyh.log_file, "%s:FAIL:%s:%d:%s\n",
-            test->test_name, test->test_file, test->fail_line,
-            test->fail_msg.cstr);
-
-    fprintf(ptyh.log_file, "Test took %lf seconds\nSeashell %s\n",
-        test->duration, test->exit_msg.cstr);
-
-    for (char **arg = test->argv; *arg != nullptr; ++arg)
-        fprintf(ptyh.log_file, "%s ", *arg);
-
-    fprintf(ptyh.log_file, "\n");
-
-    if (!test->fail_exec) {
-        fprintf(ptyh.log_file, "===DIFF(` marks empty cell)===\n");
-        fprintf(ptyh.log_file, "%s", test->diff_msg.cstr);
-
-        fprintf(ptyh.log_file, "===SHELL LOGS===\n");
-        for (size_t i = 0; i < test->shlog_lines.size; ++i) {
-            linc_string *line = &test->shlog_lines.data[i];
-            fprintf(ptyh.log_file, "%s", line->cstr);
-            if (i != test->shlog_lines.size - 1)
-                fprintf(ptyh.log_file, "\n");
-        }
-
-        fprintf(ptyh.log_file, "===VALGRIND===\n");
-        if (test->val_lines.size == 0)
-            fprintf(ptyh.log_file, "[memcheck not used]\n");
-
-        if (!test->val_err && test->val_lines.size > 0) {
-            fprintf(ptyh.log_file, "CLEAN\n");
-        } else {
-            for (size_t i = 0; i < test->val_lines.size; ++i) {
-                linc_string *line = &test->val_lines.data[i];
-                fprintf(ptyh.log_file, "%s\n", line->cstr);
-            }
-        }
-
-        convert_special_chars(&test->pty_out_data);
-        convert_special_chars(&test->pty_in_data);
-        fprintf(ptyh.log_raw_out, "%s\n", test->pty_out_data.cstr);
-        fprintf(ptyh.log_raw_in, "%s\n", test->pty_in_data.cstr);
-    }
-}
-
 #define INFO_SEP "\x1b[1;38;2;255;133;54m:\x1b[m"
 
 static void print_test_pass(void) {
     if (script) {
         printf("%s:%s:PASS\n",
-                test->test_name, test->test_file);
+                test->name, test->test_file);
     } else {
         printf("%s" INFO_SEP "%s" INFO_SEP "\x1b[97;42mPASS\x1b[m\n",
-                test->test_name, test->test_file);
+                test->name, test->test_file);
     }
 }
 
 static void print_test_fail(void) {
     if (script) {
         printf("%s:%s:",
-                test->test_name, test->test_file);
+                test->name, test->test_file);
 
         if (test->fail_line != 0)
             printf("%d:", test->fail_line);
@@ -127,7 +125,7 @@ static void print_test_fail(void) {
         printf("%s:FAIL\n", test->fail_msg.cstr);
     } else {
         printf("%s" INFO_SEP "%s" INFO_SEP,
-                test->test_name, test->test_file);
+                test->name, test->test_file);
 
         if (test->fail_line != 0)
             printf("\x1b[1;38;2;50;200;150m%d\x1b[m" INFO_SEP, test->fail_line);
@@ -157,6 +155,7 @@ static char **create_exec_argv(char **args) {
         char *val_cmd[] = {
             "valgrind",
                 "--vgdb=no",
+                "--quiet",
                 "--leak-check=full",
                 "--errors-for-leak-kinds=definite,indirect",
                 "--show-leak-kinds=definite,indirect",
@@ -211,12 +210,22 @@ static char **create_exec_argv(char **args) {
     return out;
 }
 
+double test_get_time(void) {
+    if (clock_gettime(CLOCK_MONOTONIC, &tend) == -1)
+        xtest_fatal("clock_gettime");
+
+    return (tend.tv_sec - tstart.tv_sec) +
+           (tend.tv_nsec - tstart.tv_nsec) / 1e9;
+}
+
 static void test_shutdown_prgm(void) {
     /* so the shell can write any final data to the mfd before
     *  exiting. If we don't sleep the transcript might be cut off.
     *  Also if the shell sends a dsr request allow the request to
     *  be passed to vterm so seashell doesn't fail becuase it did
     *  not receive the request. */
+
+    test_log("TEST", "Sending SIGHUP to shell");
 
     if (kill(test->cpid, SIGHUP) == -1)
         xtest_fatal("kill: %m");
@@ -243,6 +252,8 @@ static void test_shutdown_prgm(void) {
         }
 
         linc_array_free(&pstats);
+
+        test_log("TEST", "No exit; Sending SIGKILL");
 
         if (kill(test->cpid, SIGKILL) == -1)
             xtest_fatal("kill: %m");
@@ -307,8 +318,7 @@ static void test_shutdown_prgm(void) {
     if (clock_gettime(CLOCK_MONOTONIC, &tend) == -1)
         xtest_fatal("clock_gettime");
 
-    test->duration = (tend.tv_sec - tstart.tv_sec) +
-        (tend.tv_nsec - tstart.tv_nsec) / 1e9;
+    test->duration = test_get_time();
 }
 
 void test_push_err(const char *fmt, ...) {
@@ -325,6 +335,25 @@ void test_push_err(const char *fmt, ...) {
 
     linc_string_append(&test->fail_msg, msg);
     free(msg);
+}
+
+void test_log(const char *header, const char *fmt, ...) {
+    va_list va;
+    char *str;
+
+    double time = test_get_time();
+
+    va_start(va, fmt);
+    vasprintf(&str, fmt, va);
+    va_end(va);
+
+    if (!str)
+        return;
+
+    for (char *tok = strtok(str, "\n"); tok; tok = strtok(nullptr, "\n"))
+        fprintf(ptyh.log_file, "%f %-6s: %s\n", time, header, tok);
+
+    free(str);
 }
 
 void test_setup_imp(char **argv) {
@@ -363,7 +392,6 @@ void test_setup_imp(char **argv) {
         xtest_fatal("ioctl");
 
     test->vt = vt_new_vterm(&test->mfd, ws.ws_row, ws.ws_col);
-    test->test_name = strdup(Unity.CurrentTestName);
     test->test_file = strdup(Unity.TestFile);
 
     test->pty_out_data = LINC_STRING_INIT;
@@ -375,8 +403,21 @@ void test_setup_imp(char **argv) {
     test->exit_msg = LINC_STRING_INIT;
     test->diff_msg = LINC_STRING_INIT;
 
+    if (sscanf(Unity.CurrentTestName, "%*[^,], %255[^)]", test->name) != 1)
+        xtest_fatal("sscanf: %m");
+
+    test_open_log_files();
+    fprintf(ptyh.log_file, "%lf %s -- %s\n", 0.0, test->name, ptyh.cmd_str);
+
     if (clock_gettime(CLOCK_MONOTONIC, &tstart) == -1)
         xtest_fatal("clock_gettime");
+
+    if (!verify_term(LN(PROMPT), 0, PROMPT_LEN, false)) {
+        test_log("ASSERT", "%s", assert_fail_msg(false));
+        PTY_TEST_FAIL("ASSERT", "initial prompt assertion timed out");
+    }
+
+    vt_take_snap();
 }
 
 void test_teardown(void) {
@@ -386,7 +427,7 @@ void test_teardown(void) {
         "===%s===\n"
         "Test took %lf seconds\n"
         "Seashell %s",
-        test->test_name,
+        test->name,
         test->duration,
         test->exit_msg.cstr
     );
@@ -407,10 +448,37 @@ void test_teardown(void) {
             test_write("%s", test->diff_msg.cstr);
         }
 
-        log_test();
+        vt_snap *snap = vt_take_snap();
+
+    fprintf(ptyh.log_snap, "TTY[rows=%d,cols=%d], CURSOR[row=%d,col=%d]\n",
+            TERM_DEF_ROWS, TERM_DEF_COLS, snap->crow, snap->ccol);
+
+        for (size_t i = 0; i < snap->lines.size; ++i) {
+            int n = strlen(snap->lines.data[i]);
+
+            while (n > 0 && snap->lines.data[i][n - 1] == ' ')
+                --n;
+
+            if (n == 0)
+                continue;
+
+            fprintf(ptyh.log_snap, "%.*s\n", (int)n, snap->lines.data[i]);
+        }
     } else if (verbose) {
         print_test_pass();
     }
+
+    convert_special_chars(&test->pty_out_data);
+    convert_special_chars(&test->pty_in_data);
+
+    fprintf(ptyh.log_raw_out, "%s\n", test->pty_out_data.cstr);
+    fprintf(ptyh.log_raw_in, "%s\n", test->pty_in_data.cstr);
+
+    test_log("EXIT", "%s", test->exit_msg.cstr);
+    test_log("TEST", "Assertions %s%s%s",
+        (test->test_ok) ? "PASS" : "FAIL",
+        (test->test_ok && test->val_err) ? " && " : "",
+        (test->val_err) ? "Valgrind errors" : "");
 
     vterm_free(test->vt.vp);
     linc_string_free(&arg_line);

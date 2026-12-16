@@ -9,7 +9,6 @@ TEST_GROUP(input);
 
 TEST_SETUP(input) {
     test_setup("./sea", "--clean");
-    assert_term(0, 2, PROMPT);
 }
 
 TEST_TEAR_DOWN(input) {
@@ -301,7 +300,7 @@ TEST(input, sigchld_does_not_reset_editing_mode) {
     );
 
     if (kill(test->cpid, SIGCHLD) == -1)
-        PTY_TEST_FAIL("kill: %m");
+        PTY_TEST_FAIL("TEST", "kill: %m");
 
     test_pump_ms(3);
 

@@ -304,7 +304,7 @@ void render_test_bar(curs_win *test_bar, size_t test_i) {
         curs_err("werase");
 
     linc_string_appendf(&bar, "[%zu/%zu]: %s:", test_i + 1,
-        ptyh.tests.size, test->test_name);
+        ptyh.tests.size, test->name);
 
     linc_string_appendf(&bar, "%s:", test->test_file);
 

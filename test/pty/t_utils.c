@@ -76,7 +76,7 @@ void test_relink(const char *target, const char *link) {
 FILE *new_tmp_file(char *path) {
     int fd = mkostemp(path, O_CLOEXEC);
     if (fd == -1)
-        xtest_fatal("mkstemp(%s): %m", path);
+        xtest_fatal("mkotemp(%s): %m", path);
 
     FILE *f = fdopen(fd, "r+");
     if (!f)
@@ -89,22 +89,27 @@ void convert_special_chars(linc_string *str_out) {
     linc_string out = LINC_STRING_INIT;
 
     for (char *c = str_out->cstr; *c != '\0'; ++c) {
-        switch (*c) {
-        case '\n': linc_string_append(&out, "\\n"); break;
-        case '\t': linc_string_append(&out, "\\t"); break;
-        case '\r': linc_string_append(&out, "\\r"); break;
-        case '\b': linc_string_append(&out, "\\b"); break;
-        case '\a': linc_string_append(&out, "\\a"); break;
-        case '\f': linc_string_append(&out, "\\f"); break;
-        case '\v': linc_string_append(&out, "\\v"); break;
-        default:
-            if (*c < 0x20) { /* fallback to caret notation */
-                linc_string_push(&out, '^');
-                linc_string_push(&out, *c + '@');
-            } else if (*c == 0x7F) { /*DEL*/
-                linc_string_push(&out, *c);
-            } else {
-                linc_string_push(&out, *c);
+        if (strncmp(c, "\033[", 2) == 0) {
+            linc_string_append(&out, "CSI");
+            ++c;
+        } else {
+            switch (*c) {
+            case '\n': linc_string_append(&out, "\\n"); break;
+            case '\t': linc_string_append(&out, "\\t"); break;
+            case '\r': linc_string_append(&out, "\\r"); break;
+            case '\b': linc_string_append(&out, "\\b"); break;
+            case '\a': linc_string_append(&out, "\\a"); break;
+            case '\f': linc_string_append(&out, "\\f"); break;
+            case '\v': linc_string_append(&out, "\\v"); break;
+            default:
+                if (*c < 0x20) { /* fallback to caret notation */
+                    linc_string_push(&out, '^');
+                    linc_string_push(&out, *c + '@');
+                } else if (*c == 0x7F) { /*DEL*/
+                    linc_string_push(&out, *c);
+                } else {
+                    linc_string_push(&out, *c);
+                }
             }
         }
     }
@@ -220,6 +225,11 @@ void *arena_alloc(size_t size, void *ctx) {
 
     return p;
 }
+
+void arena_free(void *ptr, size_t size, void *ctx) {
+    (void)ptr,(void)size,(void)ctx;
+    return;
+};
 
 char *strdup_alloc(const char *str, Arena *alloc) {
     size_t n = strlen(str) + 1;

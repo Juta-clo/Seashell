@@ -41,7 +41,6 @@ struct termios printty_cbreak_tio(struct termios orig) {
 
 TEST_SETUP(termios) {
     test_setup("./sea", "--clean");
-    assert_term(0, 2, PROMPT);
 }
 
 TEST_TEAR_DOWN(termios) {

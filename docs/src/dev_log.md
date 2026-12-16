@@ -7,6 +7,59 @@ about the accuracy or up to date-ness of the information.
 
 ---
 
+## 2026-12-16
+
+Updated the test harness's output logs to be more LLM-friendly. It's been a
+really nice tool for debugging. I haven't explored the full code generation
+side of it, but it really is amazing for analysis, especially with a
+structured, deterministic harness.
+
+I initially made the harness entirely for me, as you can probably tell by the
+relatively sophisticated interactive mode, but it's basically turned into the
+LLM's workshop for finding bugs. The reasoning buff it gives the LLM is
+noteworthy.
+
+AI is getting scary...
+
+Will human engineering even be needed in 5–10 years? I hope so. But times are
+really changing. I've been thinking that the most likely place for human
+intelligence will be in the foundational systems that AI works upon. We are too
+slow, too linear, to compete with how fast AI will be able to pump out ideas,
+projects, websites, whatever. But what about the level of maintainability,
+predictability, or safety of AI-generated code? That's where I think humans
+will stay very useful, at least for a bit longer.
+
+Consider video game development. LLMs can spin out games at a pretty shocking
+pace, but a considerable amount of that ability is the result of synergy with
+mature systems that have predictable APIs, integrated testing, and good
+documentation. Those are the areas where a slower, more careful approach, with
+a focus on a clear architectural direction, matters. An LLM making a video game
+from scratch without an engine becomes a fraction as useful. And that compounds
+as the project becomes more complex and starts relying on its own internal
+invariants.
+
+The human side of engineering might be making these tasks more efficient,
+similarly to how a competent software engineer would recognize that some
+algorithm is inefficient. It's just shifted from a lower logical level to a
+higher systems-oriented one.
+
+Consider making a POSIX shell. Now theres lots of specifications out there,
+massive differential test suites with thousands of cases, so you could imagine
+someone without much domain knowledge simply spinning an LLM out until some
+set of external tests pass. But how effective would that be?
+
+Someone who has deep knowledge of POSIX shells could set up some intermediary
+abstractions and structure that would further amplify and give direction to an
+LLM. This could drastically reduce the amount of resources consumed, while at
+the same time resulting in a codebase that's better understood and more
+maintainable.
+
+I'm not going to starting generating code for Seashell, it's going to remain an
+artisanal (in terms of process) work. But I'm going to keep experimenting with
+the test harness.
+
+---
+
 ## 2026-12-14
 
 Word construction is a parser concern. The lexer can return lexical units like

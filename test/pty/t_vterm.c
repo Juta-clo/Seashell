@@ -120,7 +120,7 @@ static bool handle_test_spec_ch(char *c, linc_string *out, int *ind) {
         linc_string_push(out, '%');
         return false;
     case 's':
-        linc_string_append(out, "[ ]+");
+        linc_string_append(out, "[`]+");
         return true;
     case '[':
         handle_vt_color(&c[2], ind);
@@ -158,7 +158,7 @@ static linc_string expand_test_specifiers(char *line, vt_snap *snap,
                     linc_string_push(&out, '\\');
             }
 
-            linc_string_push(&out, line[i]);
+            linc_string_push(&out, line[i] == ' ' ? '`' : line[i]);
         }
 
         *linc_array_push(&snap->cells) = (vt_cell){
@@ -175,11 +175,11 @@ static linc_string expand_test_specifiers(char *line, vt_snap *snap,
         *linc_array_push(&snap->cells) = (vt_cell){ .fg = -1, .bg = -1, };
 
         if (render)
-            linc_string_push(&out, '`');
+            linc_string_push(&out, ' ');
     }
 
     if (!render)
-        linc_string_append(&out, "`*$");
+        linc_string_append(&out, "[ ]*$");
 
     return out;
 }
@@ -249,6 +249,38 @@ bool vt_snap_cmp(vt_snap *exp, bool attr) {
     return true;
 }
 
+static void log_pty_io(const char *msg, size_t n, bool input) {
+    linc_string pty_copy = LINC_STRING_INIT;
+
+    if (input) {
+        linc_string_set(&pty_copy, test->pty_in_data.cstr);
+    } else {
+        linc_string_set(&pty_copy, test->pty_out_data.cstr);
+    }
+
+    convert_special_chars(&pty_copy);
+
+    linc_string tmp = LINC_STRING_INIT;
+    linc_string_set_n(&tmp, msg, n);
+    convert_special_chars(&tmp);
+
+    if (tmp.len == 0)
+        return;
+
+    bool is_cutoff = tmp.len > 20;
+    int print_n = MIN(20, (int)tmp.len);
+
+    test_log((input) ? "SEND" : "SCREEN", "%s:[%zu..%zu) {%.*s%s}",
+        (input) ? "in" : "out",
+        pty_copy.len - tmp.len, pty_copy.len,
+        print_n, tmp.cstr,
+        (is_cutoff) ? " ..." : ""
+    );
+
+    linc_string_free(&tmp);
+    linc_string_free(&pty_copy);
+}
+
 void vt_write(const char *str) {
     const char *c = str;
     size_t left = strlen(str);
@@ -257,9 +289,11 @@ void vt_write(const char *str) {
         c += n;
         left -= n;
     }
+
+    log_pty_io(str, strlen(str), false);
 }
 
-da_int vt_ch_dirty(vt_snap *exp, vt_snap *act, bool *curs_dirty) {
+da_int vt_ch_dirty(vt_snap *exp, vt_snap *act, bool *curs_dirty, bool hl) {
     regex_t reg;
     char reg_errbuf[BUFSIZ];
     da_int out = {0};
@@ -283,7 +317,7 @@ da_int vt_ch_dirty(vt_snap *exp, vt_snap *act, bool *curs_dirty) {
 
         if (rv == REG_NOMATCH) {
             *linc_array_push(&out) = row;
-        } else {
+        } else if (hl) {
             size_t row_len = strlen(exp->lines.data[row]);
 
             for (size_t col = 0; col < row_len; ++col) {
@@ -316,9 +350,10 @@ void vt_free_snap(vt_snap *snap) {
     *snap = (vt_snap){0};
 }
 
-void vt_take_snap(void) {
+vt_snap *vt_take_snap(void) {
     vt_snap snap = vt_get_snap();
     *linc_array_push(&test->snaps) = snap;
+    return &test->snaps.data[test->snaps.size - 1];
 }
 
 vt_snap vt_get_snap(void) {
@@ -346,17 +381,19 @@ vt_snap vt_get_snap(void) {
                 xtest_fatal("vterm_screen_get_cell");
 
             if (cell.chars[0] > 127)
-                PTY_TEST_FAIL("non ascii in vterm");
+                PTY_TEST_FAIL("TEST", "non ascii in vterm");
 
-            if (cell.chars[0] == 0)
+            if (cell.chars[0] == ' ')
                 cell.chars[0] = '`';
+            else if (cell.chars[0] == 0)
+                cell.chars[0] = ' ';
 
             if (!VTERM_COLOR_IS_DEFAULT_FG(&cell.fg))
                 if (!VTERM_COLOR_IS_INDEXED(&cell.fg))
-                    PTY_TEST_FAIL("non indexed fg color in vterm");
+                    PTY_TEST_FAIL("TEST", "non indexed fg color in vterm");
             if (!VTERM_COLOR_IS_DEFAULT_BG(&cell.bg))
                 if (!VTERM_COLOR_IS_INDEXED(&cell.bg))
-                    PTY_TEST_FAIL("non indexed bg color in vterm");
+                    PTY_TEST_FAIL("TEST", "non indexed bg color in vterm");
 
             (*line)[col] = cell.chars[0];
 
@@ -435,14 +472,18 @@ void vt_send_str(const char *msg) {
             vterm_keyboard_unichar(vtty, key, VTERM_MOD_NONE);
         }
     }
+
+    log_pty_io(msg, strlen(msg), true);
 }
 
 void vt_send_ch(char ch, VTermModifier mod) {
     vterm_keyboard_unichar(test->vt.vp, ch, mod);
+    log_pty_io((char[]){ch, '\0'}, 1, true);
 }
 
-void vt_send_key(VTermKey key, VTermModifier mod) {
+void vt_send_key_imp(VTermKey key, VTermModifier mod, const char *key_name) {
     vterm_keyboard_key(test->vt.vp, key, mod);
+    test_log("SEND", "[%s]", key_name);
 }
 
 vt_vterm vt_new_vterm(int *fd, int rows, int cols) {

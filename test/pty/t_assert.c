@@ -2,11 +2,58 @@
 #include <signal.h>
 #include <unistd.h>
 
-#include <linc/array.h>
+#include "linc/array.h"
 #include "t_assert.h"
 #include "t_harness.h"
 #include "t_pview.h"
 #include "t_utils.h"
+
+char *assert_fail_msg(bool hl) {
+    linc_string out = LINC_STRING_INIT;
+    out.allo = (linc_allo){
+        .alloc = arena_alloc,
+        .free = arena_free,
+        .ctx = test->alloc,
+    };
+
+    bool curs_dirty;
+    da_int dirty_lines = vt_ch_dirty(&test->vt_exp, &test->vt_act,
+            &curs_dirty, hl);
+
+    if (curs_dirty) {
+        linc_string_appendf(&out, "cursor");
+
+        if (dirty_lines.size > 0)
+            linc_string_appendf(&out, " && ");
+    }
+
+    if (dirty_lines.size > 0)
+        linc_string_appendf(&out, "screen dirty:\n");
+
+    if (curs_dirty)
+        linc_string_appendf(&out,
+            "expected cursor [%d,%d] actual cursor [%d,%d]\n",
+                test->vt_exp.crow, test->vt_exp.ccol,
+                test->vt_act.crow, test->vt_act.ccol);
+
+    if (dirty_lines.size > 0) {
+        for (size_t i = 0; i < dirty_lines.size; ++i) {
+            int ind = dirty_lines.data[i];
+            char *exp = test->vt_exp.lines.data[ind];
+            char *act = test->vt_act.lines.data[ind];
+
+            size_t n = strlen(act);
+            while (n > 0 && act[n - 1] == ' ')
+                --n;
+
+            linc_string_appendf(&out, "  %d -%s\n", ind, exp);
+            linc_string_appendf(&out, "  %d +%.*s\n", ind, (int)n, act);
+        }
+    }
+
+    linc_array_free(&dirty_lines);
+    return out.cstr;
+}
 
 char *job_jid_str(int jid, bool no_jid, char *status) {
     char *out = arena_alloc(BUFSIZ, test->alloc);

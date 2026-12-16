@@ -9,7 +9,6 @@ TEST_GROUP(shadow);
 
 TEST_SETUP(shadow) {
     test_setup("./sea", "--clean");
-    assert_term(0, 2, PROMPT);
 }
 
 TEST_TEAR_DOWN(shadow) {

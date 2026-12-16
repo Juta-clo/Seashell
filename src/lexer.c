@@ -345,7 +345,7 @@ static int lex_noquote(lx_lex *l, lx_part *part) {
 
     while (true) {
         if (AT_EOF(l))
-            goto done;
+            break;
 
         const tok_ent *ent = get_tok_ent(l);
 
@@ -364,7 +364,6 @@ static int lex_noquote(lx_lex *l, lx_part *part) {
             break;
     }
 
-done:
     part->end = l->cur_ch;
     part->n = SPANLEN(part);
 

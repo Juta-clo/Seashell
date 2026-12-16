@@ -37,7 +37,7 @@ typedef struct {
     vt_snap vt_exp_render;
     da_vt_snap snaps;
 
-    char *test_name;
+    char name[4096];
     char *test_file;
 
     /* t_debug.c should own this */
@@ -59,6 +59,7 @@ typedef struct {
     FILE *log_file;
     FILE *log_raw_out;
     FILE *log_raw_in;
+    FILE *log_snap;
 } pty_harness;
 
 extern bool verbose;
@@ -67,6 +68,8 @@ extern bool script;
 
 extern pty_harness ptyh;
 extern pty_test *test;
+extern char dir_log_path[];
+extern size_t dir_log_len;
 
 void test_harness_init(int argc, const char *const *argv);
 void test_harness_deinit(void);

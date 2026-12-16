@@ -47,6 +47,7 @@ eventaully.
 - Parser owns error tokens?
 - Recursively parse command/proc substitutions?
 - Separate `interactive` from `job_control`. jctl bltin should work in script?
+- Parenthesis in filenames should be escaped, same for all tokens
 
 ### 0.5.0 - Input
 
@@ -57,6 +58,7 @@ eventaully.
 - [ ] Real multi-line editing
 - [ ] Syntax highlighting and completion for cmd/proc substitution
 - [ ] Many more Vim features and `bind` builtin
+- [ ] Shift-Tab for reverse history cycling
 
 ### 0.4.0 - Builtins
 

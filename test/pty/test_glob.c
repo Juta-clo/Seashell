@@ -345,10 +345,10 @@ TEST(glob, redirect_target_glob_non_ambiguous) {
         xtest_fatal("open: %m");
 
     if (read(fd, buf, 2) != 2)
-        PTY_TEST_FAIL("unexpected read");
+        PTY_TEST_FAIL("TEST", "unexpected read");
 
     if (strncmp("hi", buf, 2) != 0)
-        PTY_TEST_FAIL("incorrect buffer contents");
+        PTY_TEST_FAIL("TEST", "incorrect buffer contents");
 }
 
 TEST(glob, redirect_target_glob_ambiguous) {

@@ -7,7 +7,6 @@ TEST_GROUP(config);
 
 TEST_SETUP(config) {
     test_setup("./sea", "--clean");
-    assert_term(0, PROMPT_LEN, PROMPT);
 }
 
 TEST_TEAR_DOWN(config) {

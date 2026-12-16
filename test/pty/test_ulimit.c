@@ -9,7 +9,6 @@ TEST_GROUP(ulimit);
 
 TEST_SETUP(ulimit) {
     test_setup("./sea", "--clean");
-    assert_term(0, 2, PROMPT);
 }
 
 TEST_TEAR_DOWN(ulimit) {

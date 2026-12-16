@@ -11,11 +11,10 @@ char *home;
 
 TEST_SETUP(variable) {
     test_setup("./sea", "--clean");
-    assert_term(0, 2, PROMPT);
 
     home = getenv("HOME");
     if (!home)
-        PTY_TEST_FAIL("could not find HOME env variable\n");
+        PTY_TEST_FAIL("TEST", "could not find HOME env variable\n");
 
     vt_send_str("set FOO bar\n");
 

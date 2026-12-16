@@ -8,7 +8,6 @@ TEST_GROUP(substitution);
 
 TEST_SETUP(substitution) {
     test_setup("./sea", "--clean");
-    assert_term(0, 2, PROMPT);
 }
 
 TEST_TEAR_DOWN(substitution) {

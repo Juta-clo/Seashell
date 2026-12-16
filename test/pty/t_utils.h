@@ -48,6 +48,7 @@ typedef struct Arena Arena;
 
 Arena *arena_create(void);
 void arena_destroy(Arena *arena);
+void arena_free(void *ptr, size_t size, void *ctx);
 void *arena_alloc(size_t size, void *ctx);
 char *strdup_alloc(const char *str, Arena *alloc);
 

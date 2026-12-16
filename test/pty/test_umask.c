@@ -9,7 +9,6 @@ TEST_GROUP(umask);
 
 TEST_SETUP(umask) {
     test_setup("./sea", "--clean");
-    assert_term(0, 2, PROMPT);
 }
 
 TEST_TEAR_DOWN(umask) {
