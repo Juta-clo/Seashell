@@ -132,6 +132,9 @@ size_t argv_len(char **argv);
 void argv_free(char **argv);
 void argv_free_free(da_charp *arr);
 
+void get_path_entries(da_charp *pents);
+da_charp build_path_candidates(const char *name);
+bool in_path(const char *text);
 int open_sea_file(const char *file, int flags, mode_t mode);
 char *make_sea_file(const char *file);
 char *int_to_str(int num);

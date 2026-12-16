@@ -21,7 +21,6 @@
 #include "state.h"
 #include "utils.h"
 #include "printty.h"
-#include "variable.h"
 #include "glob.h"
 #include "lexer.h"
 
@@ -163,44 +162,6 @@ static void update_start_pos(void) {
 
     LOG_INFO("new start row = %d", input.start_row);
     ASSERT_(G, input.rows, input.start_row);
-}
-
-static void get_path_entries(da_charp *pents) {
-    ASSERT(pents);
-    *pents = (da_charp){0};
-
-    sh_var *var = lookup_var(&env.vars, "PATH");
-    if (!var)
-        return;
-
-    char *path_str = xstrdup(var->value);
-
-    char *tok = strtok(path_str, ":");
-    if (!tok)
-        fatal("unexpected strtok return value");
-
-    do {
-        *linc_array_push(pents) = xstrdup(tok);
-    } while ((tok = strtok(nullptr, ":")));
-
-    free(path_str);
-}
-
-static da_charp build_path_candidates(const char *name) {
-    da_charp pents = {0};
-    get_path_entries(&pents);
-
-    for (size_t i = 0; i < pents.size; ++i) {
-        linc_string candidate = LINC_STRING_INIT;
-        linc_string_append(&candidate, pents.data[i]);
-        linc_string_append(&candidate, "/");
-        linc_string_append(&candidate, name);
-
-        free(pents.data[i]);
-        pents.data[i] = candidate.cstr;
-    }
-
-    return pents;
 }
 
 static void complete_command(const char *cmd, da_charp *hits) {
@@ -516,16 +477,7 @@ static bool is_name(const char *text) {
     } else if (mp_str_lookup(&env.funcs, text, nullptr) == 0) {
         name_found = true;
     } else {
-        da_charp candidates = build_path_candidates(text);
-
-        for (size_t i = 0; i < candidates.size; ++i) {
-            if (is_bin(candidates.data[i])) {
-                name_found = true;
-                break;
-            }
-        }
-
-        argv_free_free(&candidates);
+        name_found = in_path(text);
     }
 
     if (mp_str_lookup(&env.aliases, text, nullptr) != -1)

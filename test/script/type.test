@@ -1,0 +1,23 @@
+foo() { true }
+alias foo bar
+
+echo --Common cases--
+type cd
+type grep
+type whattheheck
+
+type foo
+
+unalias foo
+type foo
+unset -f foo
+type foo
+
+echo; echo --Multiple arguments--
+type whattheheck cd foo grep; echo $?
+
+echo; echo --Short form--
+type -t cd
+type foo -t
+type foo -t while
+type foo while -t

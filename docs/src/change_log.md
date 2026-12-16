@@ -48,6 +48,8 @@ eventaully.
 - Recursively parse command/proc substitutions?
 - Separate `interactive` from `job_control`. jctl bltin should work in script?
 - Parenthesis in filenames should be escaped, same for all tokens
+- Why is SIGINT flaky in delivery in a spinning out loop? (infer interrupt from
+  catching interrupt in main shell is the probably fix)
 
 ### 0.5.0 - Input
 
@@ -62,7 +64,7 @@ eventaully.
 
 ### 0.4.0 - Builtins
 
-- [ ] `type`, `string`, `echo`, `pwd`, `expr`, `eval`, `local`, `getopts`
+- [ ] `string`, `echo`, `pwd`, `expr`, `eval`, `local`, `getopts`
 - [ ] Flesh out existing builtins, adding missing options and functionality
 - [ ] `umask` should accept symbolic input not just output it
 - [ ] `cd` should support a saved last current working directory

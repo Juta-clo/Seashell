@@ -937,6 +937,55 @@ static sh_status run_trap_builtin(int argc, char **argv, shell_env *_) {
     return STATUS_SUCCESS;
 }
 
+static sh_status run_type_builtin(int argc, char **argv, shell_env *env) {
+    enum { TYPE_ONLY, OPT_MAX };
+
+    linc_args opts[] = {
+        [TYPE_ONLY] = OPTION(type, 't', ARG_NONE),
+        [OPT_MAX]   = {0}
+    };
+
+    if (linc_args_parse(argc, argv, opts, 0) == -1)
+        return STATUS_FAIL;
+
+    void *p;
+    sh_status status = STATUS_SUCCESS;
+
+    for (int i = optind; i < argc; ++i) {
+        if (!opts[TYPE_ONLY].found)
+            printf("%s is", argv[i]);
+
+        if (mp_str_lookup(&env->aliases, argv[i], &p) != -1) {
+            if (!opts[TYPE_ONLY].found) {
+                printf(" an alias to %s\n", (char *)p);
+            } else {
+                printf("alias\n");
+            }
+#define X(_kind, _str) \
+        } else if (STREQ(argv[i], _str)) { \
+            printf((opts[TYPE_ONLY].found) ? "" : " a "); \
+            printf("keyword\n");
+        SP_DATA
+#undef X
+        } else if (get_builtin(argv[i])) {
+            printf((opts[TYPE_ONLY].found) ? "" : " a ");
+            printf("builtin\n");
+        } else if (mp_str_lookup(&env->funcs, argv[i], nullptr) != -1) {
+            printf((opts[TYPE_ONLY].found) ? "" : " a ");
+            printf("function\n");
+        } else if (in_path(argv[i])) {
+            printf((opts[TYPE_ONLY].found) ? "" : " a ");
+            printf("command\n");
+        } else {
+            printf((opts[TYPE_ONLY].found) ? "" : " ");
+            printf("unknown\n");
+            status = STATUS_FAIL;
+        }
+    }
+
+    return status;
+}
+
 static sh_builtin builtins[BUILTIN_COUNT] = {
 #define X(_name) { .name = #_name, .func = run_##_name##_builtin },
     BUILTIN_DATA

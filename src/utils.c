@@ -14,6 +14,7 @@
 
 #include "shell.h"
 #include "state.h"
+#include "variable.h"
 #include "utils.h"
 
 #define BUF_SIZE 1024
@@ -84,6 +85,59 @@ void err_msg(const char *fmt, ...) {
 }
 
 /* general */
+
+void get_path_entries(da_charp *pents) {
+    ASSERT(pents);
+    *pents = (da_charp){0};
+
+    sh_var *var = lookup_var(&env.vars, "PATH");
+    if (!var)
+        return;
+
+    char *path_str = xstrdup(var->value);
+
+    char *tok = strtok(path_str, ":");
+    if (!tok)
+        fatal("unexpected strtok return value");
+
+    do {
+        *linc_array_push(pents) = xstrdup(tok);
+    } while ((tok = strtok(nullptr, ":")));
+
+    free(path_str);
+}
+
+da_charp build_path_candidates(const char *name) {
+    da_charp pents = {0};
+    get_path_entries(&pents);
+
+    for (size_t i = 0; i < pents.size; ++i) {
+        linc_string candidate = LINC_STRING_INIT;
+        linc_string_append(&candidate, pents.data[i]);
+        linc_string_append(&candidate, "/");
+        linc_string_append(&candidate, name);
+
+        free(pents.data[i]);
+        pents.data[i] = candidate.cstr;
+    }
+
+    return pents;
+}
+
+bool in_path(const char *text) {
+    bool out = false;
+    da_charp candidates = build_path_candidates(text);
+
+    for (size_t i = 0; i < candidates.size; ++i) {
+        if (is_bin(candidates.data[i])) {
+            out = true;
+            break;
+        }
+    }
+
+    argv_free_free(&candidates);
+    return out;
+}
 
 char *make_sea_file(const char *file) {
     linc_string config = LINC_STRING_INIT;
