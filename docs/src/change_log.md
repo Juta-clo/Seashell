@@ -8,6 +8,7 @@ eventaully.
 
 ### Scratch
 
+- API to support automated completion sources?
 - Lexer should return parts not words, removes the need for `da_part`
 - Should lex errors not immediately terminating parsing be the default?
   Currently, the lexer can only error on the last token, and theres no real

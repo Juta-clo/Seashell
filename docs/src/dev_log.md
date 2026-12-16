@@ -7,6 +7,12 @@ about the accuracy or up to date-ness of the information.
 
 ---
 
+## 2026-12-17
+
+
+
+---
+
 ## 2026-12-16
 
 Updated the test harness's output logs to be more LLM-friendly. It's been a
@@ -19,7 +25,7 @@ relatively sophisticated interactive mode, but it's basically turned into the
 LLM's workshop for finding bugs. The reasoning buff it gives the LLM is
 noteworthy.
 
-AI is getting scary...
+AI is getting spooky...
 
 Will human engineering even be needed in 5–10 years? I hope so. But times are
 really changing. I've been thinking that the most likely place for human
@@ -27,7 +33,7 @@ intelligence will be in the foundational systems that AI works upon. We are too
 slow, too linear, to compete with how fast AI will be able to pump out ideas,
 projects, websites, whatever. But what about the level of maintainability,
 predictability, or safety of AI-generated code? That's where I think humans
-will stay very useful, at least for a bit longer.
+will stay useful, at least for a bit longer.
 
 Consider video game development. LLMs can spin out games at a pretty shocking
 pace, but a considerable amount of that ability is the result of synergy with

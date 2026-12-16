@@ -24,10 +24,10 @@ alias val="valgrind --leak-check=full --error-exitcode=99 \
 
 printf 'SCRIPT TESTS: '
 
-for testfile in ./test/script/*.test; do
+for testfile in ./test/script/*_test.sea; do
     name=${testfile##*/}
-    name=${name%.test}
-    expected=${testfile%.test}.expected
+    name=${name%_test.sea}
+    expected=${testfile%_test.sea}_exp
 
     [ -f "$testfile" ] || continue
 
