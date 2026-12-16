@@ -4,7 +4,6 @@
 #include "state.h"
 #include "utils.h"
 #include "shell.h"
-#include "config.h"
 
 int main(int argc, char *const *argv) {
     env_init(argc, argv);
@@ -39,7 +38,7 @@ int main(int argc, char *const *argv) {
         char *line;
         linc_string prompt = LINC_STRING_INIT;
 
-        config_get_prompt(&prompt);
+        shell_get_prompt(&prompt);
 
         env.input = true;
 

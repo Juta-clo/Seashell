@@ -35,12 +35,8 @@ struct sh_proc {
     char *cmd;
 };
 
-char *make_word_str(ps_word *word);
-char *make_redir_str(ps_redir *redir);
-char *make_cmd_str(ps_cmd *cmd);
-char *make_pline_str(ps_pline *pline);
-char *make_chain_str(ps_chain *chain);
-char *make_ast_str(ps_ast *ast);
+void shell_get_prompt(linc_string *prompt);
+void shell_config_init(void);
 
 void run_sig_traps(void);
 void process_signals(void);

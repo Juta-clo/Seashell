@@ -6,15 +6,55 @@
 #include "jobs.h"
 #include "shell.h"
 #include "state.h"
-#include "wait_stat.h"
 #include "utils.h"
 
 #include <linc/xsys.h>
 #include <linc/array.h>
 #include <linc/string.h>
+#include <sys/wait.h>
 
 static job_table jctl = {0};
 static da_jevent jevs = {0};
+
+int job_get_wstat(wait_event *wev, pid_t pid, int wopt) {
+    ASSERT(wev);
+
+    *wev = (wait_event){0};
+
+    int wstat;
+    pid_t cpid = waitpid(pid, &wstat, wopt);
+
+    if (cpid == -1) {
+        if (errno != ECHILD)
+            err_exit("waitpid");
+
+        if (pid == -1) {
+            return -1;
+        } else {
+            fatal("tried waiting for non-existant process");
+        }
+    }
+
+    if (cpid == 0)
+        return -1;
+
+    wev->pid = cpid;
+
+    if (WIFEXITED(wstat)) {
+        wev->type = PEXITED;
+        wev->exit_stat = WEXITSTATUS(wstat);
+    } else if (WIFSIGNALED(wstat)) {
+        wev->type = PSIGNALED;
+        wev->term_sig = WTERMSIG(wstat);
+    } else if (WIFSTOPPED(wstat)) {
+        wev->type = PSTOPPED;
+        wev->stop_sig = WSTOPSIG(wstat);
+    } else if (WIFCONTINUED(wstat)) {
+        wev->type = PCONTINUED;
+    }
+
+    return 0;
+}
 
 static void free_job(jc_job *job) {
     for (size_t i = 0; i < job->pgrp.procs.size; ++i)

@@ -4,7 +4,6 @@
 
 #include "unity_fixture.h"
 #include "jobs.h"
-#include "wait_stat.h"
 #include "shell.h"
 
 TEST_GROUP(jobs);

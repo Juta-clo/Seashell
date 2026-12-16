@@ -7,7 +7,6 @@
 #include <fcntl.h>
 #include <string.h>
 
-#include "config.h"
 #include "linc.h"
 #include "linc/args.h"
 #include "linc/xsys.h"
@@ -198,7 +197,7 @@ void env_init(int argc, char *const *argv) {
     }
 
     if (!sh_opts[OPT_CLEAN].found)
-        config_init();
+        shell_config_init();
 
     LOG_INFO("seashell PID(%d)", getpid());
 }

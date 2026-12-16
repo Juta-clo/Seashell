@@ -191,10 +191,17 @@ typedef struct {
     ps_segment *seg;
 } ps_info;
 
+char *ast_word_str(ps_word *word);
+char *ast_redir_str(ps_redir *redir);
+char *ast_cmd_str(ps_cmd *cmd);
+char *ast_pline_str(ps_pline *pline);
+char *ast_chain_str(ps_chain *chain);
+char *ast_ast_str(ps_ast *ast);
+
 void ast_ref(ps_ast *ast);
 ps_ast *ast_create(void);
 void ast_release(ps_ast *ast);
 
-void ps_get_info(int i, ps_ast *ast, ps_info *info);
+void ast_get_info(int i, ps_ast *ast, ps_info *info);
 
 #endif

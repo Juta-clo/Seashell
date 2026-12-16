@@ -82,6 +82,7 @@ eventaully.
 - [ ] Preformance tests for input and ast construction
 - [ ] Each trie node stores 256 indexes into a static node array which can be
       constructed at compile time.
+- [ ] Only redraw after the point of a insertion/deletion; full redraw otherwise
 
 ### 0.2.0 Language
 
@@ -98,7 +99,6 @@ highlighting and persistent history.
 - [ ] Make test file for read and history builtins
 - [ ] Ast parse tree dump builtin; node callback plus depth tracking?
 - [ ] Parser should take ownership of lexer tokens
-- [ ] Merge config.c & shell.c, and jobs.c and wait_stat.c
 - [ ] Make case statements only expand when checking
 - [ ] /\[TAB\] is busted again
 - [ ] completion with variable expansion is bugged.

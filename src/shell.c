@@ -15,6 +15,55 @@
 #include "state.h"
 
 #define WAIT_EXIT 193 /* +1 highest signal exit status */
+#define PFUNC "sea_prompt"
+#define PFUNC_LEN (sizeof(PFUNC) - 1)
+
+void shell_get_prompt(linc_string *prompt) {
+    if (mp_str_lookup(&env.funcs, PFUNC, nullptr) == -1) {
+        linc_string_append(prompt, "> ");
+        return;
+    }
+
+    int saved_log_fd = env.log_fd;
+    env.log_fd = -1;
+
+    int saved_status =  get_last_status();
+    int rfd;
+    ps_opt opts = { .print_err = true };
+    sh_status status = shell_capture_internal(PFUNC, PFUNC_LEN, &rfd, opts);
+
+    read_to_eof(rfd, prompt);
+    trim_newlines(prompt);
+    xclose(rfd);
+
+    if (status.intr)
+        printf("\n");
+
+    update_status_variable(saved_status);
+
+    env.log_fd = saved_log_fd;
+}
+
+void shell_config_init(void) {
+    /* sourcing? */
+    env.func_level += 1;
+
+    ps_opt popts = {
+        .print_err = true,
+        .alias = true
+    };
+
+    if (sh_opts[OPT_CONFIG].found) {
+        shell_run_file(sh_opts[OPT_CONFIG].val_str, popts, false);
+    } else {
+        char *config = make_sea_file(".searc");
+        shell_run_file(config, popts, true);
+        LOG_INFO("loaded config file: %s", config);
+        free(config);
+    }
+
+    env.func_level -= 1;
+}
 
 static void subshell_setup(int type) {
     env.subsh |= type;
@@ -53,231 +102,6 @@ static bool same_ev_type(const proc_view *p1, const proc_view *p2) {
         (p2->stat == PROC_EXIT && p1->exit_stat == p2->exit_stat) ||
         (p1->stat == PROC_SIG && p1->term_sig == p2->term_sig) ||
         (p1->stat == PROC_STOP && p1->stop_sig == p2->stop_sig));
-}
-
-static void str_append_free(char *s, linc_string *base) {
-    linc_string_append(base, s);
-    free(s);
-}
-
-char *make_word_str(ps_word *word) {
-    linc_string out = LINC_STRING_INIT;
-
-    for (size_t seg_i = 0; seg_i < word->segments.size; ++seg_i) {
-        ps_segment *seg = &word->segments.data[seg_i];
-
-        if (seg->quote == PS_Q_NONE) {
-            linc_string_append(&out, seg->raw);
-        } else if (seg->quote == PS_Q_DOUBLE) {
-            linc_string_appendf(&out, "\"%s\"", seg->raw);
-        } else if (seg->quote == PS_Q_SINGLE) {
-            linc_string_appendf(&out, "'%s'", seg->raw);
-        }
-    }
-
-    char *word_str = xstrdup(out.cstr);
-    linc_string_free(&out);
-    return word_str;
-}
-
-char *make_redir_str(ps_redir *redir) {
-    linc_string out = LINC_STRING_INIT;
-    char *rdr_op =
-        (redir->rdr_in)  ? "<" :
-        (redir->append)  ? ">>" :
-        (redir->no_clob) ? ">?" :
-        (redir->in_out)  ? "<>" :
-                           ">";
-
-    if (redir->fd_dup) {
-        linc_string_appendf(
-            &out, "%d%s&",
-            redir->io_num, rdr_op
-        );
-    } else {
-        if ((redir->io_num != 0 && redir->rdr_in) ||
-            (redir->io_num != 1 && !redir->rdr_in))
-            linc_string_appendf(&out, "%d", redir->io_num);
-
-        linc_string_appendf(&out, "%s ", rdr_op);
-    }
-
-    str_append_free(make_word_str(&redir->target), &out);
-
-    char *redir_str = xstrdup(out.cstr);
-    linc_string_free(&out);
-    return redir_str;
-}
-
-char *make_case_str(ps_case *case_st) {
-    linc_string out = LINC_STRING_INIT;
-
-    linc_string_append(&out, "case ");
-
-    for (size_t i = 0; i < case_st->patterns.size; ++i) {
-        str_append_free(make_word_str(&case_st->patterns.data[i]), &out);
-
-        if (i != case_st->patterns.size - 1)
-            linc_string_append(&out, " ");
-    }
-
-    linc_string_append(&out, "; ");
-    str_append_free(make_ast_str(&case_st->body), &out);
-    linc_string_append(&out, ";");
-
-    char *case_str = xstrdup(out.cstr);
-    linc_string_free(&out);
-    return case_str;
-}
-
-char *make_cmd_str(ps_cmd *cmd) {
-    linc_string out = LINC_STRING_INIT;
-
-    if (cmd->kind == PS_CMD_SUBSH) {
-        char *ast_str = make_ast_str(&cmd->subsh);
-        linc_string_appendf(&out, "(%s)", ast_str);
-        free(ast_str);
-    } else if (cmd->kind == PS_CMD_BGROUP) {
-        char *ast_str = make_ast_str(&cmd->bgroup);
-        linc_string_appendf(&out, "{ %s }", ast_str);
-        free(ast_str);
-    } else if (cmd->kind == PS_CMD_IF) {
-        for (size_t i = 0; i < cmd->if_st.parts.size; ++i) {
-            ps_if_part *part = &cmd->if_st.parts.data[i];
-
-            if (i != 0)
-                linc_string_append(&out, "else ");
-
-            if (part->has_cond) {
-                char *cond_str = make_ast_str(&part->cond);
-                linc_string_appendf(&out, "if %s ", cond_str);
-                free(cond_str);
-            }
-
-            char *body_str = make_ast_str(&part->body);
-            linc_string_appendf(&out, "{ %s }",  body_str);
-            free(body_str);
-        }
-    } else if (cmd->kind == PS_CMD_WHILE) {
-        char *cond_str = make_ast_str(&cmd->while_st.cond);
-        char *body_str = make_ast_str(&cmd->while_st.body);
-        linc_string_appendf(&out, "while %s { %s }", cond_str, body_str);
-        free(cond_str);
-        free(body_str);
-    } else if (cmd->kind == PS_CMD_FOR) {
-        char *ind_str = make_word_str(&cmd->for_st.ind);
-        linc_string_appendf(&out, "for %s in ", ind_str);
-        free(ind_str);
-
-        for (size_t i = 0; i < cmd->for_st.vals.size; ++i) {
-            char *val_str = make_word_str(&cmd->for_st.vals.data[i]);
-            linc_string_appendf(&out, "%s ", val_str);
-            free(val_str);
-        }
-
-        char *body_str = make_ast_str(&cmd->for_st.body);
-        linc_string_appendf(&out, "{ %s }", body_str);
-        free(body_str);
-    } else if (cmd->kind == PS_CMD_SIMPLE) {
-        for (size_t word_i = 0; word_i < cmd->simple.words.size; ++word_i) {
-            ps_word *word = &cmd->simple.words.data[word_i];
-
-            str_append_free(make_word_str(word), &out);
-
-            if (word_i != cmd->simple.words.size - 1)
-                linc_string_append(&out, " ");
-        }
-    } else if (cmd->kind == PS_CMD_FUNC) {
-        char *ast_str = make_ast_str(&cmd->func.body);
-        linc_string_appendf(&out, "%s() { %s }", cmd->func.name, ast_str);
-        free(ast_str);
-    } else if (cmd->kind == PS_CMD_SWITCH) {
-        char *word_str = make_word_str(&cmd->switch_st.expr);
-        linc_string_appendf(&out, "switch %s { ", word_str);
-        free(word_str);
-
-        for (size_t i = 0; i < cmd->switch_st.cases.size; ++i) {
-            char *case_str = make_case_str(&cmd->switch_st.cases.data[i]);
-            linc_string_appendf(&out, "%s", case_str);
-            free(case_str);
-        }
-
-        linc_string_append(&out, " }");
-    } else {
-        fatal("unexpected command type");
-    }
-
-    for (size_t redir_i = 0; redir_i < cmd->redirs.size; ++redir_i) {
-        ps_redir *redir = &cmd->redirs.data[redir_i];
-
-        linc_string_append(&out, " ");
-        str_append_free(make_redir_str(redir), &out);
-    }
-
-    char *cmd_str = xstrdup(out.cstr);
-    linc_string_free(&out);
-    return cmd_str;
-}
-
-char *make_pline_str(ps_pline *pline) {
-    linc_string out = LINC_STRING_INIT;
-
-    if (pline->negated)
-        linc_string_append(&out, "! ");
-
-    for (size_t cmd_i = 0; cmd_i < pline->cmds.size; ++cmd_i) {
-        ps_cmd *cmd = &pline->cmds.data[cmd_i];
-
-        str_append_free(make_cmd_str(cmd), &out);
-
-        if (cmd_i != pline->cmds.size - 1)
-            linc_string_append(&out, " | ");
-    }
-
-    char *pline_str = xstrdup(out.cstr);
-    linc_string_free(&out);
-    return pline_str;
-}
-
-char *make_chain_str(ps_chain *chain) {
-    ASSERT(chain && chain->andors.size > 0);
-
-    linc_string out = LINC_STRING_INIT;
-
-    for (size_t andor_i = 0; andor_i < chain->andors.size; ++andor_i) {
-        ps_andor *andor = &chain->andors.data[andor_i];
-
-        if (andor->op == PS_AND_IF) {
-            linc_string_append(&out, " && ");
-        } else if (andor->op == PS_OR_IF) {
-            linc_string_append(&out, " || ");
-        }
-
-        str_append_free(make_pline_str(&andor->pline), &out);
-    }
-
-    if (chain->bg)
-        linc_string_append(&out, " &");
-
-    char *ast_str = xstrdup(out.cstr);
-    linc_string_free(&out);
-    return ast_str;
-}
-
-char *make_ast_str(ps_ast *ast) {
-    linc_string out = LINC_STRING_INIT;
-
-    for (size_t i = 0; i < ast->chains.size; ++i) {
-        ps_chain *chain = &ast->chains.data[i];
-        str_append_free(make_chain_str(chain), &out);
-
-        if (i != ast->chains.size - 1)
-            linc_string_append(&out, "; ");
-    }
-
-    char *ast_str = xstrdup(out.cstr);
-    linc_string_free(&out);
-    return ast_str;
 }
 
 void print_job_event(const job_event *jev, bool verbose) {
@@ -392,7 +216,7 @@ static void handle_job_event(job_event *jev) {
 
 static void flush_wait_events(void) {
     wait_event wev;
-    while (get_wstat(&wev, -1, WOPT_JOB) != -1)
+    while (job_get_wstat(&wev, -1, WOPT_JOB) != -1)
         job_update(wev);
 }
 
@@ -792,7 +616,7 @@ static int run_pline(ps_pline *pline, bool bg, int jid, bool *intr) {
             status.val = EXIT_FAILURE;
         }
 
-        char *cmd_str = make_cmd_str(cmd);
+        char *cmd_str = ast_cmd_str(cmd);
 
         if (!builtin || !STREQ("fg", builtin->name) || status.val) {
             if (status.intr) {
@@ -912,12 +736,12 @@ static int run_pline(ps_pline *pline, bool bg, int jid, bool *intr) {
 
         sh_proc *proc = linc_array_push(&pld.procs);
         proc->pid = cpid;
-        proc->cmd = make_cmd_str(cmd);
+        proc->cmd = ast_cmd_str(cmd);
     }
 
     job_add(jid, &pld);
 
-    char *pline_str = make_pline_str(pline);
+    char *pline_str = ast_pline_str(pline);
     LOG_INFO("started '%s' %d", pline_str, pld.pgid);
     free(pline_str);
 
@@ -1005,7 +829,7 @@ sh_status shell_run_chain(ps_chain *chain) {
             int jid = job_new_id();
             sh_pgrp pld = { .pgid = subsh_pgid };
 
-            char *chain_str = make_chain_str(chain);
+            char *chain_str = ast_chain_str(chain);
             linc_string subsh_str = LINC_STRING_INIT;
             linc_string_appendf(&subsh_str, "(%s)", chain_str);
 

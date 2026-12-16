@@ -689,7 +689,7 @@ void input_highlight(input_buf *ibuf, char *line, size_t n, int start_i) {
         lx_tok *tok = &p.toks.data[i];
 
         ps_info pinfo = {0};
-        ps_get_info(tok->i, ast, &pinfo);
+        ast_get_info(tok->i, ast, &pinfo);
 
         if (is_err_tok(tok, &p)) {
             highlight_err(tok->i, tok->i + (tok->n - 1), ibuf, start_i);
@@ -758,7 +758,7 @@ static int get_completion_info(ps_info *info) {
         if (tok->kind == LX_TOK_WORD) {
             *info = (ps_info){0};
 
-            ps_get_info(tok->i, ast, info);
+            ast_get_info(tok->i, ast, info);
 
             if (info->word) {
                 ps_free(&p);
@@ -790,7 +790,7 @@ static void input_complete_hits(ps_info *info, da_charp *hits, bool log) {
     if (strlen(arg) == 0)
         return;
 
-    char *orig = make_word_str(info->word);
+    char *orig = ast_word_str(info->word);
 
     linc_string glob = LINC_STRING_INIT;
     linc_string_appendf(&glob, "%s*", arg);

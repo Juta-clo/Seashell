@@ -4,7 +4,29 @@
 #include <termios.h>
 
 #include "linc/array.h"
-#include "wait_stat.h"
+
+#define WOPT_JOB (WUNTRACED | WCONTINUED | WNOHANG)
+
+typedef enum {
+    PEXITED,
+    PSIGNALED,
+    PSTOPPED,
+    PCONTINUED,
+} wait_type;
+
+struct wait_event {
+    pid_t pid;
+    wait_type type;
+
+    union {
+        int term_sig;
+        int stop_sig;
+        int exit_stat;
+    };
+};
+
+typedef struct wait_event wait_event;
+LINC_ARRAY_TYPE(da_wevent, wait_event);
 
 typedef enum {
     JOB_EXIT,
@@ -99,6 +121,7 @@ job_event *job_event_pop(void);
 void job_event_free(job_event *jev);
 void job_clear(void);
 
+int job_get_wstat(wait_event *wev, pid_t pid, int wopt);
 int job_update(wait_event wev);
 bool job_set_running(int jid, job_event *jev);
 
