@@ -64,7 +64,7 @@ eventaully.
 
 ### 0.4.0 - Builtins
 
-- [ ] `string`, `echo`, `pwd`, `expr`, `eval`, `local`, `getopts`
+- [ ] `string`, `echo`, `pwd`, `local`, `getopts`
 - [ ] Flesh out existing builtins, adding missing options and functionality
 - [ ] `umask` should accept symbolic input not just output it
 - [ ] `cd` should support a saved last current working directory
@@ -141,7 +141,7 @@ highlighting and persistent history.
 **Builtins**
 
 - [x] Added `source`, `break`, `continue`, `return`, `wait`, `true`, `false`,
-  `ulimit`, `umask`, `history`, `read`, `exec`, `trap`
+  `ulimit`, `umask`, `history`, `read`, `exec`, `trap`, `eval`, `type`
 - `cd`: No argument defaults to `HOME`; Update `PWD`
 - [x] Positional parameters for sourced scripts
 - [x] Shell function removal through `unset`

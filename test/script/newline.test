@@ -29,7 +29,8 @@ case bee;
 # Parse error: case baz;;(echo hi)
 }
 
-for i in a b c {
+for i in a b c
+{
     echo -n $i
 }
 

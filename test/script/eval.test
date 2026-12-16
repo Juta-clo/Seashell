@@ -1,0 +1,43 @@
+eval ''
+echo $?
+eval '   '
+echo $?
+
+eval 'foo() { echo foo; return 42; echo bar }; foo'
+echo $?
+
+eval 'foo; echo continued'
+echo $?
+
+bar() {
+    eval 'echo baz; return 42'
+    echo unreachable
+}
+
+bar
+echo $?
+
+eval 'eval "echo foo"'
+
+while true {
+    while true {
+        eval 'break 2'
+    }
+}
+
+echo broke out
+
+eval 'set foo bar'
+echo $foo
+eval 'echo "$foo"; (exit 99)'
+eval 'echo "$?"'
+
+(eval 'exit 100')
+echo $?
+
+eval 'foo() {'
+echo $?
+echo recovered
+
+eval 'echo hidden' > /dev/null
+echo visible

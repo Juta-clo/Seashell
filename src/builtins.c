@@ -79,12 +79,8 @@ static sh_status run_fg_builtin(int argc, char **argv, shell_env *env) {
         use_err("job not found: %s", argv[1]);
 
     jc_job *job = job_lookup(jid);
-
     if (!job)
         use_err("no such job: %s", argv[1]);
-
-    /* Save current tty state then apply saved tty state for the
-     * job if one was saved (it was a foreground job) */
 
     if (tcgetattr(env->tty_fd, &env->tio) == -1)
         use_err("tcgetattr: %m");
@@ -127,6 +123,8 @@ static sh_status run_bg_builtin(int argc, char **argv, shell_env *env) {
         use_err("job not found: %s", argv[1]);
 
     pid_t pgid = job_lookup_pgrp(jid);
+    if (pgid == -1)
+        use_err("no such job");
 
     if (killpg(pgid, SIGCONT) == -1 && errno != ESRCH)
         use_err("killpg: %m");
@@ -375,8 +373,11 @@ static sh_status run_source_builtin(int argc, char **argv, shell_env *env) {
     set_param_list(&current);
 
     env->frame->sourcing = true;
-    ps_opt popts = { .print_err = true, .alias = true };
-    sh_status status = shell_run_file(argv[1], popts, false);
+
+    sh_status status = shell_run_file(argv[1], (ps_opt){
+        .print_err = true, .alias = true,
+        .parse_all = true, .file = argv[1],
+    }, false);
 
     unset_param_list(&env->cur_params);
     destroy_param_list(&env->cur_params);
@@ -781,9 +782,10 @@ static sh_status run_history_builtin(int argc, char **argv, shell_env *_) {
     if (validate_argc(argv[0], argc, 0, 1) == -1)
         return STATUS_FAIL;
 
-    enum { CLEAR, OPT_MAX };
+    enum { CLEAR, NOHL, OPT_MAX };
     linc_args opts[] = {
         [CLEAR]   = OPTION(clear, 'c', ARG_NONE),
+        [NOHL]  = OPTION(nohl, 'h', ARG_NONE),
         [OPT_MAX] = {0}
     };
 
@@ -797,7 +799,8 @@ static sh_status run_history_builtin(int argc, char **argv, shell_env *_) {
 
         for (size_t i = 0; i < linc_hda_size(hist); ++i) {
             input_buf ibuf = input_get_cells(hist[i], 0);
-            input_highlight(&ibuf, hist[i], strlen(hist[i]), 0);
+            if (!opts[NOHL].found)
+                input_highlight(&ibuf, hist[i], strlen(hist[i]), 0);
 
             for (size_t y = 0; y < ibuf.cells.size; ++y)
                 input_draw_cell(&ibuf.cells.data[y], nullptr, true);
@@ -982,6 +985,20 @@ static sh_status run_type_builtin(int argc, char **argv, shell_env *env) {
             status = STATUS_FAIL;
         }
     }
+
+    return status;
+}
+
+static sh_status run_eval_builtin(int argc, char **argv, shell_env *_) {
+    if (argc != 2)
+        use_err("expected evaluation string");
+
+    env.frame->sourcing = true;
+
+    sh_status status = shell_run(argv[1], strlen(argv[1]), (ps_opt){
+        .alias = true, .print_err = true,
+        .interactive = true, .parse_all = true,
+    });
 
     return status;
 }

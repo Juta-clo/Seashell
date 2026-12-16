@@ -163,7 +163,7 @@ static int end_cmd(ps_parse *p) {
 [[nodiscard]]
 static int tok_expect(lx_kind kind, ps_parse *p) {
     if (kind == LX_TOK_WORD) {
-        if (!lx_is_word(kind)) {
+        if (!lx_is_word(p->tok.kind)) {
             err_tok(p);
             return -1;
         }
@@ -435,6 +435,9 @@ static int parse_for(ps_cmd *cmd, ps_parse *p) {
             return -1;
     }
 
+    if (eat_newlines(p) == -1)
+        return -1;
+
     if (parse_astd(&cmd->for_st.body, LX_TOK_LBRACE, LX_TOK_RBRACE, p) == -1)
         return -1;
 
@@ -671,7 +674,7 @@ static int parse_pline(ps_andor *andor, ps_parse *p) {
     andor->i = p->tok.i;
     andor->pline.i = p->tok.i;
 
-    while (p->tok.spec == LX_SP_NEGATE) {
+    while (p->tok.kind == LX_TOK_WORD && p->tok.spec == LX_SP_NEGATE) {
         negate_index = true;
         andor->pline.negated = !andor->pline.negated;
         if (tok_advance(p) == -1)
