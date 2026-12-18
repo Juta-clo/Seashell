@@ -9,7 +9,29 @@ about the accuracy or up to date-ness of the information.
 
 ## 2026-12-17
 
+The lexer will be simplified substantially. At its core it should have a stored
+quote mode (which is settable by the parser) that chooses a particular set of
+tokens that will be returned. That's it. No `lx_part`, no `lx_word`. All of
+that will move ino the parser.
 
+We will need to give the lexer a richer understanding of when certain tokens
+are valid in a particular quote mode. Currently we just have the `word` and
+`delim` flags which works only because the subsequent expansion lex determines
+the validity and meaning of the nested tokens. Now that we are lexing at a more
+granular level that responsibilty will have to move to the lexer.
+
+I think this should be achieved by having a set of flags for each token that
+decides which quote level(s) they should be returned. For exampe some tokens
+like `|`, `*` , and `<(` should only be returned in no quote mode. `$` and `$(`
+should be returned in both no quote and double quote modes. Basically nothing
+should be returned in single quote mode, except single quotes.
+
+Now the lexer could just return everything uncondtionally but that would add a
+*lot* of parser work. The parser would have to add cases for every token in
+every quote mode path, while concatenating tokens that aren't syntactically
+valid in a given quote mode, to the last text token. Instead the lexer encodes
+that and the parser simply handles valid tokens in each path, and text tokens
+will never have to be modified after a lex.
 
 ---
 
@@ -91,7 +113,7 @@ line tracking on the lexer cursor itself, again, imagine newlines in a single
 quoted string)
 
 In essence, a lexical part is not just a region of text enclosed within
-quotations, or the lack of, but a lexical unit like a command substitution,
+quotations, or the lack of. It is a lexical unit like a command substitution,
 process substitution, or variable expansion, within a certain quoted region,
 and within the lexing of said quoted region, there can be unique delimiting
 tokens that let the parser handle it directly without nesting or loss of
@@ -108,43 +130,6 @@ would be no need to manually track a starting offset and add it. Not to mention
 also not having to manage recursively invoking the parser for every command
 substitution or nested construct in a word part (which you would have to
 locate) just to highlight it.
-
-Imagine something like:
-
-```c
-typedef enum {
-    PS_SEG_RAW,
-    PS_SEG_VAR,
-    PS_SEG_CMDSUB,
-    PS_SEG_PROCSUB,
-    PS_SEG_ESCAPE,
-} ps_kind;
-
-struct ps_segment {
-    ps_kind kind;
-    int i, n;
-
-    union {
-        char *raw;
-        char *var;
-        ps_ast cmdsub;
-        ps_ast procsub;
-        char esc;
-    };
-};
-
-/* One quoted region, ie, "foo" or bar or 'baz' */
-
-struct ps_region {
-    da_segment segments;
-    ps_quote quote;
-};
-
-struct ps_word {
-    int i, n;
-    da_region regions;
-};
-```
 
 ---
 

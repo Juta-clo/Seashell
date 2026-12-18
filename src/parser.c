@@ -1,8 +1,7 @@
-#include "linc/array.h"
-// #include "map.h"
+#include "linc/array.h" // IWYU pragma: keep
+#include "state.h" // IWYU pragma: keep
 #include "parser.h"
 #include "arena.h"
-#include "state.h" // IWYU pragma: keep
 #include "utils.h"
 
 #define IN_NESTED_SRC(_p) \
@@ -162,7 +161,7 @@ static int end_cmd(ps_parse *p) {
 
 [[nodiscard]]
 static int tok_expect(lx_kind kind, ps_parse *p) {
-    if (kind == LX_TOK_WORD) {
+    if (kind == LX_TOK_TEXT) {
         if (!lx_is_word(p->tok.kind)) {
             err_tok(p);
             return -1;
@@ -402,7 +401,7 @@ static int parse_for(ps_cmd *cmd, ps_parse *p) {
         return -1;
     }
 
-    if (tok_expect(LX_TOK_WORD, p) == -1)
+    if (tok_expect(LX_TOK_TEXT, p) == -1)
         return -1;
 
     cmd->kind = PS_CMD_FOR;
@@ -460,7 +459,7 @@ static int parse_func(ps_cmd *cmd, ps_parse *p) {
         .body = { .allo = p->ast->allo, .chains.allo = p->ast->allo },
     };
 
-    if (tok_expect(LX_TOK_WORD, p) == -1)
+    if (tok_expect(LX_TOK_TEXT, p) == -1)
         return -1;
 
     if (tok_expect(LX_TOK_LPAREN, p) == -1)
@@ -526,7 +525,7 @@ static int parse_switch(ps_cmd *cmd, ps_parse *p) {
         .cases.allo = p->ast->allo,
     };
 
-    if (tok_expect(LX_TOK_WORD, p) == -1)
+    if (tok_expect(LX_TOK_TEXT, p) == -1)
         return -1;
 
     if (parse_word(&cmd->switch_st.expr, p) == -1)
@@ -674,7 +673,7 @@ static int parse_pline(ps_andor *andor, ps_parse *p) {
     andor->i = p->tok.i;
     andor->pline.i = p->tok.i;
 
-    while (p->tok.kind == LX_TOK_WORD && p->tok.spec == LX_SP_NEGATE) {
+    while (p->tok.kind == LX_TOK_TEXT && p->tok.spec == LX_SP_NEGATE) {
         negate_index = true;
         andor->pline.negated = !andor->pline.negated;
         if (tok_advance(p) == -1)

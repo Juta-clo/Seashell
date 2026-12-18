@@ -42,7 +42,7 @@
     X(LX_TOK_SINGLEQ ,false,false,true ,"'" ,"'"  ,1,-1) \
     X(LX_TOK_BACKSL  ,false,false,true ,"\\","\\" ,1,-1) \
     X(LX_TOK_EOF     ,false,false,false,""  ,"eof",0,-1) \
-    X(LX_TOK_WORD    ,false,false,true,""  ,""   ,0,-1) \
+    X(LX_TOK_TEXT    ,false,false,true ,""  ,""   ,0,-1) \
     X(LX_TOK_IO_NUM  ,false,false,false,""  ,""   ,0,-1) \
     X(LX_TOK_SPACE   ,true ,false,false,""  ,""   ,0,-1)
 
@@ -121,6 +121,7 @@ typedef struct {
     size_t src_n;
     const char *src;
     const char *cur_ch;
+    lx_quote quote;
 } lx_lex;
 
 LINC_ARRAY_TYPE(da_lex, lx_lex);
@@ -128,6 +129,7 @@ LINC_ARRAY_TYPE(da_lex, lx_lex);
 void lx_init(void);
 lx_lex lx_create(const char *src, size_t n);
 
+void lx_set_quote_mode(lx_lex *l, lx_quote quote);
 int lx_next(lx_lex *l, lx_tok *tok);
 int lx_peek(lx_lex *l, size_t n, lx_kind *kind);
 int lx_delim_pair(const char *src, size_t n);

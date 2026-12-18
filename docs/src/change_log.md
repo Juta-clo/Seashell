@@ -8,7 +8,6 @@ eventaully.
 
 ### Scratch
 
-- API to support automated completion sources?
 - Lexer should return parts not words, removes the need for `da_part`
 - Should lex errors not immediately terminating parsing be the default?
   Currently, the lexer can only error on the last token, and theres no real
@@ -18,6 +17,7 @@ eventaully.
   still return an error.
 - Parser callbacks/Ast node visitor, for syntax highlighting would remove the
   need to store construct spans directly in the ast.
+- API to support automated completion sources?
 - Remove self sending SIGCHLD, bad for builtins in a hot loop
 - Should probably call job_hangup() in the termsig path in process_signals)
 - Make test harness script mode by default?

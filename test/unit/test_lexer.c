@@ -47,7 +47,7 @@ TEST_GROUP(lexer);
 
 #define WORD_SP(_i, _n, _spec, _start) \
     ((lx_tok){ \
-        .kind = LX_TOK_WORD, \
+        .kind = LX_TOK_TEXT, \
         .spec = _spec, \
         .i = _i, \
         .n = _n, \
@@ -56,7 +56,7 @@ TEST_GROUP(lexer);
 
 #define WORD_SP_SIMPLE(_i, _n, _start) \
     ((lx_tok){ \
-        .kind = LX_TOK_WORD, \
+        .kind = LX_TOK_TEXT, \
         .spec = LX_SP_SIMPLE, \
         .i = _i, \
         .n = _n, \
@@ -65,7 +65,7 @@ TEST_GROUP(lexer);
 
 #define WORD(_i, _n, ...) \
     ((lx_tok){ \
-        .kind = LX_TOK_WORD, \
+        .kind = LX_TOK_TEXT, \
         .spec = LX_SP_NONE, \
         .i = _i, \
         .n = _n, \
@@ -126,7 +126,7 @@ void validate_tok(const lx_tok *exp, const lx_tok *act) {
     TEST_ASSERT_EQUAL(exp->i, act->i);
     TEST_ASSERT_EQUAL(exp->n, act->n);
 
-    if (exp->kind == LX_TOK_WORD) {
+    if (exp->kind == LX_TOK_TEXT) {
         TEST_ASSERT_EQUAL_size_t(exp->parts.size, act->parts.size);
         TEST_ASSERT_EQUAL(exp->spec, act->spec);
 

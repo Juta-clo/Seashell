@@ -4,9 +4,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <linc/array.h>
-#include "lexer.h"
+#include "linc/array.h"
 #include "linc/xsys.h"
+#include "lexer.h"
 #include "state.h" // IWYU pragma: keep
 #include "utils.h"
 
@@ -149,11 +149,11 @@ static const tok_ent *get_tok_ent(lx_lex *l) {
     if (status == TR_MATCH)
         return &toks[kind];
 
-    return &toks[LX_TOK_WORD];
+    return &toks[LX_TOK_TEXT];
 }
 
 static void classify_word(lx_tok *word) {
-    ASSERT(word && word->kind == LX_TOK_WORD);
+    ASSERT(word && word->kind == LX_TOK_TEXT);
 
     lx_part *part = &word->parts.data[0];
 
@@ -376,7 +376,7 @@ static int lex_word(lx_lex *l, lx_tok *word) {
     int status = LX_OK;
 
     *word = (lx_tok){
-        .kind = LX_TOK_WORD,
+        .kind = LX_TOK_TEXT,
         .start = l->cur_ch,
         .i = SRC_I(l),
     };
@@ -422,10 +422,10 @@ static int lex_word(lx_lex *l, lx_tok *word) {
     return status;
 }
 
-static int lex_delim(lx_lex *l, lx_tok *delim, lx_kind kind) {
-    ASSERT(l && delim && toks[kind].delim);
+static int lex_delim(lx_lex *l, lx_tok *tok, lx_kind kind) {
+    ASSERT(l && tok && toks[kind].delim);
 
-    *delim = (lx_tok){
+    *tok = (lx_tok){
         .kind = kind,
         .start = l->cur_ch,
         .end = l->cur_ch + toks[kind].str_len,
@@ -505,6 +505,10 @@ int lx_peek(lx_lex *l, size_t n, lx_kind *kind) {
     return status;
 }
 
+void lx_set_quote_mode(lx_lex *l, lx_quote quote) {
+    l->quote = quote;
+}
+
 int lx_next(lx_lex *l, lx_tok *tok) {
     ASSERT(l && tok);
 
@@ -533,7 +537,7 @@ int lx_next(lx_lex *l, lx_tok *tok) {
 }
 
 void lx_tok_free(lx_tok *tok) {
-    if (tok->kind == LX_TOK_WORD)
+    if (tok->kind == LX_TOK_TEXT)
         linc_array_free(&tok->parts);
 
     tok->parts = (da_part){0};
@@ -542,7 +546,7 @@ void lx_tok_free(lx_tok *tok) {
 void lx_tok_copy(lx_tok *dest, lx_tok *src, linc_allo *allo) {
     *dest = *src;
 
-    if (src->kind == LX_TOK_WORD) {
+    if (src->kind == LX_TOK_TEXT) {
         dest->parts = (da_part){0};
 
         if (allo)

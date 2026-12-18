@@ -506,7 +506,7 @@ void input_highlight_tok(int start, int end, lx_kind kind, input_buf *ibuf,
         bold = true;
     } else if (kind == LX_TOK_SEMI) {
         fg = PRINTTY_MAGENTA;
-    } else if (kind == LX_TOK_WORD) {
+    } else if (kind == LX_TOK_TEXT) {
         /* Reserved word */
         fg = PRINTTY_YELLOW;
     }
@@ -645,7 +645,7 @@ void input_highlight(input_buf *ibuf, char *line, size_t n, int start_i) {
 
         if (is_err_tok(tok, &p)) {
             highlight_err(tok->i, tok->i + (tok->n - 1), ibuf, start_i);
-        } else if (tok->kind != LX_TOK_WORD || (tok->spec != LX_SP_NONE &&
+        } else if (tok->kind != LX_TOK_TEXT || (tok->spec != LX_SP_NONE &&
                 tok->spec != LX_SP_SIMPLE && !pinfo.word)) {
             input_highlight_tok(tok->i, tok->i + (tok->n - 1), tok->kind,
                     ibuf, start_i);
@@ -707,7 +707,7 @@ static int get_completion_info(ps_info *info) {
         if (input.off > tok->i + tok->n)
             continue;
 
-        if (tok->kind == LX_TOK_WORD) {
+        if (tok->kind == LX_TOK_TEXT) {
             *info = (ps_info){0};
 
             ast_get_info(tok->i, ast, info);
