@@ -160,7 +160,7 @@ int shell_open_sea_file(const char *file, int flags, mode_t mode) {
 }
 
 void shell_get_prompt(linc_string *prompt) {
-    if (mp_str_lookup(&env.funcs, PFUNC, nullptr) == -1) {
+    if (!mp_lookup(&env.funcs, PFUNC, PFUNC_LEN, nullptr)) {
         linc_string_append(prompt, "> ");
         return;
     }
@@ -169,7 +169,7 @@ void shell_get_prompt(linc_string *prompt) {
     env.log_fd = -1;
 
     int rfd;
-    int saved_status =  get_last_status();
+    int saved_status =  var_status_get();
     ps_opt opts = { .print_err = true };
     sh_status status = shell_capture_internal(PFUNC, PFUNC_LEN, &rfd, opts);
 
@@ -185,7 +185,7 @@ void shell_get_prompt(linc_string *prompt) {
 
 cleanup:
     xclose(rfd);
-    update_status_variable(saved_status);
+    var_status_update(saved_status);
     env.log_fd = saved_log_fd;
 }
 
@@ -219,7 +219,7 @@ static void subshell_setup(int type) {
     sig_block(SIGCHLD);
     sig_set_handler(SIGCHLD, signal_handler);
 
-    add_var(&env.vars, "PID", nullptr, false, false);
+    var_add(&env.vars, "PID", nullptr, 0);
 
     for (size_t i = 0; i < env.frames.size; ++i) {
         sh_frame *frame = &env.frames.data[i];
@@ -516,7 +516,7 @@ static sh_status run_for(ex_res *res, ps_for *for_st) {
     for (size_t i = 0; i < res->vals.size; ++i) {
         char *part = res->vals.data[i];
 
-        int rv = add_var(&env.vars, res->ind, part, false, false);
+        int rv = var_add(&env.vars, res->ind, part, 0);
         if (rv == -1) {
             err_msg("bad index variable: %s", res->ind);
             status.val = EXIT_FAILURE;
@@ -582,7 +582,7 @@ void set_param_list(da_charp *params) {
     for (size_t i = 0; i < params->size; ++i) {
         char *param = params->data[i];
 
-        if (add_var(&env.vars, int_to_str(i), param, false, true) == -1)
+        if (var_add(&env.vars, int_to_str(i), param, VAR_PARAM) == -1)
             fatal("add_var() failed to add positional parameter");
     }
 
@@ -593,7 +593,7 @@ void unset_param_list(da_charp *params) {
     for (size_t i = 0; i < params->size; ++i) {
         char *param = params->data[i];
 
-        if (delete_var(&env.vars, int_to_str(i), param) == -1)
+        if (var_delete(&env.vars, int_to_str(i), param) == -1)
             fatal("add_var() failed to add positional parameter");
     }
 }
@@ -647,12 +647,11 @@ cleanup:
 
 int deregister_func(char *name) {
     void *func;
+    size_t name_len = strlen(name);
 
-    if (mp_str_lookup(&env.funcs, name, &func) == 0) {
+    if (mp_lookup(&env.funcs, name, name_len, &func)) {
         ast_release(((ps_cmd *)func)->ast);
-
-        if (mp_str_delete(&env.funcs, name, false) == -1)
-            return -1;
+        mp_delete(&env.funcs, name, name_len, false);
     }
 
     return 0;
@@ -661,9 +660,7 @@ int deregister_func(char *name) {
 int register_func(ps_cmd *cmd) {
     ASSERT(cmd && cmd->kind == PS_CMD_FUNC);
 
-    if (mp_str_add(&env.funcs, cmd->func.name, cmd) == -1)
-        return EXIT_FAILURE;
-
+    mp_add(&env.funcs, cmd->func.name, strlen(cmd->func.name), cmd, false);
     ast_ref(cmd->ast);
 
     return EXIT_SUCCESS;
@@ -679,7 +676,8 @@ static int run_simple(ex_res *res) {
 
     void *func = nullptr;
 
-    if (mp_str_lookup(&env.funcs, res->argv.data[0], &func) == 0) {
+    if (mp_lookup(&env.funcs, res->argv.data[0], strlen(res->argv.data[0]),
+                &func)) {
         subshell_setup(SUBSH_ASYNC);
 
         sh_status status = run_func(func, res, false);
@@ -722,7 +720,8 @@ static int run_pline(ps_pline *pline, bool bg, int jid, bool *intr) {
     bool run_in_main = (
         (expand_in_main) && (cmd->kind != PS_CMD_SIMPLE ||
         ((res.argc > 0) && ((builtin = get_builtin(res.argv.data[0])) ||
-         (mp_str_lookup(&env.funcs, res.argv.data[0], &func) == 0))))
+         (mp_lookup(&env.funcs, res.argv.data[0], strlen(res.argv.data[0]),
+                    &func)))))
     );
 
     if (run_in_main) {
@@ -824,8 +823,6 @@ static int run_pline(ps_pline *pline, bool bg, int jid, bool *intr) {
 
             if (apply_redirs(&res.redirs, false) == -1)
                 _exit(EXIT_FAILURE);
-
-            export_vars();
 
             if (cmd->kind == PS_CMD_SIMPLE) {
                 sig_restore(&env.og_mask);
@@ -1037,7 +1034,7 @@ sh_status shell_run_chain(ps_chain *chain) {
         if (andor->pline.negated)
             status.val = !status.val;
 
-        update_status_variable(status.val);
+        var_status_update(status.val);
         process_signals();
         run_sig_traps();
 
@@ -1059,7 +1056,7 @@ void try_run_trap(int trap) {
 
     sh_traps[trap].queued = false;
 
-    int saved_status =  get_last_status();
+    int saved_status =  var_status_get();
     env.trapping = true;
 
     shell_run(
@@ -1069,7 +1066,7 @@ void try_run_trap(int trap) {
     );
 
     env.trapping = false;
-    update_status_variable(saved_status);
+    var_status_update(saved_status);
 }
 
 void run_sig_traps(void) {

@@ -216,8 +216,7 @@
         if (!add_alias_value) \
             TEST_FAIL_MESSAGE("strdup() failed"); \
         \
-        if (mp_str_add(&aliases, _alias, add_alias_value) == -1) \
-            TEST_FAIL_MESSAGE("mp_str_add() failed"); \
+        mp_add(&aliases, _alias, strlen(_alias), add_alias_value, true); \
     } while (false)
 
 static map_t aliases;
@@ -486,19 +485,15 @@ static void validate_fail(const char *shell_cmd) {
 void setUp(void) {
     p = (ps_parse){0};
     alias_active = false;
-    mp_init(&aliases, 4096);
+    aliases = (map_t){0};
 }
 
 void tearDown(void) {
     ps_free(&p);
-    mp_free(&aliases);
+    mp_free(&aliases, true);
 }
 
 /************ Tests ************/
-
-void test_function_should_doBlahAndBlah(void) {
-    //test stuff
-}
 
 void test_general_fail_rejections(void) {
     validate_fail("a & b");
@@ -1705,7 +1700,7 @@ void test_multiple_pipeline_negations(void) {
     validate_ok("! ! ! foo", &exp);
 
     ps_free(&p);
-    mp_free(&aliases);
+    mp_free(&aliases, true);
 
     exp = AST(CHAIN(I(0), N(11), SYNC,
         NOIF(I(0), N(11),

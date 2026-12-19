@@ -145,7 +145,7 @@ static void expand_seg_input(ps_segment *seg, linc_string *out) {
         if (tok->type == EXT_ERROR) {
             linc_string_append_n(out, tok->str, tok->str_len);
         } else if (tok->type == EXT_VARIABLE) {
-            sh_var *var = lookup_var_n(&env.vars, tok->str, tok->str_len);
+            sh_var *var = var_lookup_n(&env.vars, tok->str, tok->str_len);
             if (var)
                 linc_string_append(out, var->value);
         } else if (tok->type == EXT_REGULAR) {
@@ -246,7 +246,7 @@ static int expand_seg(ps_segment *seg, da_word_part *parts, ex_res *res) {
     for (size_t i = 0; i < toks.size; ++i) {
         ex_tok *tok = &toks.data[i];
         if (tok->type == EXT_VARIABLE) {
-            sh_var *var = lookup_var_n(&env.vars, tok->str, tok->str_len);
+            sh_var *var = var_lookup_n(&env.vars, tok->str, tok->str_len);
             if (var) {
                 add_part(parts, var->value, strlen(var->value), true,
                         (seg->quote == PS_Q_NONE));

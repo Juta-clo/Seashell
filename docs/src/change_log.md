@@ -8,8 +8,6 @@ eventaully.
 
 ### Scratch
 
-- Remove export, boolean and remove exporting vars at exec time
-
 - Lexer should return parts not words, removes the need for `da_part`
 - Should lex errors not immediately terminating parsing be the default?
   Currently, the lexer can only error on the last token, and theres no real

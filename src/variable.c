@@ -33,14 +33,14 @@ static bool verify_key(const void *key, bool param) {
     return true;
 }
 
-int add_var(map_t *vars, char *key, char *value, bool export, bool param) {
-    if (!verify_key(key, param))
+int var_add(map_t *vars, char *key, char *value, uint64_t flags) {
+    if (!verify_key(key, (flags & VAR_PARAM)))
         return -1;
 
     if (STREQ("PID", key))
         value = int_to_str(getpid());
 
-    sh_var *var = lookup_var(vars, key);
+    sh_var *var = var_lookup(vars, key);
     if (var)
         free(var->value);
 
@@ -48,21 +48,16 @@ int add_var(map_t *vars, char *key, char *value, bool export, bool param) {
     var->value = xmalloc(strlen(value) + 1);
     strcpy(var->value, value);
 
-    if (export) {
-        var->export = export;
+    if ((flags & VAR_EXPORT) && setenv(key, var->value, true) == -1)
+        err_exit("setenv");
 
-        if (setenv(key, var->value, true) == -1)
-            err_exit("setenv");
-    }
-
-    if (mp_str_add(vars, key, var) == -1)
-        fatal("mp_str_add");
+    mp_add(vars, key, strlen(key), var, true);
 
     return 0;
 }
 
-int get_last_status(void) {
-    sh_var *var = lookup_var(&env.vars, "?");
+int var_status_get(void) {
+    sh_var *var = var_lookup(&env.vars, "?");
     if (!var)
         return -1;
 
@@ -74,55 +69,43 @@ int get_last_status(void) {
     return status;
 }
 
-void update_status_variable(int status) {
+void var_status_update(int status) {
     char exit_stat[64];
     snprintf(exit_stat, 64, "%d", status);
-    add_var(&env.vars, "?", exit_stat, false, false);
+    var_add(&env.vars, "?", exit_stat, 0);
 }
 
-sh_var *lookup_var(map_t *vars, const char *key) {
+sh_var *var_lookup(map_t *vars, const char *key) {
     void *value;
-
-    mp_str_lookup(vars, key, &value);
+    mp_lookup(vars, key, strlen(key), &value);
 
     return value;
 }
 
-sh_var *lookup_var_n(map_t *vars, const char *key, size_t key_len) {
+sh_var *var_lookup_n(map_t *vars, const char *key, size_t key_len) {
     void *value;
 
     char key_buf[VAR_KEY_SIZE];
     strncpy(key_buf, key, key_len);
     key_buf[key_len] = '\0';
 
-    mp_str_lookup(vars, key_buf, &value);
+    mp_lookup(vars, key_buf, key_len, &value);
 
     return value;
 }
 
-int delete_var(map_t *vars, char *key, bool param) {
+int var_delete(map_t *vars, char *key, bool param) {
     if (!verify_key(key, param))
         return -1;
 
-    sh_var *var = lookup_var(vars, key);
+    sh_var *var = var_lookup(vars, key);
     if (var) {
         if (unsetenv(key) == -1)
             err_exit("unsetenv");
 
         free(var->value);
-        mp_str_delete(vars, key, true);
+        mp_delete(vars, key, strlen(key), true);
     }
 
     return 0;
-}
-
-void export_vars(void) {
-    for (size_t i = 0; i < env.vars.pairs.size; ++i) {
-        mpair *pair = &env.vars.pairs.data[i];
-        sh_var *var = pair->value;
-
-        if (var->export)
-            if (setenv(pair->key, var->value, 1) == -1)
-                err_exit_imp("setenv");
-    }
 }

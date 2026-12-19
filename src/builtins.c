@@ -246,7 +246,7 @@ static sh_status run_cd_builtin(int argc, char **argv, shell_env *env) {
     char *path;
 
     if (!argv[1]) {
-        sh_var *var = lookup_var(&env->vars, "HOME");
+        sh_var *var = var_lookup(&env->vars, "HOME");
         path = (var) ? var->value : ".";
     } else {
         path = argv[1];
@@ -258,7 +258,7 @@ static sh_status run_cd_builtin(int argc, char **argv, shell_env *env) {
     char cwd_buf[PATH_MAX];
 
     if (getcwd(cwd_buf, PATH_MAX))
-        add_var(&env->vars, "PWD", cwd_buf, false, false);
+        var_add(&env->vars, "PWD", cwd_buf, 0);
 
     return STATUS_SUCCESS;
 }
@@ -267,25 +267,8 @@ static sh_status run_export_builtin(int argc, char **argv, shell_env *env) {
     if (validate_argc(argv[0], argc, 2, 2) == -1)
         return STATUS_FAIL;
 
-    if (add_var(&env->vars, argv[1], argv[2], true, false) == -1)
+    if (var_add(&env->vars, argv[1], argv[2], VAR_EXPORT) == -1)
         use_err("failed to add variable");
-
-    return STATUS_SUCCESS;
-}
-
-static sh_status run_vars_builtin(int argc, char **argv, shell_env *env) {
-    if (validate_argc(argv[0], argc, 0, 0) == -1)
-        return STATUS_FAIL;
-
-    for (size_t i = 0; i < env->vars.pairs.size; ++i) {
-        mpair *pair = &env->vars.pairs.data[i];
-        sh_var *var = pair->value;
-
-        if (var->export)
-            printf("(export) ");
-
-        printf("%s=%s\n", (char *)pair->key, var->value);
-    }
 
     return STATUS_SUCCESS;
 }
@@ -294,7 +277,7 @@ static sh_status run_set_builtin(int argc, char **argv, shell_env *env) {
     if (validate_argc(argv[0], argc, 2, 2) == -1)
         return STATUS_FAIL;
 
-    if (add_var(&env->vars, argv[1], argv[2], false, false) == -1)
+    if (var_add(&env->vars, argv[1], argv[2], 0) == -1)
         use_err("failed to add variable");
 
     return STATUS_SUCCESS;
@@ -322,7 +305,7 @@ static sh_status run_unset_builtin(int argc, char **argv, shell_env *env) {
         if (deregister_func(argv[optind]) == -1)
             return STATUS_FAIL;
     } else {
-        if (delete_var(&env->vars, argv[optind], false) == -1)
+        if (var_delete(&env->vars, argv[optind], false) == -1)
             use_err("failed to delete variable");
     }
 
@@ -339,7 +322,7 @@ static sh_status run_alias_builtin(int argc, char **argv, shell_env *_) {
     if (!key || !value)
         use_err("strdup: %m");
 
-    mp_str_add(&env.aliases, key, value);
+    mp_add(&env.aliases, key, strlen(key), value, true);
     free(key);
 
     return STATUS_SUCCESS;
@@ -354,7 +337,7 @@ static sh_status run_unalias_builtin(int argc, char **argv, shell_env *_) {
     if (!key)
         use_err("strdup: %m");
 
-    mp_str_delete(&env.aliases, key, true);
+    mp_delete(&env.aliases, key, strlen(key), true);
 
     free(key);
 
@@ -848,7 +831,7 @@ static sh_status run_read_builtin(int argc, char **argv, shell_env *env) {
     if (!line)
         use_err("failed to read line");
 
-    if (add_var(&env->vars, argv[optind], line, false, false) == -1) {
+    if (var_add(&env->vars, argv[optind], line, 0) == -1) {
         free(line);
         use_err("bad variable name");
     }
@@ -887,7 +870,6 @@ static sh_status run_exec_builtin(int argc, char **argv, shell_env *_) {
         argv[optind] = opts[NAME].val_str;
 
     if (!opts[NO_ENV].found) {
-        export_vars();
         execvp(program, &argv[optind]);
     } else {
         execve(program, &argv[optind], (char *[]){ nullptr });
@@ -958,7 +940,7 @@ static sh_status run_type_builtin(int argc, char **argv, shell_env *env) {
         if (!opts[TYPE_ONLY].found)
             printf("%s is", argv[i]);
 
-        if (mp_str_lookup(&env->aliases, argv[i], &p) != -1) {
+        if (mp_lookup(&env->aliases, argv[i], strlen(argv[i]), &p)) {
             if (!opts[TYPE_ONLY].found) {
                 printf(" an alias to %s\n", (char *)p);
             } else {
@@ -973,7 +955,7 @@ static sh_status run_type_builtin(int argc, char **argv, shell_env *env) {
         } else if (get_builtin(argv[i])) {
             printf((opts[TYPE_ONLY].found) ? "" : " a ");
             printf("builtin\n");
-        } else if (mp_str_lookup(&env->funcs, argv[i], nullptr) != -1) {
+        } else if (mp_lookup(&env->funcs, argv[i], strlen(argv[i]), nullptr)) {
             printf((opts[TYPE_ONLY].found) ? "" : " a ");
             printf("function\n");
         } else if (in_path(argv[i])) {

@@ -190,10 +190,10 @@ static int try_get_alias(char **value, ps_parse *p) {
     char *alias = strndup(part->start, SPANLEN(part));
 
     void *tmp;
-    int rv = mp_str_lookup(p->opts.aliases, alias, &tmp);
+    int found = mp_lookup(p->opts.aliases, alias, SPANLEN(part), &tmp);
     *value = tmp;
 
-    if (rv != -1 && STREQ(alias, *value)) {
+    if (found && STREQ(alias, *value)) {
         err_tok(p);
         free(alias);
         return -1;

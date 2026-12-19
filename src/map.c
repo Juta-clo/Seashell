@@ -1,177 +1,165 @@
 #include <assert.h>
 #include <string.h>
 
-#include <linc/array.h>
-
+#include "linc/array.h"
 #include "map.h"
+#include "utils.h"
 
-typedef void *(* key_func)(map_t *, const void *);
+/* Buckets size must always be a power of 2! */
+#define MAP_INIT_CAP 16
+#define MAP_LOAD_MAX 0.75
 
-int mp_init(map_t *map, size_t key_size) {
-    *map = (map_t){ .key_size = key_size };
-    return 0;
-}
+/* FNV-1a */
+static size_t hash(const void *key, size_t klen) {
+    const unsigned char *bytes = key;
+    uint64_t out = 0xcbf29ce484222325ULL;
 
-void mp_free(map_t *map) {
-    for (size_t i = 0; i < map->pairs.size; ++i) {
-        free(map->pairs.data[i].key);
-        free(map->pairs.data[i].value);
+    for (size_t i = 0; i < klen; i++) {
+        out ^= bytes[i];
+        out *= 0x100000001b3ULL;
     }
 
-    linc_array_free(&map->pairs);
-
-    *map = (map_t){0};
+    return (size_t)out;
 }
 
-static void *lookup_index(map_t *map, void *key, size_t *index) {
-    for (size_t i = 0; i < map->pairs.size; ++i) {
+static bool key_equal(const void *k1, size_t l1, const void *k2, size_t l2) {
+    if (l1 != l2)
+        return false;
 
-        if (memcmp(key, map->pairs.data[i].key, map->key_size) == 0) {
-            if (index)
-                *index = i;
-            return map->pairs.data[i].value;
+    return (memcmp(k1, k2, l1) == 0);
+}
+
+static mpair *bucket_find(map_t *m, const void *key, size_t klen,
+        size_t *b_ind, size_t *p_ind) {
+    assert(m && key && b_ind && p_ind);
+    assert(m->buckets.size > 0);
+
+    size_t h = hash(key, klen);
+    *b_ind = h & (m->buckets.size - 1);
+    mbucket *bucket = &m->buckets.data[*b_ind];
+
+    for (size_t i = 0; i < bucket->pairs.size; ++i) {
+        mpair *pair = &bucket->pairs.data[i];
+
+        if (key_equal(key, klen, pair->key, pair->klen)) {
+            *p_ind = i;
+            return pair;
         }
     }
 
     return nullptr;
 }
 
-static int mp_add(map_t *map, void *key, void *value, key_func func) {
-    char *canon_key = func(map, key);
-    if (!canon_key)
-        goto fail;
+static void bucket_double(map_t *m) {
+    da_bucket new_buckets = {0};
 
-    mpair *pair;
-    size_t index;
+    memset(
+        linc_array_insert(&new_buckets, 0, m->buckets.size * 2),
+        0, sizeof(mbucket) * m->buckets.size * 2
+    );
 
-    if (!lookup_index(map, canon_key, &index)) {
-        pair = linc_array_push(&map->pairs);
-        pair->key = canon_key;
-        pair->value = value;
+    for (size_t i = 0; i < m->buckets.size; ++i) {
+        mbucket *b = &m->buckets.data[i];
+
+        for (size_t y = 0; y < b->pairs.size; ++y) {
+            mpair p = b->pairs.data[y];
+
+            size_t b_ind = hash(p.key, p.klen) & (new_buckets.size - 1);
+            *linc_array_push(&new_buckets.data[b_ind].pairs) = p;
+        }
+
+        linc_array_free(&b->pairs);
+    }
+
+    linc_array_free(&m->buckets);
+    m->buckets = new_buckets;
+}
+
+bool mp_lookup(map_t *m, const void *key, size_t klen, void **val) {
+    assert(m && key);
+
+    if (val)
+        *val = nullptr;
+
+    if (m->ent_n == 0)
+        return false;
+
+    mpair *pair = bucket_find(m, key, klen, &(size_t){0}, &(size_t){0});
+    if (!pair)
+        return false;
+
+    if (val)
+        *val = pair->val;
+
+    return true;
+}
+
+void mp_add(map_t *m, const void *key, size_t klen, void *val, bool free_val) {
+    assert(m && key && val);
+
+    if (m->buckets.size == 0) {
+        memset(linc_array_insert(&m->buckets, 0, MAP_INIT_CAP),
+                0, sizeof(mbucket) * MAP_INIT_CAP);
+    }
+
+    size_t p_ind;
+    mpair *pair = bucket_find(m, key, klen, &p_ind, &(size_t){0});
+
+    if (!pair) {
+        *linc_array_push(&m->buckets.data[p_ind].pairs) = (mpair){
+            .key = memdup(key, klen),
+            .klen = klen,
+            .val = val,
+        };
+
+        ++m->ent_n;
     } else {
-        free(map->pairs.data[index].value);
-        map->pairs.data[index].value = value;
-        free(canon_key);
+        if (free_val)
+            free(pair->val);
+
+        pair->val = val;
     }
 
-    return 0;
-
-fail:
-    free(canon_key);
-    return -1;
+    if ((double)m->ent_n / m->buckets.size >= MAP_LOAD_MAX)
+        bucket_double(m);
 }
 
-static int mp_lookup(map_t *map, const void *key, void **value, key_func func) {
-    assert(map && key);
+void mp_delete(map_t *m, const void *key, size_t klen, bool free_val) {
+    assert(m && key);
 
-    if (value)
-        *value = nullptr;
+    if (m->ent_n == 0)
+        return;
 
-    void *canon_key = func(map, key);
-    if (!canon_key)
-        return -1;
-
-    void *map_value = lookup_index(map, canon_key, nullptr);
-    if (!map_value) {
-        free(canon_key);
-        return -1;
-    }
-
-    if (value)
-        *value = map_value;
-
-    free(canon_key);
-    return 0;
-}
-
-static int mp_delete(map_t *map, void *key, key_func func, bool free_val) {
-    void *canon_key = func(map, key);
-    if (!canon_key)
-        goto fail;
-
-    size_t index;
-    if (!lookup_index(map, canon_key, &index)) {
-        free(canon_key);
-        return 0;
-    }
+    size_t b_ind, p_ind;
+    mpair *pair = bucket_find(m, key, klen, &b_ind, &p_ind);
+    if (!pair)
+        return;
 
     if (free_val)
-        free(map->pairs.data[index].value);
+        free(pair->val);
+    free(pair->key);
 
-    free(map->pairs.data[index].key);
-
-    linc_array_delete(&map->pairs, index, 1);
-
-    free(canon_key);
-    return 0;
-
-fail:
-    free(canon_key);
-    return -1;
+    linc_array_delete(&m->buckets.data[b_ind].pairs, p_ind, 1);
+    --m->ent_n;
 }
 
-static void *str_canon_key(map_t *map, const void *key) {
-    assert(map && key && strlen(key) < map->key_size);
+void mp_free(map_t *m, bool free_val) {
+    assert(m);
 
-    void *canon_key = calloc(map->key_size, 1);
-    if (!canon_key)
-        return nullptr;
+    for (size_t i = 0; i < m->buckets.size; ++i) {
+        mbucket *b = &m->buckets.data[i];
 
-    strcpy(canon_key, key);
+        for (size_t y = 0; y < b->pairs.size; ++y) {
+            mpair *p = &b->pairs.data[y];
+            free(p->key);
 
-    return canon_key;
-}
+            if (free_val)
+                free(p->val);
+        }
 
-int mp_str_add(map_t *map, char *key, void *value) {
-    if (mp_add(map, key, value, str_canon_key) == -1)
-        return -1;
+        linc_array_free(&b->pairs);
+    }
 
-    return 0;
-}
-
-int mp_str_lookup(map_t *map, const char *key, void **value) {
-    if (mp_lookup(map, key, value, str_canon_key) == -1)
-        return -1;
-
-    return 0;
-}
-
-int mp_str_delete(map_t *map, char *key, bool free_val) {
-    if (mp_delete(map, key, str_canon_key, free_val) == -1)
-        return -1;
-
-    return 0;
-}
-
-static void *num_canon_key(map_t *map, const void *key) {
-    assert(map && key);
-
-    int *canon_key = calloc(map->key_size, 1);
-    if (!canon_key)
-        return nullptr;
-
-    *canon_key = *(int *)key;
-
-    return canon_key;
-}
-
-int mp_num_add(map_t *map, int key, void *value) {
-    if (mp_add(map, &key, value, num_canon_key) == -1)
-        return -1;
-
-    return 0;
-}
-
-int mp_num_lookup(map_t *map, int key, void **value) {
-    if (mp_lookup(map, &key, value, num_canon_key) == -1)
-        return -1;
-
-    return 0;
-}
-
-int mp_num_delete(map_t *map, int key, bool free_val) {
-    if (mp_delete(map, &key, num_canon_key, free_val) == -1)
-        return -1;
-
-    return 0;
+    linc_array_free(&m->buckets);
+    *m = (map_t){0};
 }

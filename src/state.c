@@ -13,14 +13,10 @@
 #include "input.h"
 #include "shell.h"
 #include "variable.h"
-#include "map.h"
 #include "state.h"
 #include "sigs.h"
 #include "utils.h"
 #include "shell.h"
-
-#define ALIAS_MAX 4096
-#define FUNC_MAX 4096
 
 shell_env env = {0};
 char *script_file = nullptr;
@@ -110,8 +106,6 @@ static void log_init(void) {
 }
 
 static void var_init(void) {
-    mp_init(&env.vars, VAR_KEY_SIZE);
-
     for (char **ep = environ; *ep != nullptr; ++ep) {
         char *match = strchr(*ep, '=');
         if (!match)
@@ -120,7 +114,7 @@ static void var_init(void) {
         char *lhs = strndup(*ep, match - *ep);
         char *rhs = xstrdup(match + 1);
                 /* no need to re-export, already in env */
-        if (add_var(&env.vars, lhs, rhs, false, false) == -1)
+        if (var_add(&env.vars, lhs, rhs, 0) == -1)
             LOG_ERR("Failed to add environment variable");
 
         free(lhs);
@@ -129,10 +123,10 @@ static void var_init(void) {
 
     char cwd_buf[PATH_MAX];
     if (getcwd(cwd_buf, PATH_MAX))
-        add_var(&env.vars, "PWD", cwd_buf, false, false);
+        var_add(&env.vars, "PWD", cwd_buf, 0);
 
-    add_var(&env.vars, "?", "0", false, false);
-    add_var(&env.vars, "PID", nullptr, false, false);
+    var_add(&env.vars, "?", "0", 0);
+    var_add(&env.vars, "PID", nullptr, 0);
 }
 
 sh_frame *push_frame(void) {
@@ -161,8 +155,6 @@ void env_init(int argc, char *const *argv) {
     xsetvbuf(stderr, nullptr, _IONBF, 0);
 
     linc_init(argc, argv);
-    mp_init(&env.aliases, ALIAS_MAX);
-    mp_init(&env.funcs, FUNC_MAX);
     lx_init();
 
     log_init();

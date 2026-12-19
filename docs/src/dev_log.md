@@ -28,6 +28,41 @@ Also removed some unit test suites that weren't doing much. I might redisign
 them and re-add them but they are already being implicitly enforced pretty
 heavily by the existing script and pty tests.
 
+Also thinking more about how arrays should work. I think arrays should be
+expanded as part of a dedicated variable lexer mode. This would be activated by
+a `$` token and would contain `[` and `]` in the set of recognized tokens.
+
+If you have something like `$arr[1]`, `$` would be returned by the lexer and
+the parser would then set the lexer to variable mode. The lexer then sees
+`arr[`, and becuase it's in variable mode the opening brace delimits the `arr`
+text, so it returns the text token `arr`. Next the parser receives `[` which is
+only returned in variable mode so it knows it needs to parse an index followed
+by another `]`. It also knows that after the `]` token it should go back to the
+mode it was in previously.
+
+If you instead had something like `$arr [` the parser would again see the
+dollar sign and go into variable mode, but now the white space delimiting
+`arr` matters contexually. The lexer should return a text token not the
+`[` token, but the lexer just stores a cursor. It doesn't know, that on its
+previous invocation `arr` was delimited by a white space.
+
+Instead of returning white space tokens or attaching delimiter data to every
+lexer return, I think I could just expose a `peek_char()` function to
+disambiguate these cases. So after getting `$` followed by a text token the
+parser would simply peek at the next character. If it's a white space then the
+variable is done. If it's `[` then we call `parse_index()`.
+
+The most complex expansion related stuff should operate in nested contexts
+that are clearly delimited. Command and process substitutions are obvious
+examples but even variable/brace expansion should have their own lexical
+contexts witin `{` and `}`. Even the content of the index expression between
+`[` and `]` can have one, so splice grammer, negative indexes, etc, can be
+stored structurally.
+
+Imagine syntax highlighting an individual syntactic element, from within a
+word, from within a variable expansion, from within an array splice, all
+benefiting from the same ast node visitor as any other token.
+
 ---
 
 ## 2026-12-17

@@ -81,5 +81,6 @@ bool is_file(const char *path);
 bool is_dir(const char *file);
 char *strdup_alloc(const char *str, linc_allo *allo);
 char *strndup_alloc(const char *str, size_t n, linc_allo *allo);
+void *memdup(const void *src, size_t n);
 
 #endif

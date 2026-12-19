@@ -14,6 +14,12 @@
 
 #include "utils.h"
 
+void *memdup(const void *src, size_t n) {
+    void *dst = xmalloc(n);
+    memcpy(dst, src, n);
+    return dst;
+}
+
 void get_path_entries(da_charp *pents) {
     assert(pents);
     *pents = (da_charp){0};

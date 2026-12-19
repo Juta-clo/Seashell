@@ -474,13 +474,13 @@ static bool is_name(const char *text) {
             name_found = true;
     } else if (get_builtin(text)) {
         name_found = true;
-    } else if (mp_str_lookup(&env.funcs, text, nullptr) == 0) {
+    } else if (mp_lookup(&env.funcs, text, strlen(text), nullptr)) {
         name_found = true;
     } else {
         name_found = in_path(text);
     }
 
-    if (mp_str_lookup(&env.aliases, text, nullptr) != -1)
+    if (mp_lookup(&env.aliases, text, strlen(text), nullptr))
         name_found = true;
 
     return name_found;
