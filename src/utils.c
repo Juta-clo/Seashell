@@ -12,93 +12,21 @@
 #include "linc/string.h"
 #include "linc/xsys.h"
 
-#include "shell.h"
-#include "state.h"
-#include "variable.h"
 #include "utils.h"
 
-#define BUF_SIZE 1024
-
-/* error functions */
-
-static void output_err(const char *fmt, va_list *va, bool print_err) {
-    char user_msg[BUF_SIZE] = "";
-    char err_str[BUF_SIZE] = "";
-
-    int n = vsnprintf(user_msg, BUF_SIZE, fmt, *va);
-    if (n < 0)
-        return;
-
-    if (print_err) {
-        strncat(err_str, strerror(errno), BUF_SIZE);
-        fprintf(stderr, "sea: %s: %s\n", user_msg, err_str);
-    } else {
-        fprintf(stderr, "sea: %s\n", user_msg);
-    }
-}
-
-void fatal_imp(const char *fmt, ...) {
-    if (fmt) {
-        va_list va;
-
-        va_start(va, fmt);
-        output_err(fmt, &va, false);
-        va_end(va);
-    }
-
-    seashell_exit(EXIT_FAILURE);
-}
-
-void assert_bool_imp(linc_site site, ...) {
-    va_list va;
-
-    va_start(va, site);
-    bool a = va_arg(va, int);
-    char *ap = va_arg(va, char *);
-    va_end(va);
-
-    if (!a) {
-        linc_log_write(
-            env.assert_log, LINC_LOG_ERROR, site,
-            "%s",
-            ap
-        );
-
-        fatal_imp(nullptr);
-    }
-}
-
-void err_exit_imp(const char *fmt, ...) {
-    va_list va;
-    va_start(va, fmt);
-    output_err(fmt, &va, true);
-    va_end(va);
-
-    fatal_imp(nullptr);
-}
-
-void err_msg(const char *fmt, ...) {
-    va_list va;
-    va_start(va, fmt);
-    output_err(fmt, &va, false);
-    va_end(va);
-}
-
-/* general */
-
 void get_path_entries(da_charp *pents) {
-    ASSERT(pents);
+    assert(pents);
     *pents = (da_charp){0};
 
-    sh_var *var = lookup_var(&env.vars, "PATH");
-    if (!var)
+    char *path = getenv("PATH");
+    if (!path)
         return;
 
-    char *path_str = xstrdup(var->value);
+    char *path_str = xstrdup(path);
 
     char *tok = strtok(path_str, ":");
     if (!tok)
-        fatal("unexpected strtok return value");
+        return;
 
     do {
         *linc_array_push(pents) = xstrdup(tok);
@@ -136,35 +64,6 @@ bool in_path(const char *text) {
     }
 
     argv_free_free(&candidates);
-    return out;
-}
-
-char *make_sea_file(const char *file) {
-    linc_string config = LINC_STRING_INIT;
-    char *home = getenv("HOME");
-
-    if (home) {
-        linc_string_appendf(&config, "%s/%s", home, file);
-    } else {
-        linc_string_appendf(&config, "./%s", file);
-    }
-
-    if (config.cap == 0)
-        return xstrdup("");
-
-    return config.cstr;
-}
-
-int open_sea_file(const char *file, int flags, mode_t mode) {
-    int out;
-
-    char *sea_file = make_sea_file(file);
-    if ((out = open(sea_file, flags, mode)) == -1) {
-        free(sea_file);
-        return -1;
-    }
-
-    free(sea_file);
     return out;
 }
 
@@ -235,9 +134,7 @@ void trim_newlines(linc_string *data) {
 
 char *int_to_str(int num) {
     static char out[BUFSIZ];
-
-    if (snprintf(out, BUFSIZ - 1, "%d", num) < 0)
-        err_exit("snprintf");
+    snprintf(out, BUFSIZ - 1, "%d", num);
 
     return out;
 }
@@ -245,7 +142,7 @@ char *int_to_str(int num) {
 /* Block endlessly until EOF. All poll errors are fatal
  * including EAGAIN and EINTR. */
 
-void read_to_eof(int fd, linc_string *data) {
+int read_to_eof(int fd, linc_string *data) {
     *data = LINC_STRING_INIT;
     char read_buf[8192] = "";
 
@@ -257,11 +154,11 @@ void read_to_eof(int fd, linc_string *data) {
 
         if (pollfd.revents & wakeup) {
             if (pollfd.revents & POLLNVAL)
-                fatal("poll: invalid file descriptor");
+                goto fail;
 
             ssize_t num_read = read(fd, read_buf, sizeof(read_buf));
             if (num_read == -1)
-                err_exit("read");
+                goto fail;
 
             linc_string_append_n(data, read_buf, num_read);
 
@@ -269,59 +166,16 @@ void read_to_eof(int fd, linc_string *data) {
                 break;
         }
     }
-}
 
-int fd_dup(int fd, bool cloexec) {
-    int type = (cloexec) ? F_DUPFD_CLOEXEC : F_DUPFD;
+    return 0;
 
-    int newfd = fcntl(fd, type, STATE_FD_PRIVATE_BASE);
-    if (newfd == -1)
-        err_exit("fcntl");
-
-    return newfd;
-}
-
-int fd_move(int fd1, int fd2, uint64_t flags) {
-    if (fd1 == fd2) {
-        int fd_flags = fcntl(fd1, F_GETFD);
-        if (fd_flags == -1)
-            err_exit("fcntl");
-
-        if (flags & FD_MOVE_CLOEXEC) {
-            fd_flags |= FD_CLOEXEC;
-        } else {
-            fd_flags &= ~FD_CLOEXEC;
-        }
-
-        if (fcntl(fd1, F_SETFD, fd_flags) == -1)
-            err_exit("fcntl");
-
-        return fd1;
-    }
-
-    int newfd;
-
-    if (flags & FD_MOVE_EXACT) {
-        int dup3_flags = (flags & FD_MOVE_CLOEXEC) ? O_CLOEXEC : 0;
-
-        if (dup3(fd1, fd2, dup3_flags) == -1)
-            err_exit("dup3");
-
-        newfd = fd2;
-    } else {
-        int type = (flags & FD_MOVE_CLOEXEC) ? F_DUPFD_CLOEXEC : F_DUPFD;
-
-        newfd = fcntl(fd1, type, fd2);
-        if (newfd == -1)
-            err_exit("fcntl");
-    }
-
-    xclose(fd1);
-    return newfd;
+fail:
+    linc_string_free(data);
+    return -1;
 }
 
 int get_ulong(const char *arg, int base, unsigned long *num) {
-    ASSERT(arg && num);
+    assert(arg && num);
 
     if (arg[0] == '\0' || arg[0] == '-')
         return -1;
@@ -352,7 +206,7 @@ fail:
 }
 
 int get_int(const char *arg, int *num, int flags) {
-    ASSERT(arg && num);
+    assert(arg && num);
 
     if (arg[0] == '\0')
         return -1;
@@ -440,7 +294,7 @@ char **argv_copy(char **argv) {
 }
 
 char *strdup_alloc(const char *str, linc_allo *allo) {
-    ASSERT(str && allo);
+    assert(str && allo);
 
     size_t n = strlen(str) + 1;
     char *out = allo->alloc(n, allo->ctx);
@@ -450,7 +304,7 @@ char *strdup_alloc(const char *str, linc_allo *allo) {
 }
 
 char *strndup_alloc(const char *str, size_t n, linc_allo *allo) {
-    ASSERT(str && allo);
+    assert(str && allo);
 
     char *out = allo->alloc(n + 1, allo->ctx);
     memcpy(out, str, n);

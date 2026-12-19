@@ -970,7 +970,7 @@ static void enter_mode_insert() {
 }
 
 void history_save(const char *file) {
-    char *hfile = make_sea_file(file);
+    char *hfile = shell_make_sea_file(file);
     int fd = open(hfile, O_CREAT | O_WRONLY | O_TRUNC, 0600);
     free(hfile);
 

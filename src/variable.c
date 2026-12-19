@@ -1,12 +1,13 @@
 #include <string.h>
 #include <assert.h>
 
-#include <linc/xsys.h>
+#include "linc/xsys.h"
 #include "state.h"
 #include "utils.h"
 #include "variable.h"
 #include "map.h"
 #include "utils.h"
+#include "shell.h"
 
 static bool verify_key(const void *key, bool param) {
     ASSERT(key);
@@ -43,10 +44,16 @@ int add_var(map_t *vars, char *key, char *value, bool export, bool param) {
     if (var)
         free(var->value);
 
-    var = xmalloc(sizeof(sh_var));
+    var = xcalloc(1, sizeof(sh_var));
     var->value = xmalloc(strlen(value) + 1);
     strcpy(var->value, value);
-    var->export = export;
+
+    if (export) {
+        var->export = export;
+
+        if (setenv(key, var->value, true) == -1)
+            err_exit("setenv");
+    }
 
     if (mp_str_add(vars, key, var) == -1)
         fatal("mp_str_add");
@@ -99,6 +106,9 @@ int delete_var(map_t *vars, char *key, bool param) {
 
     sh_var *var = lookup_var(vars, key);
     if (var) {
+        if (unsetenv(key) == -1)
+            err_exit("unsetenv");
+
         free(var->value);
         mp_str_delete(vars, key, true);
     }

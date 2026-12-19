@@ -2,7 +2,6 @@
 #include "linc/xsys.h"
 #include "input.h"
 #include "state.h"
-#include "utils.h"
 #include "shell.h"
 
 int main(int argc, char *const *argv) {
@@ -12,7 +11,7 @@ int main(int argc, char *const *argv) {
     ps_opt popts = {
         .print_err = true,
         .parse_all = true,
-        .alias = true,
+        .aliases = &env.aliases,
     };
 
     if (sh_opts[OPT_INIT_CMD].found) {

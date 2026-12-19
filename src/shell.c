@@ -18,6 +18,147 @@
 #define PFUNC "sea_prompt"
 #define PFUNC_LEN (sizeof(PFUNC) - 1)
 
+int shell_fd_dup(int fd, bool cloexec) {
+    int type = (cloexec) ? F_DUPFD_CLOEXEC : F_DUPFD;
+
+    int out = fcntl(fd, type, STATE_FD_PRIVATE_BASE);
+    if (out == -1)
+        err_exit("fcntl");
+
+    return out;
+}
+
+int shell_fd_move(int fd1, int fd2, uint64_t flags) {
+    if (fd1 == fd2) {
+        int fd_flags = fcntl(fd1, F_GETFD);
+        if (fd_flags == -1)
+            err_exit("fcntl");
+
+        if (flags & FD_MOVE_CLOEXEC) {
+            fd_flags |= FD_CLOEXEC;
+        } else {
+            fd_flags &= ~FD_CLOEXEC;
+        }
+
+        if (fcntl(fd1, F_SETFD, fd_flags) == -1)
+            err_exit("fcntl");
+
+        return fd1;
+    }
+
+    int newfd;
+
+    if (flags & FD_MOVE_EXACT) {
+        int dup3_flags = (flags & FD_MOVE_CLOEXEC) ? O_CLOEXEC : 0;
+
+        if (dup3(fd1, fd2, dup3_flags) == -1)
+            err_exit("dup3");
+
+        newfd = fd2;
+    } else {
+        int type = (flags & FD_MOVE_CLOEXEC) ? F_DUPFD_CLOEXEC : F_DUPFD;
+
+        newfd = fcntl(fd1, type, fd2);
+        if (newfd == -1)
+            err_exit("fcntl");
+    }
+
+    xclose(fd1);
+    return newfd;
+}
+
+static void output_err(const char *fmt, va_list *va, bool print_err) {
+    char user_msg[BUF_SIZE] = "";
+    char err_str[BUF_SIZE] = "";
+
+    int n = vsnprintf(user_msg, BUF_SIZE, fmt, *va);
+    if (n < 0)
+        return;
+
+    if (print_err) {
+        strncat(err_str, strerror(errno), BUF_SIZE);
+        fprintf(stderr, "sea: %s: %s\n", user_msg, err_str);
+    } else {
+        fprintf(stderr, "sea: %s\n", user_msg);
+    }
+}
+
+void fatal_imp(const char *fmt, ...) {
+    if (fmt) {
+        va_list va;
+
+        va_start(va, fmt);
+        output_err(fmt, &va, false);
+        va_end(va);
+    }
+
+    seashell_exit(EXIT_FAILURE);
+}
+
+void assert_bool_imp(linc_site site, ...) {
+    va_list va;
+
+    va_start(va, site);
+    bool a = va_arg(va, int);
+    char *ap = va_arg(va, char *);
+    va_end(va);
+
+    if (!a) {
+        linc_log_write(
+            env.assert_log, LINC_LOG_ERROR, site,
+            "%s",
+            ap
+        );
+
+        fatal_imp(nullptr);
+    }
+}
+
+void err_exit_imp(const char *fmt, ...) {
+    va_list va;
+    va_start(va, fmt);
+    output_err(fmt, &va, true);
+    va_end(va);
+
+    fatal_imp(nullptr);
+}
+
+void err_msg(const char *fmt, ...) {
+    va_list va;
+    va_start(va, fmt);
+    output_err(fmt, &va, false);
+    va_end(va);
+}
+
+char *shell_make_sea_file(const char *file) {
+    linc_string config = LINC_STRING_INIT;
+    char *home = getenv("HOME");
+
+    if (home) {
+        linc_string_appendf(&config, "%s/%s", home, file);
+    } else {
+        linc_string_appendf(&config, "./%s", file);
+    }
+
+    if (config.cap == 0)
+        return xstrdup("");
+
+    return config.cstr;
+}
+
+int shell_open_sea_file(const char *file, int flags, mode_t mode) {
+    int out;
+
+    char *sea_file = shell_make_sea_file(file);
+    if ((out = open(sea_file, flags, mode)) == -1) {
+        free(sea_file);
+        return -1;
+    }
+
+    free(sea_file);
+    return out;
+}
+
 void shell_get_prompt(linc_string *prompt) {
     if (mp_str_lookup(&env.funcs, PFUNC, nullptr) == -1) {
         linc_string_append(prompt, "> ");
@@ -27,20 +168,24 @@ void shell_get_prompt(linc_string *prompt) {
     int saved_log_fd = env.log_fd;
     env.log_fd = -1;
 
-    int saved_status =  get_last_status();
     int rfd;
+    int saved_status =  get_last_status();
     ps_opt opts = { .print_err = true };
     sh_status status = shell_capture_internal(PFUNC, PFUNC_LEN, &rfd, opts);
-
-    read_to_eof(rfd, prompt);
-    trim_newlines(prompt);
-    xclose(rfd);
 
     if (status.intr)
         printf("\n");
 
-    update_status_variable(saved_status);
+    if (read_to_eof(rfd, prompt) == -1) {
+        linc_string_append(prompt, "> ");
+        goto cleanup;
+    }
 
+    trim_newlines(prompt);
+
+cleanup:
+    xclose(rfd);
+    update_status_variable(saved_status);
     env.log_fd = saved_log_fd;
 }
 
@@ -50,13 +195,13 @@ void shell_config_init(void) {
 
     ps_opt popts = {
         .print_err = true,
-        .alias = true
+        .aliases = &env.aliases,
     };
 
     if (sh_opts[OPT_CONFIG].found) {
         shell_run_file(sh_opts[OPT_CONFIG].val_str, popts, false);
     } else {
-        char *config = make_sea_file(".searc");
+        char *config = shell_make_sea_file(".searc");
         shell_run_file(config, popts, true);
         LOG_INFO("loaded config file: %s", config);
         free(config);
@@ -249,7 +394,7 @@ static int apply_redirs(da_ex_redir *redirs, bool main_shell) {
             continue;
 
         if (main_shell && env.frame->saved_fds[redir->io_num] == -1)
-            env.frame->saved_fds[redir->io_num] = fd_dup(redir->io_num, true);
+            env.frame->saved_fds[redir->io_num] = shell_fd_dup( redir->io_num, true);
 
         if (redir->fd_dup) {
             int io_target;
@@ -280,7 +425,7 @@ static int apply_redirs(da_ex_redir *redirs, bool main_shell) {
                 return -1;
             }
 
-            fd_move(fd, redir->io_num, FD_MOVE_EXACT);
+            shell_fd_move(fd, redir->io_num, FD_MOVE_EXACT);
         }
     }
 
@@ -632,7 +777,7 @@ static int run_pline(ps_pline *pline, bool bg, int jid, bool *intr) {
             int *fd = &env.frame->saved_fds[i];
 
             if (*fd != -1)
-                fd_move(*fd, i, FD_MOVE_EXACT);
+                shell_fd_move(*fd, i, FD_MOVE_EXACT);
         }
 
         rv = 0;
@@ -664,10 +809,10 @@ static int run_pline(ps_pline *pline, bool bg, int jid, bool *intr) {
                 xtcsetpgrp(env.tty_fd, getpgrp());
 
             if (!first)
-                fd_move(prev_rfd, STDIN_FILENO, FD_MOVE_EXACT);
+                shell_fd_move(prev_rfd, STDIN_FILENO, FD_MOVE_EXACT);
 
             if (!last) {
-                fd_move(next_pipe[1], STDOUT_FILENO, FD_MOVE_EXACT);
+                shell_fd_move(next_pipe[1], STDOUT_FILENO, FD_MOVE_EXACT);
                 xclose(next_pipe[0]);
             }
 
@@ -920,7 +1065,7 @@ void try_run_trap(int trap) {
     shell_run(
         sh_traps[trap].trap.cstr,
         sh_traps[trap].trap.len,
-        (ps_opt){ .print_err = true, .alias = true }
+        (ps_opt){ .print_err = true, .aliases = &env.aliases }
     );
 
     env.trapping = false;
@@ -940,7 +1085,7 @@ void seashell_exit(int status) {
         shell_run(
             sh_traps[TRAP_EXIT].trap.cstr,
             sh_traps[TRAP_EXIT].trap.len,
-            (ps_opt){ .print_err = true, .alias = true }
+            (ps_opt){ .print_err = true, .aliases = &env.aliases }
         );
     }
 
@@ -1052,10 +1197,14 @@ sh_status shell_run_file(const char *path, ps_opt popts, bool silent) {
         if (!silent)
             err_msg("%m: %s", path);
 
-        return (sh_status){ .val = EXIT_FAILURE };
+        return STATUS_FAIL;
     }
 
-    read_to_eof(fd, &file_content);
+    if (read_to_eof(fd, &file_content) == -1) {
+        xclose(fd);
+        return STATUS_FAIL;
+    }
+
     xclose(fd);
 
     popts.file = path;
@@ -1087,7 +1236,7 @@ sh_status shell_run_capture(const char *src, size_t n, int *rfd, ps_opt popts) {
         return STATUS_SUCCESS;
     }
 
-    pipe_fd[0] = fd_move(pipe_fd[0], STATE_FD_PRIVATE_BASE, 0);
+    pipe_fd[0] = shell_fd_move(pipe_fd[0], STATE_FD_PRIVATE_BASE, 0);
     pid_t cpid = xfork();
 
     if (cpid == 0) {
@@ -1095,7 +1244,7 @@ sh_status shell_run_capture(const char *src, size_t n, int *rfd, ps_opt popts) {
         ignore_job_ctrl_signals();
         env.job_ctrl = false;
 
-        fd_move(pipe_fd[1], STDOUT_FILENO, FD_MOVE_EXACT);
+        shell_fd_move(pipe_fd[1], STDOUT_FILENO, FD_MOVE_EXACT);
         xclose(pipe_fd[0]);
 
         _exit(shell_run_ast(ast).val);
@@ -1118,10 +1267,10 @@ sh_status shell_capture_internal(const char *src, size_t n, int *rfd,
 
     xunlink(template);
 
-    int saved_tempfd = fd_dup(tempfd, true);
-    int saved_out = fd_dup(STDOUT_FILENO, true);
+    int saved_tempfd = shell_fd_dup(tempfd, true);
+    int saved_out = shell_fd_dup(STDOUT_FILENO, true);
 
-    fd_move(tempfd, STDOUT_FILENO, FD_MOVE_EXACT);
+    shell_fd_move(tempfd, STDOUT_FILENO, FD_MOVE_EXACT);
 
     int job_ctrl = env.job_ctrl;
     env.job_ctrl = false;
@@ -1138,7 +1287,7 @@ sh_status shell_capture_internal(const char *src, size_t n, int *rfd,
 
     env.job_ctrl = job_ctrl;
 
-    fd_move(saved_out, STDOUT_FILENO, FD_MOVE_EXACT);
+    shell_fd_move(saved_out, STDOUT_FILENO, FD_MOVE_EXACT);
 
     if (lseek(saved_tempfd, 0, SEEK_SET) == (off_t)-1)
         err_exit("lseek");

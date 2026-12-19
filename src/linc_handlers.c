@@ -2,6 +2,7 @@
 #include <linc/log.h>
 #include <stdio.h>
 
+#include "shell.h"
 #include "state.h"
 #include "utils.h"
 
@@ -43,7 +44,7 @@ void assert_log_sink(const linc_log_ctx *ctx, void *_) {
             linc_log_level_str(ctx->level),
             ctx->site.file, ctx->site.line, ctx->site.func, ctx->msg);
 
-    fprintf(stderr, "seashell: %s", output_msg.cstr);
+    fprintf(stderr, "\nseashell: %s", output_msg.cstr);
 
     if (env.log_fd != -1)
         write(env.log_fd, output_msg.cstr, output_msg.len);

@@ -1,8 +1,9 @@
+#include <assert.h>
 #include <stddef.h>
-#include <linc/xsys.h>
 
+#include "linc/array.h"
+#include "linc/xsys.h"
 #include "arena.h"
-#include "utils.h"
 
 #define ARENA_BLOCK_SIZE 8192
 
@@ -19,7 +20,7 @@ Arena *arena_create(void) {
 }
 
 void arena_destroy(Arena *arena) {
-    ASSERT(arena);
+    assert(arena);
 
     for (size_t i = 0; i < arena->block_n; ++i)
         free(arena->blocks.data[i]);
@@ -29,7 +30,7 @@ void arena_destroy(Arena *arena) {
 }
 
 void *arena_alloc(size_t size, void *ctx) {
-    ASSERT(ctx);
+    assert(ctx);
     Arena *arena = ctx;
 
     void *p = xmalloc(size);

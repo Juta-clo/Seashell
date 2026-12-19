@@ -1,9 +1,10 @@
 includes("deps/Linc/linc-targets.lua")
 
+set_policy("network.mode", "private")
+set_policy("build.ccache", false)
 set_toolchains("clang")
 set_toolset("cc", "clang")
 set_toolset("ld", "clang")
-set_policy("build.ccache", false)
 
 add_rules("mode.debug", "mode.release")
 add_cflags("-std=gnu23", "-Wall", "-Wextra")
@@ -70,21 +71,43 @@ target("pty_test")
     add_includedirs("test/pty", "deps/unity")
     add_files("test/pty/*.c", "deps/unity/*.c")
 
-target("unit_test")
+target("unit_test_lexer")
     set_kind("binary")
     set_targetdir(".")
-
     add_deps(linc_targets)
-    add_packages("unibilium")
-    add_defines("UNITY_FIXTURE_NO_EXTRAS", "UNITY_OUTPUT_COLOR")
-    add_includedirs("test/unit", "deps/unity", "deps/Printty/include")
+    add_includedirs("test/unit", "deps/unity")
     add_cflags("-iquotesrc")
     add_files(
-        "src/*.c|main.c|llog.c",
-        "test/unit/*.c",
-        "deps/Printty/src/*.c",
-        "deps/unity/*.c"
+        "src/lexer.c",
+        "src/utils.c",
+        "test/unit/test_lex.c",
+        "deps/unity/unity.c"
     )
+    on_run(function(target)
+        os.runv(target:targetfile(), {})
+        print("UNIT TEST LEXER\n\27[42mOK\27[0m")
+    end)
+
+target("unit_test_parser")
+    set_kind("binary")
+    set_targetdir(".")
+    add_deps(linc_targets)
+    add_includedirs("test/unit", "deps/unity")
+    add_cflags("-iquotesrc")
+    add_files(
+        "src/parser.c",
+        "src/utils.c",
+        "src/arena.c",
+        "src/map.c",
+        "src/ast.c",
+        "src/lexer.c",
+        "test/unit/test_parse.c",
+        "deps/unity/unity.c"
+    )
+    on_run(function(target)
+        os.runv(target:targetfile(), {})
+        print("UNIT TEST PARSER\n\27[42mOK\27[0m")
+    end)
 
 target("script_test.sh")
     set_kind("phony")

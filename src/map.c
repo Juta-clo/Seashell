@@ -2,9 +2,8 @@
 #include <string.h>
 
 #include <linc/array.h>
+
 #include "map.h"
-#include "state.h" // IWYU pragma: keep
-#include "utils.h"
 
 typedef void *(* key_func)(map_t *, const void *);
 
@@ -63,17 +62,17 @@ fail:
 }
 
 static int mp_lookup(map_t *map, const void *key, void **value, key_func func) {
-    ASSERT(map && key);
+    assert(map && key);
+
+    if (value)
+        *value = nullptr;
 
     void *canon_key = func(map, key);
     if (!canon_key)
-        fatal("mp_lookup: faliled to create key");
+        return -1;
 
     void *map_value = lookup_index(map, canon_key, nullptr);
     if (!map_value) {
-        if (value)
-            *value = nullptr;
-
         free(canon_key);
         return -1;
     }
@@ -112,7 +111,7 @@ fail:
 }
 
 static void *str_canon_key(map_t *map, const void *key) {
-    ASSERT(map && key && strlen(key) < map->key_size);
+    assert(map && key && strlen(key) < map->key_size);
 
     void *canon_key = calloc(map->key_size, 1);
     if (!canon_key)
@@ -145,7 +144,7 @@ int mp_str_delete(map_t *map, char *key, bool free_val) {
 }
 
 static void *num_canon_key(map_t *map, const void *key) {
-    ASSERT(map && key);
+    assert(map && key);
 
     int *canon_key = calloc(map->key_size, 1);
     if (!canon_key)

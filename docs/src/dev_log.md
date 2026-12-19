@@ -7,29 +7,52 @@ about the accuracy or up to date-ness of the information.
 
 ---
 
+## 2026-12-18
+
+Went back to traditional unity (non fixture) for the lexer and parser unit
+tests in order to improve the compilation isolation. This is becuase it's been
+annoying trying to change the lexer or parser contract and having to comment
+out a bunch of unrelated code in elsewhere due to the unit tests literally
+pulling in every single source file when it really just requires a couple.
+
+This lets us make breaking changes to modules while still being able to compile
+and run the unit tests for them which is really nice to incrementally integrate
+new behaviour.
+
+The parser unit test does rely on the lexer, but that is natural. The parser is
+a first class customer of the lexer while the lexer doesn't know about the
+parser at all. Usually changes will start in the lexer, then move to the
+parser, then the overall shell, so the dependency is not a problem.
+
+Also removed some unit test suites that weren't doing much. I might redisign
+them and re-add them but they are already being implicitly enforced pretty
+heavily by the existing script and pty tests.
+
+---
+
 ## 2026-12-17
 
 The lexer will be simplified substantially. At its core it should have a stored
 quote mode (which is settable by the parser) that chooses a particular set of
 tokens that will be returned. That's it. No `lx_part`, no `lx_word`. All of
-that will move ino the parser.
+that will move into the parser.
 
 We will need to give the lexer a richer understanding of when certain tokens
 are valid in a particular quote mode. Currently we just have the `word` and
-`delim` flags which works only because the subsequent expansion lex determines
+`delim` flags which work only because the subsequent expansion lex determines
 the validity and meaning of the nested tokens. Now that we are lexing at a more
-granular level that responsibilty will have to move to the lexer.
+granular level, that responsibility will have to move to the lexer.
 
 I think this should be achieved by having a set of flags for each token that
-decides which quote level(s) they should be returned. For exampe some tokens
-like `|`, `*` , and `<(` should only be returned in no quote mode. `$` and `$(`
-should be returned in both no quote and double quote modes. Basically nothing
-should be returned in single quote mode, except single quotes.
+decides which quote level(s) they should be returned in. For example, some
+tokens like `|`, `*`, and `<(` should only be returned in no quote mode. `$`
+and `$(` should be returned in both no quote and double quote modes. Basically
+nothing should be returned in single quote mode, except single quotes.
 
-Now the lexer could just return everything uncondtionally but that would add a
+Now the lexer could just return everything uncondtionally, but that would add a
 *lot* of parser work. The parser would have to add cases for every token in
 every quote mode path, while concatenating tokens that aren't syntactically
-valid in a given quote mode, to the last text token. Instead the lexer encodes
+valid in a given quote mode to the last text token. Instead the lexer encodes
 that and the parser simply handles valid tokens in each path, and text tokens
 will never have to be modified after a lex.
 

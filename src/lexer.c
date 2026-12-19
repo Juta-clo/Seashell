@@ -7,7 +7,6 @@
 #include "linc/array.h"
 #include "linc/xsys.h"
 #include "lexer.h"
-#include "state.h" // IWYU pragma: keep
 #include "utils.h"
 
 #define TR_MAX_DEPTH 3
@@ -52,7 +51,7 @@ bool lx_is_redir(lx_kind kind) {
 }
 
 int lx_rdr_def_io(lx_kind kind) {
-    ASSERT(toks[kind].redir);
+    assert(toks[kind].redir);
     return toks[kind].default_io;
 }
 
@@ -84,9 +83,9 @@ struct trie {
 static trie *tr = nullptr;
 
 static void tr_add(trie *root, const char *s, int n, lx_kind kind) {
-    ASSERT(root && s);
-    ASSERT_(LEQ, n, TR_MAX_DEPTH);
-    ASSERT_(NEQ, n, 0);
+    assert(root && s);
+    assert(n <= TR_MAX_DEPTH);
+    assert(n != 0);
 
     trie *child = root;
 
@@ -107,9 +106,9 @@ static void tr_add(trie *root, const char *s, int n, lx_kind kind) {
 }
 
 static tr_status tr_lookup(trie *root, const char *s, int n, lx_kind *kind) {
-    ASSERT(root && s && kind);
-    ASSERT_(LEQ, n, TR_MAX_DEPTH);
-    ASSERT_(NEQ, n, 0);
+    assert(root && s && kind);
+    assert(n <= TR_MAX_DEPTH);
+    assert(n != 0);
 
     const trie *child = root;
     bool saved = false;
@@ -134,7 +133,7 @@ static tr_status tr_lookup(trie *root, const char *s, int n, lx_kind *kind) {
 }
 
 static const tok_ent *get_tok_ent(lx_lex *l) {
-    ASSERT(l);
+    assert(l);
 
     if (AT_EOF(l))
         return &toks[LX_TOK_EOF];
@@ -153,7 +152,7 @@ static const tok_ent *get_tok_ent(lx_lex *l) {
 }
 
 static void classify_word(lx_tok *word) {
-    ASSERT(word && word->kind == LX_TOK_TEXT);
+    assert(word && word->kind == LX_TOK_TEXT);
 
     lx_part *part = &word->parts.data[0];
 
@@ -199,7 +198,7 @@ static int lex_io_num(lx_tok *tok) {
 }
 
 static bool scan_advance(lx_lex *l, size_t n) {
-    ASSERT_(LEQ, n, SRC_LEFT(l));
+    assert(n <= SRC_LEFT(l));
 
     if (AT_EOF(l))
         return false;
@@ -222,7 +221,7 @@ static int lex_subst(lx_lex *l) {
 }
 
 static int lex_escape(lx_lex *l) {
-    ASSERT(l && *l->cur_ch == '\\');
+    assert(l && *l->cur_ch == '\\');
 
     if (!scan_advance(l, 1))
         return LX_ERREMPTYESC;
@@ -233,7 +232,7 @@ static int lex_escape(lx_lex *l) {
 }
 
 static bool skip_whitespace(lx_lex *l) {
-    ASSERT(l);
+    assert(l);
 
     if (AT_EOF(l))
         return false;
@@ -249,7 +248,7 @@ static bool skip_whitespace(lx_lex *l) {
 }
 
 static int lex_singleq(lx_lex *l, lx_part *part) {
-    ASSERT(*l->cur_ch == '\'');
+    assert(*l->cur_ch == '\'');
 
     int status = LX_OK;
 
@@ -280,7 +279,7 @@ static int lex_singleq(lx_lex *l, lx_part *part) {
 }
 
 static int lex_doubleq(lx_lex *l, lx_part *part) {
-    ASSERT(*l->cur_ch == '"');
+    assert(*l->cur_ch == '"');
 
     int status = LX_OK;
 
@@ -333,7 +332,7 @@ static int lex_doubleq(lx_lex *l, lx_part *part) {
 }
 
 static int lex_noquote(lx_lex *l, lx_part *part) {
-    ASSERT(l && part && !AT_EOF(l));
+    assert(l && part && !AT_EOF(l));
 
     int status = LX_OK;
 
@@ -371,7 +370,7 @@ static int lex_noquote(lx_lex *l, lx_part *part) {
 }
 
 static int lex_word(lx_lex *l, lx_tok *word) {
-    ASSERT(l && word && !AT_EOF(l));
+    assert(l && word && !AT_EOF(l));
 
     int status = LX_OK;
 
@@ -423,7 +422,7 @@ static int lex_word(lx_lex *l, lx_tok *word) {
 }
 
 static int lex_delim(lx_lex *l, lx_tok *tok, lx_kind kind) {
-    ASSERT(l && tok && toks[kind].delim);
+    assert(l && tok && toks[kind].delim);
 
     *tok = (lx_tok){
         .kind = kind,
@@ -438,7 +437,7 @@ static int lex_delim(lx_lex *l, lx_tok *tok, lx_kind kind) {
 }
 
 static bool skip_comment(lx_lex *l) {
-    ASSERT(l && *l->cur_ch == '#');
+    assert(l && *l->cur_ch == '#');
 
     while (scan_advance(l, 1) && *l->cur_ch != '\n')
         continue;
@@ -447,8 +446,8 @@ static bool skip_comment(lx_lex *l) {
 }
 
 int lx_delim_pair(const char *src, size_t n) {
-    ASSERT(src);
-    ASSERT (n != 0 && src[0] == '(');
+    assert(src);
+    assert (n != 0 && src[0] == '(');
 
     lx_lex l = lx_create(src, n);
     lx_tok tok;
@@ -486,7 +485,7 @@ fail:
 }
 
 int lx_peek(lx_lex *l, size_t n, lx_kind *kind) {
-    ASSERT(l && kind && n <= 2 && n != 0);
+    assert(l && kind && n <= 2 && n != 0);
 
     lx_tok tok;
     lx_lex l2 = *l;
@@ -510,7 +509,7 @@ void lx_set_quote_mode(lx_lex *l, lx_quote quote) {
 }
 
 int lx_next(lx_lex *l, lx_tok *tok) {
-    ASSERT(l && tok);
+    assert(l && tok);
 
     int status = LX_OK;
     *tok = (lx_tok){ .kind = LX_TOK_EOF };
@@ -572,7 +571,7 @@ char *lx_err_str(lx_status stat) {
 }
 
 lx_lex lx_create(const char *src, size_t n) {
-    ASSERT(src);
+    assert(src);
 
     return (lx_lex){
         .src = src,

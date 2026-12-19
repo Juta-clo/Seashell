@@ -5,6 +5,7 @@
 
 #include "ast.h"
 #include "lexer.h"
+#include "map.h"
 
 #define PS_OK    0
 #define PS_NONE  1
@@ -12,12 +13,12 @@
 
 typedef struct {
     bool print_err;
-    bool alias;
     bool cont_on_err;
     bool parse_all;
     bool interactive;
     bool save_toks;
     const char *file;
+    map_t *aliases;
 } ps_opt;
 
 typedef struct {

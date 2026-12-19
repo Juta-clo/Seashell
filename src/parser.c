@@ -1,5 +1,4 @@
-#include "linc/array.h" // IWYU pragma: keep
-#include "state.h" // IWYU pragma: keep
+#include "linc/array.h"
 #include "parser.h"
 #include "arena.h"
 #include "utils.h"
@@ -191,7 +190,7 @@ static int try_get_alias(char **value, ps_parse *p) {
     char *alias = strndup(part->start, SPANLEN(part));
 
     void *tmp;
-    int rv = mp_str_lookup(&env.aliases, alias, &tmp);
+    int rv = mp_str_lookup(p->opts.aliases, alias, &tmp);
     *value = tmp;
 
     if (rv != -1 && STREQ(alias, *value)) {
@@ -596,7 +595,7 @@ static int parse_cmd_element(ps_cmd *cmd, bool first, ps_parse *p) {
                 err_tok(p);
                 return -1;
             } else {
-                fatal("unexpected command type");
+                assert(false && "unexpected command type");
             }
         }
     } else if (lx_is_redir(p->tok.kind) || p->tok.kind == LX_TOK_IO_NUM) {
@@ -633,7 +632,7 @@ static int parse_cmd(ps_cmd *cmd, ps_parse *p) {
 
     char *value;
 
-    if (p->opts.alias) {
+    if (p->opts.aliases) {
         if (try_get_alias(&value, p) == -1)
             goto done;
 
@@ -823,7 +822,7 @@ static int parse_astd(ps_ast *ast, lx_kind a, lx_kind b, ps_parse *p) {
 }
 
 void ps_free(ps_parse *p) {
-    ASSERT(p);
+    assert(p);
 
     if (p->allo.ctx)
         arena_destroy(p->allo.ctx);
@@ -835,7 +834,7 @@ void ps_free(ps_parse *p) {
 }
 
 void ps_init(ps_parse *p, const char *src, size_t n, ps_opt popts) {
-    ASSERT(p && src);
+    assert(p && src);
 
     linc_allo allo = ARENA_ALLO;
 
@@ -907,7 +906,7 @@ static int parse_all(ps_parse *p) {
  */
 
 int ps_next(ps_parse *p, ps_ast **ast) {
-    ASSERT(p && ast);
+    assert(p && ast);
 
     p->ast = ast_create();
 

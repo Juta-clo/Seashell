@@ -375,7 +375,7 @@ static sh_status run_source_builtin(int argc, char **argv, shell_env *env) {
     env->frame->sourcing = true;
 
     sh_status status = shell_run_file(argv[1], (ps_opt){
-        .print_err = true, .alias = true,
+        .print_err = true, .aliases = &env->aliases,
         .parse_all = true, .file = argv[1],
     }, false);
 
@@ -996,7 +996,7 @@ static sh_status run_eval_builtin(int argc, char **argv, shell_env *_) {
     env.frame->sourcing = true;
 
     sh_status status = shell_run(argv[1], strlen(argv[1]), (ps_opt){
-        .alias = true, .print_err = true,
+        .aliases = &env.aliases, .print_err = true,
         .interactive = true, .parse_all = true,
     });
 

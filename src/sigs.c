@@ -2,7 +2,6 @@
 
 #include "linc/xsys.h"
 #include "state.h" // IWYU pragma: keep
-#include "utils.h"
 #include "sigs.h"
 
 sh_sig sh_traps[NSIG_MAX + 1] = {
@@ -21,7 +20,7 @@ bool sig_is_pending(int sig) {
 
     int is_member = sigismember(&set, sig);
     if (is_member == -1)
-        err_exit_imp("sigismember");
+        assert(false && "passed invalid signal to sigismember()");
 
     return (bool)is_member;
 }

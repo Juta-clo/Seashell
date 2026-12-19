@@ -269,12 +269,6 @@ static void test_shutdown_prgm(void) {
 
     if (WIFEXITED(stat)) {
         int exit_status = WEXITSTATUS(stat);
-        if (exit_status == 99) {
-            test->val_err = true;
-            ++ptyh.val_errs;
-            test_push_err("valgrind error(s)");
-        }
-
         if (exit_status == 199) {
             Unity.CurrentTestFailed = true;
             linc_string_clear(&test->fail_msg);
@@ -296,6 +290,12 @@ static void test_shutdown_prgm(void) {
                 term_sig, strsignal(term_sig));
     } else {
         xtest_fatal("Unexpected wstat");
+    }
+
+    if ((WIFEXITED(stat) && WEXITSTATUS(stat) == 99) || test->val_data.len > 0) {
+        test->val_err = true;
+        ++ptyh.val_errs;
+        test_push_err("valgrind error(s)");
     }
 
     add_lines(&test->shlog_lines, test->shell_data.cstr);
@@ -477,7 +477,7 @@ void test_teardown(void) {
     test_log("EXIT", "%s", test->exit_msg.cstr);
     test_log("TEST", "Assertions %s%s%s",
         (test->test_ok) ? "PASS" : "FAIL",
-        (test->test_ok && test->val_err) ? " && " : "",
+        (test->val_err) ? " && " : "",
         (test->val_err) ? "Valgrind errors" : "");
 
     vterm_free(test->vt.vp);

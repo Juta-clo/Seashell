@@ -1,7 +1,7 @@
 #ifndef MAP_H
 #define MAP_H
 
-#include <linc/array.h>
+#include "linc/array.h"
 
 struct mpair {
     void *key;

@@ -1,7 +1,7 @@
-#include "linc/xsys.h"
+#include <assert.h>
 
-#include "state.h" // IWYU pragma: keep
-#include "utils.h"
+#include "linc/string.h"
+#include "linc/xsys.h"
 #include "arena.h"
 #include "ast.h"
 
@@ -11,8 +11,8 @@ static ps_ast ast_nd = {
 };
 
 void ast_ref(ps_ast *ast) {
-    ASSERT(ast && ast->refs > 0);
-    ASSERT(ast != &ast_nd);
+    assert(ast && ast->refs > 0);
+    assert(ast != &ast_nd);
 
     ++ast->refs;
 }
@@ -36,7 +36,7 @@ ps_ast *ast_create(void) {
 }
 
 void ast_release(ps_ast *ast) {
-    ASSERT(ast && ast->refs > 0);
+    assert(ast && ast->refs > 0);
 
     if (--ast->refs == 0) {
         ast->prev->next = ast->next;
@@ -203,7 +203,7 @@ static void in_simple(int ind, ps_simple *simple, ps_info *info) {
 }
 
 void ast_get_info(int ind, ps_ast *ast, ps_info *info) {
-    ASSERT(ast && ind >= 0 && info);
+    assert(ast && ind >= 0 && info);
 
     info->ast = ast;
     info->kinds = 0;
@@ -252,7 +252,7 @@ void ast_get_info(int ind, ps_ast *ast, ps_info *info) {
                 } else if (info->cmd->kind == PS_CMD_SWITCH) {
                     in_switch(ind, &info->cmd->switch_st, info);
                 } else {
-                    fatal("unexpected command type");
+                    assert(false && "unexpected command type");
                 }
             }
         }
@@ -408,7 +408,7 @@ char *ast_cmd_str(ps_cmd *cmd) {
 
         linc_string_append(&out, " }");
     } else {
-        fatal("unexpected command type");
+        assert(false && "unexpected command type");
     }
 
     for (size_t redir_i = 0; redir_i < cmd->redirs.size; ++redir_i) {
@@ -444,7 +444,7 @@ char *ast_pline_str(ps_pline *pline) {
 }
 
 char *ast_chain_str(ps_chain *chain) {
-    ASSERT(chain && chain->andors.size > 0);
+    assert(chain && chain->andors.size > 0);
 
     linc_string out = LINC_STRING_INIT;
 

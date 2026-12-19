@@ -17,6 +17,7 @@
 #include "state.h"
 #include "sigs.h"
 #include "utils.h"
+#include "shell.h"
 
 #define ALIAS_MAX 4096
 #define FUNC_MAX 4096
@@ -93,7 +94,7 @@ static void log_init(void) {
 
     if (sh_opts[OPT_LOG_FD].found) {
         int logfd = sh_opts[OPT_LOG_FD].val_int;
-        env.log_fd = fd_move(logfd, STATE_FD_LOG,
+        env.log_fd = shell_fd_move(logfd, STATE_FD_LOG,
                 FD_MOVE_CLOEXEC | FD_MOVE_EXACT);
     } else if (sh_opts[OPT_LOG_FILE].found) {
         int logfd = open(sh_opts[OPT_LOG_FILE].val_str, LOG_FILE_OPTS, 0666);
@@ -102,7 +103,7 @@ static void log_init(void) {
             exit(EXIT_FAILURE);
         }
 
-        env.log_fd = fd_move(logfd, STATE_FD_LOG,
+        env.log_fd = shell_fd_move(logfd, STATE_FD_LOG,
                 FD_MOVE_CLOEXEC | FD_MOVE_EXACT);
     }
 
@@ -177,13 +178,13 @@ void env_init(int argc, char *const *argv) {
 
     if (env.job_ctrl) {
         env.tty_fd = xopen("/dev/tty", O_RDWR | O_CLOEXEC);
-        env.tty_fd = fd_move(env.tty_fd, STATE_FD_TTY,
+        env.tty_fd = shell_fd_move(env.tty_fd, STATE_FD_TTY,
                 FD_MOVE_CLOEXEC | FD_MOVE_EXACT);
 
         linc_string data = {0};
 
         if (!sh_opts[OPT_CLEAN].found) {
-            int fd = open_sea_file(".sea_history", O_RDONLY, 0);
+            int fd = shell_open_sea_file(".sea_history", O_RDONLY, 0);
             if (fd != -1) {
                 read_to_eof(fd, &data);
                 xclose(fd);

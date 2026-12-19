@@ -25,6 +25,7 @@ launch_seashell
 scripts/
 book/
 index.html
+unit_test_*
 
 test/pty/test_bins/*.d
 test/pty/test_bins/*

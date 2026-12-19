@@ -262,7 +262,7 @@ static int expand_seg(ps_segment *seg, da_word_part *parts, ex_res *res) {
                 &rfd,
                 (ps_opt){
                     .print_err = true,
-                    .alias = true,
+                    .aliases = &env.aliases,
                     .parse_all = true,
                 }
             );
@@ -314,7 +314,7 @@ static int expand_seg(ps_segment *seg, da_word_part *parts, ex_res *res) {
                 &rfd,
                 (ps_opt){
                     .print_err = true,
-                    .alias = true,
+                    .aliases = &env.aliases,
                     .parse_all = true,
                 }
             );
@@ -404,9 +404,9 @@ int expand_word(ps_word *word, da_charp *args, ex_res *res) {
         da_charp hits = {0};
         word_part *part = &parts.data[i];
 
-        int n = glob_sys(part->pattern, &hits);
+        glob_sys(part->pattern, &hits);
 
-        if (n == -1) {
+        if (hits.size == 0) {
             *linc_array_push(args) = xstrdup(part->literal);
         } else {
             for (size_t y = 0; y < hits.size; ++y)
@@ -445,14 +445,14 @@ int expand_target(ps_word *word, ex_redir *redir, ex_res *res) {
 
     /* globbing */
 
-    int n = glob_sys(parts.data[0].pattern, &hits);
+    glob_sys(parts.data[0].pattern, &hits);
 
-    if (n > 1) {
+    if (hits.size > 1) {
         err_msg("ambiguous redirect");
         goto cleanup;
     }
 
-    if (n == -1) {
+    if (hits.size == 0) {
         redir->target = xstrdup(parts.data[0].literal);
     } else {
         redir->target = xstrdup(hits.data[0]);

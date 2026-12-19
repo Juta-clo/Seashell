@@ -1,11 +1,5 @@
-#include <unistd.h>
-#include <time.h>
-#include <stdlib.h>
-
-#include "unity_fixture.h"
+#include "unity.h"
 #include "lexer.h"
-
-TEST_GROUP(lexer);
 
 /************ Shared utils ************/
 
@@ -110,9 +104,7 @@ TEST_GROUP(lexer);
 
 #define STRINGIFY(str) #str
 
-da_tok actual_tokens;
-
-void validate_part(const lx_part *exp, const lx_part *act) {
+static void validate_part(const lx_part *exp, const lx_part *act) {
     TEST_ASSERT_EQUAL(exp->quote, act->quote);
     TEST_ASSERT_EQUAL_size_t(exp->n, SPANLEN(act));
     TEST_ASSERT_EQUAL_STRING_LEN(exp->start, act->start, exp->n);
@@ -121,7 +113,7 @@ void validate_part(const lx_part *exp, const lx_part *act) {
     TEST_ASSERT_EQUAL_INT(exp->n, act->n);
 }
 
-void validate_tok(const lx_tok *exp, const lx_tok *act) {
+static void validate_tok(const lx_tok *exp, const lx_tok *act) {
     TEST_ASSERT_EQUAL(exp->kind, act->kind);
     TEST_ASSERT_EQUAL(exp->i, act->i);
     TEST_ASSERT_EQUAL(exp->n, act->n);
@@ -141,20 +133,9 @@ void validate_tok(const lx_tok *exp, const lx_tok *act) {
     }
 }
 
-void validate_toks(const da_tok *exp, const da_tok *act) {
-    TEST_ASSERT_EQUAL_size_t(exp->size, act->size);
-
-    for (size_t i = 0; i < exp->size; ++i) {
-        const lx_tok *exp_tok = &exp->data[i];
-        const lx_tok *act_tok = &act->data[i];
-
-        validate_tok(exp_tok, act_tok);
-    }
-}
-
 static lx_tok tok;
 
-void validate(const char *cmd, const da_tok *exp, int status) {
+static void validate(const char *cmd, const da_tok *exp, int status) {
     lx_lex l = lx_create(cmd, strlen(cmd));
 
     for (size_t i = 0; i < exp->size; ++i) {
@@ -177,27 +158,23 @@ void validate(const char *cmd, const da_tok *exp, int status) {
     TEST_ASSERT_EQUAL_INT(LX_TOK_EOF, tok.kind);
 }
 
-void validate_ok(const char *cmd, const da_tok *exp) {
+static void validate_ok(const char *cmd, const da_tok *exp) {
     validate(cmd, exp, LX_OK);
 }
 
-void validate_fail(const char *cmd, const da_tok *exp, int status) {
+static void validate_fail(const char *cmd, const da_tok *exp, int status) {
     validate(cmd, exp, status);
 }
 
-/************ Fixture ************/
-
-TEST_SETUP(lexer) {
+void setUp(void) {
     tok = (lx_tok){0};
 }
 
-TEST_TEAR_DOWN(lexer) {
+void tearDown(void) {
     lx_tok_free(&tok);
 }
 
-/************ Tests ************/
-
-TEST(lexer, failure_cases) {
+void test_failure_cases(void) {
     da_tok exp = TOKS(WORD_SIMPLE("\\", I(0), N(1)));
     validate_fail("\\", &exp, LX_ERREMPTYESC);
 
@@ -224,7 +201,7 @@ TEST(lexer, failure_cases) {
     validate_fail("'", &exp, LX_ERRNOENDQUOTE);
 }
 
-TEST(lexer, all_operators) {
+void test_all_operators(void) {
     da_tok exp = TOKS(
         OP(LX_TOK_AND_IF,   I(0), N(2)),
         OP(LX_TOK_OR_IF,    I(2), N(2)),
@@ -242,7 +219,7 @@ TEST(lexer, all_operators) {
     validate_ok("&&|||&< >>><&>&>?<>", &exp);
 }
 
-TEST(lexer, shell_usage) {
+void test_shell_usage(void) {
     da_tok exp = TOKS(
         WORD_SIMPLE("solaar", I(0), N(6)),
         WORD_SIMPLE("show", I(7), N(4)),
@@ -259,7 +236,7 @@ TEST(lexer, shell_usage) {
     validate_ok("solaar show > \"weird file\"3& cat ./file.txt", &exp);
 }
 
-TEST(lexer, quotes_galore) {
+void test_quotes_galore(void) {
     da_tok exp = TOKS(
         WORD_SIMPLE("echo", I(0), N(4)),
         WORD(I(5), N(2), PART("", LX_Q_SINGLE, I(6), N(0))),
@@ -279,13 +256,13 @@ TEST(lexer, quotes_galore) {
     validate_ok("echo '' \"\" a''b c\"\"d", &exp);
 }
 
-TEST(lexer, whitespace_only) {
+void test_whitespace_only(void) {
     da_tok exp = TOKS();
 
     validate_ok(" ", &exp);
 }
 
-TEST(lexer, operator_single) {
+void test_operator_single(void) {
     da_tok exp = TOKS(
         OP(LX_TOK_PIPE, I(0), N(1)),
     );
@@ -293,7 +270,7 @@ TEST(lexer, operator_single) {
     validate_ok("|", &exp);
 }
 
-TEST(lexer, operator_multiple) {
+void test_operator_multiple(void) {
     da_tok exp = TOKS(
         OP(LX_TOK_PIPE, I(0), N(1)),
         OP(LX_TOK_AMPER, I(1), N(1)),
@@ -302,7 +279,7 @@ TEST(lexer, operator_multiple) {
     validate_ok("|&", &exp);
 }
 
-TEST(lexer, operator_before_word) {
+void test_operator_before_word(void) {
     da_tok exp = TOKS(
         OP(LX_TOK_PIPE, I(0), N(1)),
         WORD_SIMPLE("a", I(1), N(1)),
@@ -311,7 +288,7 @@ TEST(lexer, operator_before_word) {
     validate_ok("|a", &exp);
 }
 
-TEST(lexer, operator_before_space) {
+void test_operator_before_space(void) {
     da_tok exp = TOKS(
         OP(LX_TOK_PIPE, I(0), N(1)),
     );
@@ -319,7 +296,7 @@ TEST(lexer, operator_before_space) {
     validate_ok("| ", &exp);
 }
 
-TEST(lexer, operator_after_space) {
+void test_operator_after_space(void) {
     da_tok exp = TOKS(
         OP(LX_TOK_PIPE, I(1), N(1)),
     );
@@ -327,7 +304,7 @@ TEST(lexer, operator_after_space) {
     validate_ok(" |", &exp);
 }
 
-TEST(lexer, operator_two_char_op) {
+void test_operator_two_char_op(void) {
     da_tok exp = TOKS(
         OP(LX_TOK_APPEND, I(0), N(2)),
     );
@@ -335,7 +312,7 @@ TEST(lexer, operator_two_char_op) {
     validate_ok(">>", &exp);
 }
 
-TEST(lexer, operator_two_char_op_before_word) {
+void test_operator_two_char_op_before_word(void) {
     da_tok exp = TOKS(
         OP(LX_TOK_APPEND, I(0), N(2)),
         WORD_SIMPLE("a", I(2), N(1)),
@@ -344,7 +321,7 @@ TEST(lexer, operator_two_char_op_before_word) {
     validate_ok(">>a", &exp);
 }
 
-TEST(lexer, operator_two_char_op_after_word) {
+void test_operator_two_char_op_after_word(void) {
     da_tok exp = TOKS(
         WORD_SIMPLE("a", I(0), N(1)),
         OP(LX_TOK_APPEND, I(1), N(2)),
@@ -353,7 +330,7 @@ TEST(lexer, operator_two_char_op_after_word) {
     validate_ok("a>>", &exp);
 }
 
-TEST(lexer, operator_two_char_op_before_op) {
+void test_operator_two_char_op_before_op(void) {
     da_tok exp = TOKS(
         OP(LX_TOK_APPEND, I(0), N(2)),
         OP(LX_TOK_PIPE, I(2), N(1)),
@@ -362,7 +339,7 @@ TEST(lexer, operator_two_char_op_before_op) {
     validate_ok(">>|", &exp);
 }
 
-TEST(lexer, operator_two_char_op_after_op) {
+void test_operator_two_char_op_after_op(void) {
     da_tok exp = TOKS(
         OP(LX_TOK_PIPE, I(0), N(1)),
         OP(LX_TOK_APPEND, I(1), N(2)),
@@ -371,7 +348,7 @@ TEST(lexer, operator_two_char_op_after_op) {
     validate_ok("|>>", &exp);
 }
 
-TEST(lexer, operator_two_char_op_before_whitespace) {
+void test_operator_two_char_op_before_whitespace(void) {
     da_tok exp = TOKS(
         OP(LX_TOK_APPEND, I(0), N(2)),
     );
@@ -379,7 +356,7 @@ TEST(lexer, operator_two_char_op_before_whitespace) {
     validate_ok(">> ", &exp);
 }
 
-TEST(lexer, operator_two_char_op_after_whitespace) {
+void test_operator_two_char_op_after_whitespace(void) {
     da_tok exp = TOKS(
         OP(LX_TOK_APPEND, I(1), N(2)),
     );
@@ -387,7 +364,7 @@ TEST(lexer, operator_two_char_op_after_whitespace) {
     validate_ok(" >>", &exp);
 }
 
-TEST(lexer, operator_left_and_right_paren) {
+void test_operator_left_and_right_paren(void) {
     da_tok exp = TOKS(
         OP(LX_TOK_LPAREN, I(0), N(1)),
         OP(LX_TOK_RPAREN, I(1), N(1)),
@@ -398,7 +375,7 @@ TEST(lexer, operator_left_and_right_paren) {
     validate_ok("())(", &exp);
 }
 
-TEST(lexer, word_single_letter) {
+void test_word_single_letter(void) {
     da_tok exp = TOKS(
         WORD_SIMPLE("a", I(0), N(1)),
     );
@@ -406,7 +383,7 @@ TEST(lexer, word_single_letter) {
     validate_ok("a", &exp);
 }
 
-TEST(lexer, word_multiple_letter) {
+void test_word_multiple_letter(void) {
     da_tok exp = TOKS(
         WORD_SIMPLE("ab", I(0), N(2)),
     );
@@ -414,7 +391,7 @@ TEST(lexer, word_multiple_letter) {
     validate_ok("ab", &exp);
 }
 
-TEST(lexer, word_before_operator) {
+void test_word_before_operator(void) {
     da_tok exp = TOKS(
         WORD_SIMPLE("a", I(0), N(1)),
         OP(LX_TOK_PIPE, I(1), N(1)),
@@ -423,7 +400,7 @@ TEST(lexer, word_before_operator) {
     validate_ok("a|", &exp);
 }
 
-TEST(lexer, word_before_space) {
+void test_word_before_space(void) {
     da_tok exp = TOKS(
         WORD_SIMPLE("a", I(0), N(1)),
     );
@@ -431,7 +408,7 @@ TEST(lexer, word_before_space) {
     validate_ok("a ", &exp);
 }
 
-TEST(lexer, word_after_space) {
+void test_word_after_space(void) {
     da_tok exp = TOKS(
         WORD_SIMPLE("a", I(1), N(1)),
     );
@@ -439,7 +416,7 @@ TEST(lexer, word_after_space) {
     validate_ok(" a", &exp);
 }
 
-TEST(lexer, backslash_after_backslash) {
+void test_backslash_after_backslash(void) {
     da_tok exp = TOKS(
         WORD_SIMPLE("\\\\", I(0), N(2)),
     );
@@ -447,7 +424,7 @@ TEST(lexer, backslash_after_backslash) {
     validate_ok("\\\\", &exp);
 }
 
-TEST(lexer, backslash_before_operator) {
+void test_backslash_before_operator(void) {
     da_tok exp = TOKS(
         WORD_SIMPLE("\\|", I(0), N(2)),
     );
@@ -455,7 +432,7 @@ TEST(lexer, backslash_before_operator) {
     validate_ok("\\|", &exp);
 }
 
-TEST(lexer, backslash_before_whitespace) {
+void test_backslash_before_whitespace(void) {
     da_tok exp = TOKS(
         WORD_SIMPLE("\\ ", I(0), N(2)),
     );
@@ -463,7 +440,7 @@ TEST(lexer, backslash_before_whitespace) {
     validate_ok("\\ ", &exp);
 }
 
-TEST(lexer, backslash_before_word) {
+void test_backslash_before_word(void) {
     da_tok exp = TOKS(
         WORD_SIMPLE("\\a", I(0), N(2)),
     );
@@ -471,7 +448,7 @@ TEST(lexer, backslash_before_word) {
     validate_ok("\\a", &exp);
 }
 
-TEST(lexer, double_quote_empty) {
+void test_double_quote_empty(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(2), PART("", LX_Q_DOUBLE, I(1), N(0))),
     );
@@ -479,7 +456,7 @@ TEST(lexer, double_quote_empty) {
     validate_ok("\"\"", &exp);
 }
 
-TEST(lexer, double_quote_word) {
+void test_double_quote_word(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(3), PART("a", LX_Q_DOUBLE, I(1), N(1))),
     );
@@ -487,7 +464,7 @@ TEST(lexer, double_quote_word) {
     validate_ok("\"a\"", &exp);
 }
 
-TEST(lexer, double_quote_operator) {
+void test_double_quote_operator(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(3), PART("|", LX_Q_DOUBLE, I(1), N(1))),
     );
@@ -495,7 +472,7 @@ TEST(lexer, double_quote_operator) {
     validate_ok("\"|\"", &exp);
 }
 
-TEST(lexer, double_quote_whitespace) {
+void test_double_quote_whitespace(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(3), PART(" ", LX_Q_DOUBLE, I(1), N(1))),
     );
@@ -503,7 +480,7 @@ TEST(lexer, double_quote_whitespace) {
     validate_ok("\" \"", &exp);
 }
 
-TEST(lexer, double_quote_escaped_quote) {
+void test_double_quote_escaped_quote(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(4),
             PART("\\\"", LX_Q_DOUBLE, I(1), N(2))
@@ -513,7 +490,7 @@ TEST(lexer, double_quote_escaped_quote) {
     validate_ok("\"\\\"\"", &exp);
 }
 
-TEST(lexer, single_quote_empty) {
+void test_single_quote_empty(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(2), PART("", LX_Q_SINGLE, I(1), N(0))),
     );
@@ -521,7 +498,7 @@ TEST(lexer, single_quote_empty) {
     validate_ok("''", &exp);
 }
 
-TEST(lexer, single_quote_word) {
+void test_single_quote_word(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(3), PART("a", LX_Q_SINGLE, I(1), N(1))),
     );
@@ -529,7 +506,7 @@ TEST(lexer, single_quote_word) {
     validate_ok("'a'", &exp);
 }
 
-TEST(lexer, single_quote_operator) {
+void test_single_quote_operator(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(3), PART("|", LX_Q_SINGLE, I(1), N(1))),
     );
@@ -537,7 +514,7 @@ TEST(lexer, single_quote_operator) {
     validate_ok("'|'", &exp);
 }
 
-TEST(lexer, single_quote_whitespace) {
+void test_single_quote_whitespace(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(3), PART(" ", LX_Q_SINGLE, I(1), N(1))),
     );
@@ -545,7 +522,7 @@ TEST(lexer, single_quote_whitespace) {
     validate_ok("' '", &exp);
 }
 
-TEST(lexer, single_quote_backslash) {
+void test_single_quote_backslash(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(3), PART("\\", LX_Q_SINGLE, I(1), N(1))),
     );
@@ -553,7 +530,7 @@ TEST(lexer, single_quote_backslash) {
     validate_ok("'\\'", &exp);
 }
 
-TEST(lexer, part_none_then_double) {
+void test_part_none_then_double(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(4),
             PART("a", LX_Q_NONE, I(0), N(1)),
@@ -564,7 +541,7 @@ TEST(lexer, part_none_then_double) {
     validate_ok("a\"b\"", &exp);
 }
 
-TEST(lexer, part_double_then_none) {
+void test_part_double_then_none(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(4),
             PART("a", LX_Q_DOUBLE, I(1), N(1)),
@@ -575,7 +552,7 @@ TEST(lexer, part_double_then_none) {
     validate_ok("\"a\"b", &exp);
 }
 
-TEST(lexer, part_double_then_double) {
+void test_part_double_then_double(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(6),
             PART("a", LX_Q_DOUBLE, I(1), N(1)),
@@ -586,7 +563,7 @@ TEST(lexer, part_double_then_double) {
     validate_ok("\"a\"\"b\"", &exp);
 }
 
-TEST(lexer, part_none_then_single) {
+void test_part_none_then_single(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(4),
             PART("a", LX_Q_NONE, I(0), N(1)),
@@ -597,7 +574,7 @@ TEST(lexer, part_none_then_single) {
     validate_ok("a'b'", &exp);
 }
 
-TEST(lexer, part_single_then_none) {
+void test_part_single_then_none(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(4),
             PART("a", LX_Q_SINGLE, I(1), N(1)),
@@ -608,7 +585,7 @@ TEST(lexer, part_single_then_none) {
     validate_ok("'a'b", &exp);
 }
 
-TEST(lexer, part_single_then_single) {
+void test_part_single_then_single(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(6),
             PART("a", LX_Q_SINGLE, I(1), N(1)),
@@ -619,7 +596,7 @@ TEST(lexer, part_single_then_single) {
     validate_ok("'a''b'", &exp);
 }
 
-TEST(lexer, part_double_then_single) {
+void test_part_double_then_single(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(6),
             PART("a", LX_Q_DOUBLE, I(1), N(1)),
@@ -630,7 +607,7 @@ TEST(lexer, part_double_then_single) {
     validate_ok("\"a\"'b'", &exp);
 }
 
-TEST(lexer, part_single_then_double) {
+void test_part_single_then_double(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(6),
             PART("a", LX_Q_SINGLE, I(1), N(1)),
@@ -641,7 +618,7 @@ TEST(lexer, part_single_then_double) {
     validate_ok("'a'\"b\"", &exp);
 }
 
-TEST(lexer, io_number_tokens_only_created_before_redirect) {
+void test_io_number_tokens_only_created_before_redirect(void) {
     da_tok exp = TOKS(
         IO_NUM(IO(123), I(0), N(3)),
         OP(LX_TOK_RDR_OUT, I(3), N(1)),
@@ -659,7 +636,7 @@ TEST(lexer, io_number_tokens_only_created_before_redirect) {
     validate_ok("123> >123 12>34 \"123\"> >\"123\"", &exp);
 }
 
-TEST(lexer, io_number_that_overflows_integer) {
+void test_io_number_that_overflows_integer(void) {
     da_tok exp = TOKS(
         WORD_SIMPLE("2147483648", I(0), N(10)),
         OP(LX_TOK_RDR_OUT, I(10), N(1)),
@@ -668,7 +645,7 @@ TEST(lexer, io_number_that_overflows_integer) {
     validate_ok("2147483648>", &exp);
 }
 
-TEST(lexer, signed_io_numbers_are_rejected) {
+void test_signed_io_numbers_are_rejected(void) {
     da_tok exp = TOKS(
         WORD_SIMPLE("-1", I(0), N(2)),
         OP(LX_TOK_RDR_OUT, I(2), N(1)),
@@ -679,7 +656,7 @@ TEST(lexer, signed_io_numbers_are_rejected) {
     validate_ok("-1> +1>", &exp);
 }
 
-TEST(lexer, redirect_in_with_arbitrary_io_numbers) {
+void test_redirect_in_with_arbitrary_io_numbers(void) {
     da_tok exp = TOKS(
         IO_NUM(IO(1), I(0), N(1)),
         OP(LX_TOK_RDR_IN, I(1), N(1)),
@@ -692,7 +669,7 @@ TEST(lexer, redirect_in_with_arbitrary_io_numbers) {
     validate_ok("1<file 2< 999", &exp);
 }
 
-TEST(lexer, fd_duplication) {
+void test_fd_duplication(void) {
     da_tok exp = TOKS(
         IO_NUM(IO(1), I(0), N(1)),
         OP(LX_TOK_FD_OUT, I(1), N(2)),
@@ -708,7 +685,7 @@ TEST(lexer, fd_duplication) {
     validate_ok("1>&25<&8>5<&8", &exp);
 }
 
-TEST(lexer, word_after_fd_duplication_token) {
+void test_word_after_fd_duplication_token(void) {
     da_tok exp = TOKS(
         OP(LX_TOK_FD_OUT, I(0), N(2)),
         WORD_SIMPLE("hello", I(2), N(5))
@@ -717,7 +694,7 @@ TEST(lexer, word_after_fd_duplication_token) {
     validate_ok(">&hello", &exp);
 }
 
-TEST(lexer, white_space_between_fd_out_and_io_number) {
+void test_white_space_between_fd_out_and_io_number(void) {
     da_tok exp = TOKS(
         OP(LX_TOK_FD_OUT, I(0), N(2)),
         WORD_SIMPLE("123", I(5), N(3))
@@ -726,7 +703,7 @@ TEST(lexer, white_space_between_fd_out_and_io_number) {
     validate_ok(">&   123", &exp);
 }
 
-TEST(lexer, operator_token_spans_are_preserved) {
+void test_operator_token_spans_are_preserved(void) {
     da_tok exp = TOKS(
         OP(LX_TOK_PIPE, I(0), N(1)),
         OP(LX_TOK_FD_IN, I(2), N(2)),
@@ -739,7 +716,7 @@ TEST(lexer, operator_token_spans_are_preserved) {
     validate_ok("| <& &&|&&||", &exp);
 }
 
-TEST(lexer, word_token_span_is_preserved) {
+void test_word_token_span_is_preserved(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(7),
             PART("a", LX_Q_NONE, I(0), N(1)),
@@ -752,7 +729,7 @@ TEST(lexer, word_token_span_is_preserved) {
     validate_ok("a\"b\"'c' abc", &exp);
 }
 
-TEST(lexer, mixed_operators_and_tokens_span_preservation) {
+void test_mixed_operators_and_tokens_span_preservation(void) {
     da_tok exp = TOKS(
         WORD_SIMPLE("abc", I(0), N(3)),
         WORD_SIMPLE("123", I(4), N(3)),
@@ -767,7 +744,7 @@ TEST(lexer, mixed_operators_and_tokens_span_preservation) {
     validate_ok("abc 123||'ab'cd&", &exp);
 }
 
-TEST(lexer, unfinished_parts_are_completed) {
+void test_unfinished_parts_are_completed(void) {
     da_tok exp = TOKS(
         WORD_DOUBLE("abc", I(0), N(4)),
     );
@@ -775,7 +752,7 @@ TEST(lexer, unfinished_parts_are_completed) {
     validate_fail("\"abc", &exp, LX_ERRNOENDQUOTE);
 }
 
-TEST(lexer, command_substitution_recognized) {
+void test_command_substitution_recognized(void) {
     da_tok exp = TOKS(
         WORD_SIMPLE("$(abc)", I(0), N(6)),
     );
@@ -783,7 +760,7 @@ TEST(lexer, command_substitution_recognized) {
     validate_ok("$(abc)", &exp);
 }
 
-TEST(lexer, command_substitution_after_word) {
+void test_command_substitution_after_word(void) {
     da_tok exp = TOKS(
         WORD_SIMPLE("echo", I(0), N(4)),
         WORD_SIMPLE("$(abc)", I(5), N(6)),
@@ -792,7 +769,7 @@ TEST(lexer, command_substitution_after_word) {
     validate_ok("echo $(abc)", &exp);
 }
 
-TEST(lexer, command_substitution_incomplete) {
+void test_command_substitution_incomplete(void) {
     da_tok exp = TOKS(
         WORD_SIMPLE("$(abc", I(0), N(5)),
     );
@@ -800,7 +777,7 @@ TEST(lexer, command_substitution_incomplete) {
     validate_fail("$(abc", &exp, LX_ERRMISSINGDLIM);
 }
 
-TEST(lexer, command_substitution_after_string) {
+void test_command_substitution_after_string(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(11),
             PART("foo", LX_Q_SINGLE, I(1), N(3)),
@@ -811,7 +788,7 @@ TEST(lexer, command_substitution_after_string) {
     validate_ok("'foo'$(bar)", &exp);
 }
 
-TEST(lexer, command_substitution_before_string) {
+void test_command_substitution_before_string(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(11),
             PART("$(bar)", LX_Q_NONE, I(0), N(6)),
@@ -822,7 +799,7 @@ TEST(lexer, command_substitution_before_string) {
     validate_ok("$(bar)'foo'", &exp);
 }
 
-TEST(lexer, command_substitution_after_command_substitution) {
+void test_command_substitution_after_command_substitution(void) {
     da_tok exp = TOKS(
         WORD_SIMPLE("$(foo)$(bar)", I(0), N(12)),
     );
@@ -830,7 +807,7 @@ TEST(lexer, command_substitution_after_command_substitution) {
     validate_ok("$(foo)$(bar)", &exp);
 }
 
-TEST(lexer, quoted_cmdsub_with_nested_quotes) {
+void test_quoted_cmdsub_with_nested_quotes(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(23),
             PART("foo", LX_Q_SINGLE, I(1), N(3)),
@@ -842,7 +819,7 @@ TEST(lexer, quoted_cmdsub_with_nested_quotes) {
     validate_ok("'foo'\"$(echo \"baz\")\"bee", &exp);
 }
 
-TEST(lexer, command_substitution_in_double_quotes) {
+void test_command_substitution_in_double_quotes(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(8),
             PART("$(abc)", LX_Q_DOUBLE, I(1), N(6)),
@@ -852,7 +829,7 @@ TEST(lexer, command_substitution_in_double_quotes) {
     validate_ok("\"$(abc)\"", &exp);
 }
 
-TEST(lexer, process_substitution_recognized) {
+void test_process_substitution_recognized(void) {
     da_tok exp = TOKS(
         WORD_SIMPLE("<(abc)", I(0), N(6)),
     );
@@ -860,7 +837,7 @@ TEST(lexer, process_substitution_recognized) {
     validate_ok("<(abc)", &exp);
 }
 
-TEST(lexer, process_substitution_after_word) {
+void test_process_substitution_after_word(void) {
     da_tok exp = TOKS(
         WORD_SIMPLE("echo", I(0), N(4)),
         WORD_SIMPLE("<(abc)", I(5), N(6)),
@@ -869,7 +846,7 @@ TEST(lexer, process_substitution_after_word) {
     validate_ok("echo <(abc)", &exp);
 }
 
-TEST(lexer, process_substitution_incomplete) {
+void test_process_substitution_incomplete(void) {
     da_tok exp = TOKS(
         WORD_SIMPLE("<(abc", I(0), N(5)),
     );
@@ -877,7 +854,7 @@ TEST(lexer, process_substitution_incomplete) {
     validate_fail("<(abc", &exp, LX_ERRMISSINGDLIM);
 }
 
-TEST(lexer, process_substitution_after_string) {
+void test_process_substitution_after_string(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(11),
             PART("foo", LX_Q_SINGLE, I(1), N(3)),
@@ -888,7 +865,7 @@ TEST(lexer, process_substitution_after_string) {
     validate_ok("'foo'<(bar)", &exp);
 }
 
-TEST(lexer, process_substitution_before_string) {
+void test_process_substitution_before_string(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(11),
             PART("<(bar)", LX_Q_NONE, I(0), N(6)),
@@ -899,7 +876,7 @@ TEST(lexer, process_substitution_before_string) {
     validate_ok("<(bar)'foo'", &exp);
 }
 
-TEST(lexer, process_substitution_after_process_substitution) {
+void test_process_substitution_after_process_substitution(void) {
     da_tok exp = TOKS(
         WORD_SIMPLE("<(foo)<(bar)", I(0), N(12)),
     );
@@ -907,7 +884,7 @@ TEST(lexer, process_substitution_after_process_substitution) {
     validate_ok("<(foo)<(bar)", &exp);
 }
 
-TEST(lexer, process_substitution_in_double_quotes) {
+void test_process_substitution_in_double_quotes(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(8),
             PART("<(abc)", LX_Q_DOUBLE, I(1), N(6)),
@@ -917,7 +894,7 @@ TEST(lexer, process_substitution_in_double_quotes) {
     validate_ok("\"<(abc)\"", &exp);
 }
 
-TEST(lexer, process_substitution_and_command_substitution) {
+void test_process_substitution_and_command_substitution(void) {
     da_tok exp = TOKS(
         WORD_SIMPLE("<(abc)$(def)", I(0), N(12)),
     );
@@ -925,7 +902,7 @@ TEST(lexer, process_substitution_and_command_substitution) {
     validate_ok("<(abc)$(def)", &exp);
 }
 
-TEST(lexer, semi_colon_operator) {
+void test_semi_colon_operator(void) {
     da_tok exp = TOKS(
         WORD_SIMPLE("a", I(0), N(1)),
         OP(LX_TOK_SEMI, I(1), N(1)),
@@ -940,7 +917,7 @@ TEST(lexer, semi_colon_operator) {
     validate_ok("a; b;&;>>;", &exp);
 }
 
-TEST(lexer, left_and_right_brace_operators) {
+void test_left_and_right_brace_operators(void) {
     da_tok exp = TOKS(
         OP(LX_TOK_LBRACE, I(0), N(1)),
         WORD_SIMPLE("a", I(1), N(1)),
@@ -956,7 +933,7 @@ TEST(lexer, left_and_right_brace_operators) {
     validate_ok("{a}{>{}>>}", &exp);
 }
 
-TEST(lexer, special_words_are_is_classified) {
+void test_special_words_are_is_classified(void) {
     da_tok exp = TOKS(
         SPEC_IF(I(0), N(2)),
         SPEC_WHILE(I(3), N(5)),
@@ -971,7 +948,7 @@ TEST(lexer, special_words_are_is_classified) {
     validate_ok("if while for else ! case switch in", &exp);
 }
 
-TEST(lexer, special_word_not_classified_if_multiple_parts) {
+void test_special_word_not_classified_if_multiple_parts(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(4),
             PART("i", LX_Q_NONE, I(0), N(1)),
@@ -982,7 +959,7 @@ TEST(lexer, special_word_not_classified_if_multiple_parts) {
     validate_ok("i'f'", &exp);
 }
 
-TEST(lexer, newline_ending_comment_is_preserved) {
+void test_newline_ending_comment_is_preserved(void) {
     da_tok exp = TOKS(
         OP(LX_TOK_PIPE, I(0), N(1)),
         OP(LX_TOK_NL,   I(11), N(1)),
@@ -992,7 +969,7 @@ TEST(lexer, newline_ending_comment_is_preserved) {
     validate_ok("| # comment\n|", &exp);
 }
 
-TEST(lexer, leading_and_trailing_newlines_are_preserved) {
+void test_leading_and_trailing_newlines_are_preserved(void) {
     da_tok exp = TOKS(
         OP(LX_TOK_NL,   I(0), N(1)),
         OP(LX_TOK_NL,   I(1), N(1)),
@@ -1004,7 +981,7 @@ TEST(lexer, leading_and_trailing_newlines_are_preserved) {
     validate_ok("\n\n|\n\n", &exp);
 }
 
-TEST(lexer, token_peeking) {
+void test_token_peeking(void) {
     lx_kind type;
 
     lx_lex l = lx_create("|&>>||", 6);
@@ -1040,88 +1017,90 @@ TEST(lexer, token_peeking) {
     TEST_ASSERT_EQUAL_INT(LX_TOK_EOF, type);
 }
 
-/************ Test runner ************/
 
-TEST_GROUP_RUNNER(lexer) {
+// not needed when using generate_test_runner.rb
+int main(void) {
     lx_init();
 
-    RUN_TEST_CASE(lexer, failure_cases);
-    RUN_TEST_CASE(lexer, all_operators);
-    RUN_TEST_CASE(lexer, shell_usage);
-    RUN_TEST_CASE(lexer, quotes_galore);
-    RUN_TEST_CASE(lexer, whitespace_only);
-    RUN_TEST_CASE(lexer, operator_single);
-    RUN_TEST_CASE(lexer, operator_multiple);
-    RUN_TEST_CASE(lexer, operator_before_word);
-    RUN_TEST_CASE(lexer, operator_before_space);
-    RUN_TEST_CASE(lexer, operator_after_space);
-    RUN_TEST_CASE(lexer, operator_two_char_op);
-    RUN_TEST_CASE(lexer, operator_two_char_op_before_word);
-    RUN_TEST_CASE(lexer, operator_two_char_op_after_word);
-    RUN_TEST_CASE(lexer, operator_two_char_op_before_op);
-    RUN_TEST_CASE(lexer, operator_two_char_op_after_op);
-    RUN_TEST_CASE(lexer, operator_two_char_op_before_whitespace);
-    RUN_TEST_CASE(lexer, operator_two_char_op_after_whitespace);
-    RUN_TEST_CASE(lexer, operator_left_and_right_paren);
-    RUN_TEST_CASE(lexer, word_single_letter);
-    RUN_TEST_CASE(lexer, word_multiple_letter);
-    RUN_TEST_CASE(lexer, word_before_operator);
-    RUN_TEST_CASE(lexer, word_before_space);
-    RUN_TEST_CASE(lexer, word_after_space);
-    RUN_TEST_CASE(lexer, backslash_after_backslash);
-    RUN_TEST_CASE(lexer, backslash_before_operator);
-    RUN_TEST_CASE(lexer, backslash_before_whitespace);
-    RUN_TEST_CASE(lexer, backslash_before_word);
-    RUN_TEST_CASE(lexer, double_quote_empty);
-    RUN_TEST_CASE(lexer, double_quote_word);
-    RUN_TEST_CASE(lexer, double_quote_operator);
-    RUN_TEST_CASE(lexer, double_quote_whitespace);
-    RUN_TEST_CASE(lexer, double_quote_escaped_quote);
-    RUN_TEST_CASE(lexer, single_quote_empty);
-    RUN_TEST_CASE(lexer, single_quote_word);
-    RUN_TEST_CASE(lexer, single_quote_operator);
-    RUN_TEST_CASE(lexer, single_quote_whitespace);
-    RUN_TEST_CASE(lexer, single_quote_backslash);
-    RUN_TEST_CASE(lexer, part_none_then_double);
-    RUN_TEST_CASE(lexer, part_double_then_none);
-    RUN_TEST_CASE(lexer, part_double_then_double);
-    RUN_TEST_CASE(lexer, part_none_then_single);
-    RUN_TEST_CASE(lexer, part_single_then_none);
-    RUN_TEST_CASE(lexer, part_single_then_single);
-    RUN_TEST_CASE(lexer, part_double_then_single);
-    RUN_TEST_CASE(lexer, part_single_then_double);
-    RUN_TEST_CASE(lexer, io_number_tokens_only_created_before_redirect);
-    RUN_TEST_CASE(lexer, io_number_that_overflows_integer);
-    RUN_TEST_CASE(lexer, signed_io_numbers_are_rejected);
-    RUN_TEST_CASE(lexer, redirect_in_with_arbitrary_io_numbers);
-    RUN_TEST_CASE(lexer, fd_duplication);
-    RUN_TEST_CASE(lexer, word_after_fd_duplication_token);
-    RUN_TEST_CASE(lexer, white_space_between_fd_out_and_io_number);
-    RUN_TEST_CASE(lexer, operator_token_spans_are_preserved);
-    RUN_TEST_CASE(lexer, word_token_span_is_preserved);
-    RUN_TEST_CASE(lexer, mixed_operators_and_tokens_span_preservation);
-    RUN_TEST_CASE(lexer, unfinished_parts_are_completed);
-    RUN_TEST_CASE(lexer, command_substitution_recognized);
-    RUN_TEST_CASE(lexer, command_substitution_after_word);
-    RUN_TEST_CASE(lexer, command_substitution_incomplete);
-    RUN_TEST_CASE(lexer, command_substitution_after_string);
-    RUN_TEST_CASE(lexer, command_substitution_before_string);
-    RUN_TEST_CASE(lexer, command_substitution_after_command_substitution);
-    RUN_TEST_CASE(lexer, quoted_cmdsub_with_nested_quotes);
-    RUN_TEST_CASE(lexer, command_substitution_in_double_quotes);
-    RUN_TEST_CASE(lexer, process_substitution_recognized);
-    RUN_TEST_CASE(lexer, process_substitution_after_word);
-    RUN_TEST_CASE(lexer, process_substitution_incomplete);
-    RUN_TEST_CASE(lexer, process_substitution_after_string);
-    RUN_TEST_CASE(lexer, process_substitution_before_string);
-    RUN_TEST_CASE(lexer, process_substitution_after_process_substitution);
-    RUN_TEST_CASE(lexer, process_substitution_in_double_quotes);
-    RUN_TEST_CASE(lexer, process_substitution_and_command_substitution);
-    RUN_TEST_CASE(lexer, semi_colon_operator);
-    RUN_TEST_CASE(lexer, left_and_right_brace_operators);
-    RUN_TEST_CASE(lexer, special_words_are_is_classified);
-    RUN_TEST_CASE(lexer, special_word_not_classified_if_multiple_parts);
-    RUN_TEST_CASE(lexer, newline_ending_comment_is_preserved);
-    RUN_TEST_CASE(lexer, leading_and_trailing_newlines_are_preserved);
-    RUN_TEST_CASE(lexer, token_peeking);
+    UNITY_BEGIN();
+    RUN_TEST(test_failure_cases);
+    RUN_TEST(test_all_operators);
+    RUN_TEST(test_shell_usage);
+    RUN_TEST(test_quotes_galore);
+    RUN_TEST(test_whitespace_only);
+    RUN_TEST(test_operator_single);
+    RUN_TEST(test_operator_multiple);
+    RUN_TEST(test_operator_before_word);
+    RUN_TEST(test_operator_before_space);
+    RUN_TEST(test_operator_after_space);
+    RUN_TEST(test_operator_two_char_op);
+    RUN_TEST(test_operator_two_char_op_before_word);
+    RUN_TEST(test_operator_two_char_op_after_word);
+    RUN_TEST(test_operator_two_char_op_before_op);
+    RUN_TEST(test_operator_two_char_op_after_op);
+    RUN_TEST(test_operator_two_char_op_before_whitespace);
+    RUN_TEST(test_operator_two_char_op_after_whitespace);
+    RUN_TEST(test_operator_left_and_right_paren);
+    RUN_TEST(test_word_single_letter);
+    RUN_TEST(test_word_multiple_letter);
+    RUN_TEST(test_word_before_operator);
+    RUN_TEST(test_word_before_space);
+    RUN_TEST(test_word_after_space);
+    RUN_TEST(test_backslash_after_backslash);
+    RUN_TEST(test_backslash_before_operator);
+    RUN_TEST(test_backslash_before_whitespace);
+    RUN_TEST(test_backslash_before_word);
+    RUN_TEST(test_double_quote_empty);
+    RUN_TEST(test_double_quote_word);
+    RUN_TEST(test_double_quote_operator);
+    RUN_TEST(test_double_quote_whitespace);
+    RUN_TEST(test_double_quote_escaped_quote);
+    RUN_TEST(test_single_quote_empty);
+    RUN_TEST(test_single_quote_word);
+    RUN_TEST(test_single_quote_operator);
+    RUN_TEST(test_single_quote_whitespace);
+    RUN_TEST(test_single_quote_backslash);
+    RUN_TEST(test_part_none_then_double);
+    RUN_TEST(test_part_double_then_none);
+    RUN_TEST(test_part_double_then_double);
+    RUN_TEST(test_part_none_then_single);
+    RUN_TEST(test_part_single_then_none);
+    RUN_TEST(test_part_single_then_single);
+    RUN_TEST(test_part_double_then_single);
+    RUN_TEST(test_part_single_then_double);
+    RUN_TEST(test_io_number_tokens_only_created_before_redirect);
+    RUN_TEST(test_io_number_that_overflows_integer);
+    RUN_TEST(test_signed_io_numbers_are_rejected);
+    RUN_TEST(test_redirect_in_with_arbitrary_io_numbers);
+    RUN_TEST(test_fd_duplication);
+    RUN_TEST(test_word_after_fd_duplication_token);
+    RUN_TEST(test_white_space_between_fd_out_and_io_number);
+    RUN_TEST(test_operator_token_spans_are_preserved);
+    RUN_TEST(test_word_token_span_is_preserved);
+    RUN_TEST(test_mixed_operators_and_tokens_span_preservation);
+    RUN_TEST(test_unfinished_parts_are_completed);
+    RUN_TEST(test_command_substitution_recognized);
+    RUN_TEST(test_command_substitution_after_word);
+    RUN_TEST(test_command_substitution_incomplete);
+    RUN_TEST(test_command_substitution_after_string);
+    RUN_TEST(test_command_substitution_before_string);
+    RUN_TEST(test_command_substitution_after_command_substitution);
+    RUN_TEST(test_quoted_cmdsub_with_nested_quotes);
+    RUN_TEST(test_command_substitution_in_double_quotes);
+    RUN_TEST(test_process_substitution_recognized);
+    RUN_TEST(test_process_substitution_after_word);
+    RUN_TEST(test_process_substitution_incomplete);
+    RUN_TEST(test_process_substitution_after_string);
+    RUN_TEST(test_process_substitution_before_string);
+    RUN_TEST(test_process_substitution_after_process_substitution);
+    RUN_TEST(test_process_substitution_in_double_quotes);
+    RUN_TEST(test_process_substitution_and_command_substitution);
+    RUN_TEST(test_semi_colon_operator);
+    RUN_TEST(test_left_and_right_brace_operators);
+    RUN_TEST(test_special_words_are_is_classified);
+    RUN_TEST(test_special_word_not_classified_if_multiple_parts);
+    RUN_TEST(test_newline_ending_comment_is_preserved);
+    RUN_TEST(test_leading_and_trailing_newlines_are_preserved);
+    RUN_TEST(test_token_peeking);
+    return UNITY_END();
 }

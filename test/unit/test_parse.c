@@ -1,13 +1,5 @@
-#include "unity_fixture.h"
+#include "unity.h"
 #include "parser.h"
-#include "parser.h"
-#include "lexer.h"
-#include "map.h"
-#include "state.h"
-
-TEST_GROUP(parser);
-
-/************ Shared utils ************/
 
 #define IO(num) num
 #define APPEND_ON  1
@@ -224,10 +216,11 @@ TEST_GROUP(parser);
         if (!add_alias_value) \
             TEST_FAIL_MESSAGE("strdup() failed"); \
         \
-        if (mp_str_add(&env.aliases, _alias, add_alias_value) == -1) \
+        if (mp_str_add(&aliases, _alias, add_alias_value) == -1) \
             TEST_FAIL_MESSAGE("mp_str_add() failed"); \
     } while (false)
 
+static map_t aliases;
 static bool alias_active = false;
 static ps_parse p;
 
@@ -476,7 +469,7 @@ static void validate_alias(const char *shell_cmd, ps_ast *exp) {
     ps_ast *asts[] = { exp };
 
     int rv = validate(shell_cmd, asts, 1,
-            (ps_opt){ .print_err = true, .alias = true }, false);
+            (ps_opt){ .print_err = true, .aliases = &aliases }, false);
 
     TEST_ASSERT_EQUAL_INT(0, rv);
     TEST_ASSERT_EQUAL_size_t(0, p.err_toks.size);
@@ -490,20 +483,24 @@ static void validate_fail(const char *shell_cmd) {
 
 /************ Fixture ************/
 
-TEST_SETUP(parser) {
+void setUp(void) {
     p = (ps_parse){0};
     alias_active = false;
-    mp_init(&env.aliases, 4096);
+    mp_init(&aliases, 4096);
 }
 
-TEST_TEAR_DOWN(parser) {
+void tearDown(void) {
     ps_free(&p);
-    mp_free(&env.aliases);
+    mp_free(&aliases);
 }
 
 /************ Tests ************/
 
-TEST(parser, general_fail_rejections) {
+void test_function_should_doBlahAndBlah(void) {
+    //test stuff
+}
+
+void test_general_fail_rejections(void) {
     validate_fail("a & b");
     validate_fail("echo hi >");
     validate_fail("cmd |");
@@ -512,7 +509,7 @@ TEST(parser, general_fail_rejections) {
     validate_fail("echo > |");
 }
 
-TEST(parser, bg_is_final_token_should_pass) {
+void test_bg_is_final_token_should_pass(void) {
     ps_ast exp = AST(CHAIN(I(0), N(3), ASYNC,
         NOIF(I(0), N(1),
             CMD_SIMPLE(I(0), N(1), "a")
@@ -522,7 +519,7 @@ TEST(parser, bg_is_final_token_should_pass) {
     validate_ok("a &", &exp);
 }
 
-TEST(parser, cmd_one_word) {
+void test_cmd_one_word(void) {
     ps_ast exp = AST(CHAIN(I(0), N(1), SYNC,
         NOIF(I(0), N(1),
             CMD_SIMPLE(I(0), N(1), "a")
@@ -532,7 +529,7 @@ TEST(parser, cmd_one_word) {
     validate_ok("a", &exp);
 }
 
-TEST(parser, cmd_two_word) {
+void test_cmd_two_word(void) {
     ps_ast exp = AST(CHAIN(I(0), N(3), SYNC,
         NOIF(I(0), N(3),
             CMD(I(0), N(3),
@@ -545,7 +542,7 @@ TEST(parser, cmd_two_word) {
     validate_ok("a b", &exp);
 }
 
-TEST(parser, cmd_many_word) {
+void test_cmd_many_word(void) {
     ps_ast exp = AST(CHAIN(I(0), N(27), SYNC,
         NOIF(I(0), N(27),
             CMD(I(0), N(27),
@@ -561,7 +558,7 @@ TEST(parser, cmd_many_word) {
     validate_ok("command arg1 arg2 arg3 arg4", &exp);
 }
 
-TEST(parser, two_cmd_pipeline) {
+void test_two_cmd_pipeline(void) {
     ps_ast exp = AST(CHAIN(I(0), N(5), SYNC,
         NOIF(I(0), N(5),
             CMD_SIMPLE(I(0), N(1), "a"),
@@ -572,7 +569,7 @@ TEST(parser, two_cmd_pipeline) {
     validate_ok("a | b", &exp);
 }
 
-TEST(parser, three_cmd_pipeline) {
+void test_three_cmd_pipeline(void) {
     ps_ast exp = AST(CHAIN(I(0), N(9), SYNC,
         NOIF(I(0), N(9),
             CMD_SIMPLE(I(0), N(1), "a"),
@@ -584,7 +581,7 @@ TEST(parser, three_cmd_pipeline) {
     validate_ok("a | b | c", &exp);
 }
 
-TEST(parser, two_pipeline_and_if) {
+void test_two_pipeline_and_if(void) {
     ps_ast exp = AST(CHAIN(I(0), N(6), SYNC,
         NOIF(I(0), N(1), CMD_SIMPLE(I(0), N(1), "a")),
         ANDIF(I(5), N(1), CMD_SIMPLE(I(5), N(1), "b"))
@@ -593,7 +590,7 @@ TEST(parser, two_pipeline_and_if) {
     validate_ok("a && b", &exp);
 }
 
-TEST(parser, two_pipeline_or_if) {
+void test_two_pipeline_or_if(void) {
     ps_ast exp = AST(CHAIN(I(0), N(6), SYNC,
         NOIF(I(0), N(1), CMD_SIMPLE(I(0), N(1), "a")),
         ORIF(I(5), N(1), CMD_SIMPLE(I(5), N(1), "b"))
@@ -602,7 +599,7 @@ TEST(parser, two_pipeline_or_if) {
     validate_ok("a || b", &exp);
 }
 
-TEST(parser, container_control_flow) {
+void test_container_control_flow(void) {
     ps_ast exp = AST(CHAIN(I(0), N(68), SYNC,
         NOIF(I(0), N(23),
             CMD(I(0), N(14),
@@ -630,7 +627,7 @@ TEST(parser, container_control_flow) {
             "lines in file.txt!\"", &exp);
 }
 
-TEST(parser, and_if_with_redirects) {
+void test_and_if_with_redirects(void) {
     ps_ast exp = AST(CHAIN(I(0), N(14), SYNC,
         NOIF(I(0), N(1), CMD_SIMPLE(I(0), N(1), "a")),
         ANDIF(I(5), N(9),
@@ -646,7 +643,7 @@ TEST(parser, and_if_with_redirects) {
     validate_ok("a && b >> file", &exp);
 }
 
-TEST(parser, or_if_then_and_if) {
+void test_or_if_then_and_if(void) {
     ps_ast exp = AST(CHAIN(I(0), N(11), SYNC,
         NOIF(I(0), N(1), CMD_SIMPLE(I(0), N(1), "a")),
         ORIF(I(5), N(1), CMD_SIMPLE(I(5), N(1), "b")),
@@ -656,7 +653,7 @@ TEST(parser, or_if_then_and_if) {
     validate_ok("a || b && c", &exp);
 }
 
-TEST(parser, redir_in) {
+void test_redir_in(void) {
     ps_ast exp = AST(CHAIN(I(0), N(15), SYNC,
         NOIF(I(0), N(15),
             CMD_R(I(0), N(15),
@@ -670,7 +667,7 @@ TEST(parser, redir_in) {
     validate_ok("cat < input.txt", &exp);
 }
 
-TEST(parser, redir_out) {
+void test_redir_out(void) {
     ps_ast exp = AST(CHAIN(I(0), N(13), SYNC,
         NOIF(I(0), N(13),
             CMD_R(I(0), N(13),
@@ -684,7 +681,7 @@ TEST(parser, redir_out) {
     validate_ok("ls > file.txt", &exp);
 }
 
-TEST(parser, redir_err) {
+void test_redir_err(void) {
     ps_ast exp = AST(CHAIN(I(0), N(24), SYNC,
         NOIF(I(0), N(24),
             CMD_R(I(0), N(24),
@@ -699,7 +696,7 @@ TEST(parser, redir_err) {
     validate_ok("solaar show 2> /dev/null", &exp);
 }
 
-TEST(parser, redir_append) {
+void test_redir_append(void) {
     ps_ast exp = AST(CHAIN(I(0), N(23), SYNC,
         NOIF(I(0), N(23),
             CMD_R(I(0), N(23),
@@ -714,7 +711,7 @@ TEST(parser, redir_append) {
     validate_ok("ping 1.1.1.1 >> log.txt", &exp);
 }
 
-TEST(parser, multiple_redirects) {
+void test_multiple_redirects(void) {
     ps_ast exp = AST(CHAIN(I(0), N(35), SYNC,
         NOIF(I(0), N(35),
             CMD_R(I(0), N(35),
@@ -734,12 +731,12 @@ TEST(parser, multiple_redirects) {
     validate_ok("syslog > output > output2 2> errors", &exp);
 }
 
-TEST(parser, subshell_fail_rejections) {
+void test_subshell_fail_rejections(void) {
     validate_fail("a > (b && c)");
     validate_fail("(a |)");
 }
 
-TEST(parser, subshell_simple_command) {
+void test_subshell_simple_command(void) {
     ps_ast subsh = AST(CHAIN(I(1), N(6), SYNC,
         NOIF(I(1), N(6),
             CMD(I(1), N(6), WORD_SIMPLE(I(1), N(4), "echo"),
@@ -754,7 +751,7 @@ TEST(parser, subshell_simple_command) {
     validate_ok("(echo x)", &exp);
 }
 
-TEST(parser, subshell_with_pipeline) {
+void test_subshell_with_pipeline(void) {
     ps_ast subsh = AST(CHAIN(I(1), N(5), SYNC,
         NOIF(I(1), N(5),
             CMD_SIMPLE(I(1), N(1), "a"),
@@ -769,7 +766,7 @@ TEST(parser, subshell_with_pipeline) {
     validate_ok("(a | b)", &exp);
 }
 
-TEST(parser, subshell_with_andors) {
+void test_subshell_with_andors(void) {
     ps_ast subsh = AST(CHAIN(I(1), N(6), SYNC,
         NOIF(I(1), N(1), CMD_SIMPLE(I(1), N(1), "a")),
         ANDIF(I(6), N(1), CMD_SIMPLE(I(6), N(1), "b"))
@@ -782,7 +779,7 @@ TEST(parser, subshell_with_andors) {
     validate_ok("(a && b)", &exp);
 }
 
-TEST(parser, subshell_in_end_of_pipeline) {
+void test_subshell_in_end_of_pipeline(void) {
     ps_ast subsh = AST(CHAIN(I(5), N(1), SYNC,
         NOIF(I(5), N(1), CMD_SIMPLE(I(5), N(1), "b"))
     ));
@@ -797,7 +794,7 @@ TEST(parser, subshell_in_end_of_pipeline) {
     validate_ok("a | (b)", &exp);
 }
 
-TEST(parser, subshell_in_beginning_of_pipeline) {
+void test_subshell_in_beginning_of_pipeline(void) {
     ps_ast subsh = AST(CHAIN(I(1), N(1), SYNC,
         NOIF(I(1), N(1), CMD_SIMPLE(I(1), N(1), "a"))
     ));
@@ -812,7 +809,7 @@ TEST(parser, subshell_in_beginning_of_pipeline) {
     validate_ok("(a) | b", &exp);
 }
 
-TEST(parser, subshell_in_end_of_andor) {
+void test_subshell_in_end_of_andor(void) {
     ps_ast subsh = AST(CHAIN(I(6), N(1), SYNC,
         NOIF(I(6), N(1), CMD_SIMPLE(I(6), N(1), "b"))
     ));
@@ -825,7 +822,7 @@ TEST(parser, subshell_in_end_of_andor) {
     validate_ok("a && (b)", &exp);
 }
 
-TEST(parser, subshell_in_beginning_of_andor) {
+void test_subshell_in_beginning_of_andor(void) {
     ps_ast subsh = AST(CHAIN(I(1), N(1), SYNC,
         NOIF(I(1), N(1), CMD_SIMPLE(I(1), N(1), "a"))
     ));
@@ -838,7 +835,7 @@ TEST(parser, subshell_in_beginning_of_andor) {
     validate_ok("(a) && b", &exp);
 }
 
-TEST(parser, subshell_with_complex_command) {
+void test_subshell_with_complex_command(void) {
     ps_ast subsh = AST(CHAIN(I(1), N(21), ASYNC,
         NOIF(I(1), N(1), CMD_SIMPLE(I(1), N(1), "a")),
         ANDIF(I(6), N(5),
@@ -861,7 +858,7 @@ TEST(parser, subshell_with_complex_command) {
     validate_ok("(a && b | c || d > e &)", &exp);
 }
 
-TEST(parser, subshell_within_a_subshell) {
+void test_subshell_within_a_subshell(void) {
     ps_ast inner = AST(CHAIN(I(2), N(1), SYNC,
         NOIF(I(2), N(1), CMD_SIMPLE(I(2), N(1), "a"))
     ));
@@ -877,7 +874,7 @@ TEST(parser, subshell_within_a_subshell) {
     validate_ok("((a))", &exp);
 }
 
-TEST(parser, subshell_within_a_pipeline_in_a_subshell) {
+void test_subshell_within_a_pipeline_in_a_subshell(void) {
     ps_ast exp = AST(CHAIN(I(0), N(9), SYNC,
         NOIF(I(0), N(9),
             SUBSH(I(0), N(9),
@@ -898,7 +895,7 @@ TEST(parser, subshell_within_a_pipeline_in_a_subshell) {
     validate_ok("((a) | b)", &exp);
 }
 
-TEST(parser, subshell_with_redirect) {
+void test_subshell_with_redirect(void) {
     ps_ast exp = AST(CHAIN(I(0), N(7), SYNC,
         NOIF(I(0), N(7),
             SUBSH_R(I(0), N(7),
@@ -918,7 +915,7 @@ TEST(parser, subshell_with_redirect) {
     validate_ok("(a) > b", &exp);
 }
 
-TEST(parser, subshell_with_multiple_redirects) {
+void test_subshell_with_multiple_redirects(void) {
     ps_ast exp = AST(CHAIN(I(0), N(17), SYNC,
         NOIF(I(0), N(17),
             SUBSH_R(I(0), N(17),
@@ -946,7 +943,7 @@ TEST(parser, subshell_with_multiple_redirects) {
     validate_ok("(a) > b 2> c >> d", &exp);
 }
 
-TEST(parser, subshell_with_alias_expansion) {
+void test_subshell_with_alias_expansion(void) {
     add_alias("p", "echo hello");
 
     ps_ast subsh = AST(CHAIN(I(0), N(10), SYNC,
@@ -965,7 +962,7 @@ TEST(parser, subshell_with_alias_expansion) {
     validate_alias("(p)", &exp);
 }
 
-TEST(parser, subshell_with_complex_alias_expansion) {
+void test_subshell_with_complex_alias_expansion(void) {
     add_alias("bar", "baboom");
 
     ps_ast subsh = AST(CHAIN(I(1), N(18), SYNC,
@@ -983,7 +980,7 @@ TEST(parser, subshell_with_complex_alias_expansion) {
     validate_alias("(foo | bar | bot)", &exp);
 }
 
-TEST(parser, subshell_with_quoted_alias_expansion) {
+void test_subshell_with_quoted_alias_expansion(void) {
     add_alias("foo", "\"boom\"");
 
     ps_ast subsh = AST(CHAIN(I(1), N(6), SYNC,
@@ -1000,7 +997,7 @@ TEST(parser, subshell_with_quoted_alias_expansion) {
     validate_alias("(foo) | bar", &exp);
 }
 
-TEST(parser, subshell_with_leading_white_space_alias) {
+void test_subshell_with_leading_white_space_alias(void) {
     add_alias("foo", "    boom");
 
     ps_ast subsh = AST(CHAIN(I(5), N(4), SYNC,
@@ -1017,7 +1014,7 @@ TEST(parser, subshell_with_leading_white_space_alias) {
     validate_alias("(foo) | bar", &exp);
 }
 
-TEST(parser, double_nested_subshell_leading_white_space) {
+void test_double_nested_subshell_leading_white_space(void) {
     add_alias("foo", "    boom");
 
     ps_ast subsh_second = AST(CHAIN(I(6), N(4), SYNC,
@@ -1038,7 +1035,7 @@ TEST(parser, double_nested_subshell_leading_white_space) {
     validate_alias("((foo)) | bar", &exp);
 }
 
-TEST(parser, alias_spans_are_reflected_in_ast) {
+void test_alias_spans_are_reflected_in_ast(void) {
     add_alias("bar", "baboom");
 
     ps_ast exp = AST(CHAIN(I(0), N(18), SYNC,
@@ -1052,7 +1049,7 @@ TEST(parser, alias_spans_are_reflected_in_ast) {
     validate_alias("foo | bar | bot", &exp);
 }
 
-TEST(parser, alias_simple_word) {
+void test_alias_simple_word(void) {
     add_alias("foo", "bar");
 
     ps_ast exp = AST(CHAIN(I(0), N(3), SYNC,
@@ -1062,7 +1059,7 @@ TEST(parser, alias_simple_word) {
     validate_alias("foo", &exp);
 }
 
-TEST(parser, alias_multiple_words) {
+void test_alias_multiple_words(void) {
     add_alias("foo", "bar bee boo");
 
     ps_ast exp = AST(CHAIN(I(0), N(11), SYNC,
@@ -1077,7 +1074,7 @@ TEST(parser, alias_multiple_words) {
     validate_alias("foo", &exp);
 }
 
-TEST(parser, alias_with_redirection) {
+void test_alias_with_redirection(void) {
     add_alias("foo", "bar > bee");
 
     ps_ast exp = AST(CHAIN(I(0), N(9), SYNC,
@@ -1096,7 +1093,7 @@ TEST(parser, alias_with_redirection) {
     validate_alias("foo", &exp);
 }
 
-TEST(parser, alias_with_multiple_redirections) {
+void test_alias_with_multiple_redirections(void) {
     add_alias("foo", "bar > bee 2> boo");
 
     ps_ast exp = AST(CHAIN(I(0), N(16), SYNC,
@@ -1116,7 +1113,7 @@ TEST(parser, alias_with_multiple_redirections) {
     validate_alias("foo", &exp);
 }
 
-TEST(parser, alias_with_pipeline) {
+void test_alias_with_pipeline(void) {
     add_alias("foo", "bar | bee");
 
     ps_ast exp = AST(CHAIN(I(0), N(9), SYNC,
@@ -1129,7 +1126,7 @@ TEST(parser, alias_with_pipeline) {
     validate_alias("foo", &exp);
 }
 
-TEST(parser, alias_with_andor) {
+void test_alias_with_andor(void) {
     add_alias("foo", "bar && bee");
 
     ps_ast exp = AST(CHAIN(I(0), N(10), SYNC,
@@ -1140,7 +1137,7 @@ TEST(parser, alias_with_andor) {
     validate_alias("foo", &exp);
 }
 
-TEST(parser, alias_that_expands_into_pipeline) {
+void test_alias_that_expands_into_pipeline(void) {
     add_alias("bar", "| bee");
 
     ps_ast exp = AST(CHAIN(I(0), N(7), SYNC,
@@ -1155,7 +1152,7 @@ TEST(parser, alias_that_expands_into_pipeline) {
     validate_alias("foo bar", &exp);
 }
 
-TEST(parser, alias_with_leading_white_space) {
+void test_alias_with_leading_white_space(void) {
     add_alias("foo", "    boom");
 
     ps_ast exp = AST(CHAIN(I(4), N(8), SYNC,
@@ -1169,7 +1166,7 @@ TEST(parser, alias_with_leading_white_space) {
     validate_alias("foo bar", &exp);
 }
 
-TEST(parser, append_mode_is_set) {
+void test_append_mode_is_set(void) {
     ps_ast exp = AST(CHAIN(I(0), N(17), SYNC,
         NOIF(I(0), N(17),
             CMD_R(I(0), N(17),
@@ -1190,7 +1187,7 @@ TEST(parser, append_mode_is_set) {
     validate_ok("echo x 123>> file", &exp);
 }
 
-TEST(parser, io_number_fail_rejections) {
+void test_io_number_fail_rejections(void) {
     validate_fail("echo 123>");
     validate_fail("echo 123>>");
     validate_fail("echo 123>> | next");
@@ -1198,7 +1195,7 @@ TEST(parser, io_number_fail_rejections) {
     validate_fail("echo 123>> >out");
 }
 
-TEST(parser, arbitrary_io_numbers) {
+void test_arbitrary_io_numbers(void) {
     ps_ast exp = AST(CHAIN(I(0), N(78), SYNC,
         NOIF(I(0), N(78),
             CMD_R(I(0), N(6),
@@ -1250,7 +1247,7 @@ TEST(parser, arbitrary_io_numbers) {
         &exp);
 }
 
-TEST(parser, multiple_arbitrary_io_number_redirects) {
+void test_multiple_arbitrary_io_number_redirects(void) {
     ps_ast exp = AST(CHAIN(I(0), N(32), SYNC,
         NOIF(I(0), N(32),
             CMD_R(I(0), N(32),
@@ -1280,7 +1277,7 @@ TEST(parser, multiple_arbitrary_io_number_redirects) {
     validate_ok("a 1> foo 2> 123 35>bar 1003>>log", &exp);
 }
 
-TEST(parser, io_number_not_consumed_when_white_space) {
+void test_io_number_not_consumed_when_white_space(void) {
     ps_ast exp = AST(CHAIN(I(0), N(10), SYNC,
         NOIF(I(0), N(10),
             CMD_R(I(0), N(10),
@@ -1301,7 +1298,7 @@ TEST(parser, io_number_not_consumed_when_white_space) {
     validate_ok("a 123 >foo", &exp);
 }
 
-TEST(parser, argument_after_redirect) {
+void test_argument_after_redirect(void) {
     ps_ast exp = AST(CHAIN(I(0), N(18), SYNC,
         NOIF(I(0), N(18),
             CMD_R(I(0), N(18),
@@ -1323,7 +1320,7 @@ TEST(parser, argument_after_redirect) {
 
 }
 
-TEST(parser, non_append_between_io_number_appends) {
+void test_non_append_between_io_number_appends(void) {
     ps_ast exp = AST(CHAIN(I(0), N(17), SYNC,
         NOIF(I(0), N(17),
             CMD_R(I(0), N(17),
@@ -1348,7 +1345,7 @@ TEST(parser, non_append_between_io_number_appends) {
     validate_ok("echo 3>>a >b 4>>c", &exp);
 }
 
-TEST(parser, io_numbers_inside_subshells) {
+void test_io_numbers_inside_subshells(void) {
     ps_ast exp = AST(CHAIN(I(0), N(15), SYNC,
         NOIF(I(0), N(15),
             SUBSH(I(0), N(15),
@@ -1372,7 +1369,7 @@ TEST(parser, io_numbers_inside_subshells) {
     validate_ok("(echo 123>>out)", &exp);
 }
 
-TEST(parser, io_number_redirect_subshell_output) {
+void test_io_number_redirect_subshell_output(void) {
     ps_ast exp = AST(CHAIN(I(0), N(15), SYNC,
         NOIF(I(0), N(15),
             SUBSH_R(I(0), N(15),
@@ -1392,7 +1389,7 @@ TEST(parser, io_number_redirect_subshell_output) {
     validate_ok("(echo) 123>>out", &exp);
 }
 
-TEST(parser, andor_connected_commands_after_io_number_redirect) {
+void test_andor_connected_commands_after_io_number_redirect(void) {
     ps_ast exp = AST(CHAIN(I(0), N(21), SYNC,
         NOIF(I(0), N(13),
             CMD_R(I(0), N(13),
@@ -1411,7 +1408,7 @@ TEST(parser, andor_connected_commands_after_io_number_redirect) {
     validate_ok("echo 123>>out && next", &exp);
 }
 
-TEST(parser, fd_duplication_fail_rejections) {
+void test_fd_duplication_fail_rejections(void) {
     validate_fail("echo 1>&");
     validate_fail("echo 1>&>");
     validate_fail("echo 1>&||");
@@ -1419,7 +1416,7 @@ TEST(parser, fd_duplication_fail_rejections) {
     validate_fail("echo 1>>&1");
 }
 
-TEST(parser, fd_duplication) {
+void test_fd_duplication(void) {
     ps_ast exp = AST(CHAIN(I(0), N(11), SYNC,
         NOIF(I(0), N(11),
             CMD_R(I(0), N(11),
@@ -1438,7 +1435,7 @@ TEST(parser, fd_duplication) {
     validate_ok("echo x 2>&1", &exp);
 }
 
-TEST(parser, multiple_fd_duplications) {
+void test_multiple_fd_duplications(void) {
     ps_ast exp = AST(CHAIN(I(0), N(23), SYNC,
         NOIF(I(0), N(23),
             CMD_R(I(0), N(23),
@@ -1461,7 +1458,7 @@ TEST(parser, multiple_fd_duplications) {
     validate_ok("echo x 1>&2 2>&1 999<&3", &exp);
 }
 
-TEST(parser, file_redirections_after_fd_duplication) {
+void test_file_redirections_after_fd_duplication(void) {
     ps_ast exp = AST(CHAIN(I(0), N(16), SYNC,
         NOIF(I(0), N(16),
             CMD_R(I(0), N(16),
@@ -1485,7 +1482,7 @@ TEST(parser, file_redirections_after_fd_duplication) {
     validate_ok("echo x 1>&2 >out", &exp);
 }
 
-TEST(parser, white_space_between_fd_target_and_ampersand) {
+void test_white_space_between_fd_target_and_ampersand(void) {
     ps_ast exp = AST(CHAIN(I(0), N(14), SYNC,
         NOIF(I(0), N(14),
             CMD_R(I(0), N(14),
@@ -1506,7 +1503,7 @@ TEST(parser, white_space_between_fd_target_and_ampersand) {
 
 /* lists */
 
-TEST(parser, two_chain_list) {
+void test_two_chain_list(void) {
     ps_ast exp = AST(
         CHAIN(I(0), N(1), SYNC,
             NOIF(I(0), N(1), CMD_SIMPLE(I(0), N(1), "a"))
@@ -1522,7 +1519,7 @@ TEST(parser, two_chain_list) {
     validate_list("a; b", (ps_ast*[]){ &exp, &exp2 }, 2);
 }
 
-TEST(parser, async_and_sync_chains) {
+void test_async_and_sync_chains(void) {
     ps_ast exp = AST(
         CHAIN(I(0), N(3), ASYNC,
             NOIF(I(0), N(1), CMD_SIMPLE(I(0), N(1), "a"))
@@ -1538,7 +1535,7 @@ TEST(parser, async_and_sync_chains) {
     validate_list("a &; b", (ps_ast*[]){ &exp, &exp2 }, 2);
 }
 
-TEST(parser, list_with_andor_chains) {
+void test_list_with_andor_chains(void) {
     ps_ast exp = AST(
         CHAIN(I(0), N(6), SYNC,
             NOIF(I(0), N(1), CMD_SIMPLE(I(0), N(1), "a")),
@@ -1556,7 +1553,7 @@ TEST(parser, list_with_andor_chains) {
     validate_list("a && b; c || d", (ps_ast*[]){ &exp, &exp2 }, 2);
 }
 
-TEST(parser, should_produce_no_err_toks_on_success) {
+void test_should_produce_no_err_toks_on_success(void) {
     ps_ast exp = AST(
         CHAIN(I(0), N(1), SYNC,
             NOIF(I(0), N(1), CMD_SIMPLE(I(0), N(1), "a"))
@@ -1566,7 +1563,7 @@ TEST(parser, should_produce_no_err_toks_on_success) {
     validate_ok("a", &exp);
 }
 
-TEST(parser, parsing_if_statement) {
+void test_parsing_if_statement(void) {
     ps_ast condition = AST(CHAIN(I(3), N(1), SYNC,
         NOIF(I(3), N(1), CMD_SIMPLE(I(3), N(1), "a"))
     ));
@@ -1585,7 +1582,7 @@ TEST(parser, parsing_if_statement) {
     validate_ok("if a { b }", &exp);
 }
 
-TEST(parser, parsing_if_else_statement) {
+void test_parsing_if_else_statement(void) {
     ps_ast condition = AST(CHAIN(I(3), N(1), SYNC,
         NOIF(I(3), N(1), CMD_SIMPLE(I(3), N(1), "a"))
     ));
@@ -1620,7 +1617,7 @@ TEST(parser, parsing_if_else_statement) {
 }
 
 
-TEST(parser, parsing_while_statement) {
+void test_parsing_while_statement(void) {
     ps_ast condition = AST(CHAIN(I(6), N(1), SYNC,
         NOIF(I(6), N(1), CMD_SIMPLE(I(6), N(1), "a"))
     ));
@@ -1638,7 +1635,7 @@ TEST(parser, parsing_while_statement) {
     validate_ok("while a { b }", &exp);
 }
 
-TEST(parser, parsing_for_statement) {
+void test_parsing_for_statement(void) {
     ps_ast body = AST(CHAIN(I(13), N(1), SYNC,
         NOIF(I(13), N(1), CMD_SIMPLE(I(13), N(1), "b"))
     ));
@@ -1658,7 +1655,7 @@ TEST(parser, parsing_for_statement) {
     validate_ok("for i in a { b }", &exp);
 }
 
-TEST(parser, parsing_function) {
+void test_parsing_function(void) {
     ps_ast body = AST(CHAIN(I(8), N(1), SYNC,
         NOIF(I(8), N(1), CMD_SIMPLE(I(8), N(1), "a"))
     ));
@@ -1672,7 +1669,7 @@ TEST(parser, parsing_function) {
     validate_ok("foo() { a }", &exp);
 }
 
-TEST(parser, parsing_brace_group) {
+void test_parsing_brace_group(void) {
     ps_ast bgroup = AST(CHAIN(I(2), N(6), SYNC,
         NOIF(I(2), N(6),
             CMD(I(2), N(6), WORD_SIMPLE(I(2), N(4), "echo"),
@@ -1687,7 +1684,7 @@ TEST(parser, parsing_brace_group) {
     validate_ok("{ echo x }", &exp);
 }
 
-TEST(parser, negated_pipeline) {
+void test_negated_pipeline(void) {
     ps_ast exp = AST(CHAIN(I(0), N(11), SYNC,
         NEGATED(I(0), N(11),
             CMD_SIMPLE(I(2), N(3), "foo"),
@@ -1698,7 +1695,7 @@ TEST(parser, negated_pipeline) {
     validate_ok("! foo | bar", &exp);
 }
 
-TEST(parser, multiple_pipeline_negations) {
+void test_multiple_pipeline_negations(void) {
     ps_ast exp = AST(CHAIN(I(0), N(9), SYNC,
         NEGATED(I(0), N(9),
             CMD_SIMPLE(I(6), N(3), "foo")
@@ -1708,7 +1705,7 @@ TEST(parser, multiple_pipeline_negations) {
     validate_ok("! ! ! foo", &exp);
 
     ps_free(&p);
-    mp_free(&env.aliases);
+    mp_free(&aliases);
 
     exp = AST(CHAIN(I(0), N(11), SYNC,
         NOIF(I(0), N(11),
@@ -1720,7 +1717,7 @@ TEST(parser, multiple_pipeline_negations) {
     validate_ok("! ! ! ! foo", &exp);
 }
 
-TEST(parser, parse_switch_statement) {
+void test_parse_switch_statement(void) {
     ps_ast case_body = AST(CHAIN(I(23), N(4), SYNC,
         NOIF(I(23), N(4), CMD_SIMPLE(I(23), N(4), "true"))
     ));
@@ -1737,7 +1734,7 @@ TEST(parser, parse_switch_statement) {
     validate_ok("switch foo { case bar; true }", &exp);
 }
 
-TEST(parser, parse_switch_statement_with_multiple_cases) {
+void test_parse_switch_statement_with_multiple_cases(void) {
     ps_ast case_body = AST(CHAIN(I(23), N(4), SYNC,
         NOIF(I(23), N(4), CMD_SIMPLE(I(23), N(4), "true"))
     ));
@@ -1759,91 +1756,95 @@ TEST(parser, parse_switch_statement_with_multiple_cases) {
     validate_ok("switch foo { case bar; true; case foo; false }", &exp);
 }
 
-/************ Test runner ************/
+int main(void) {
+    UNITY_BEGIN();
 
-TEST_GROUP_RUNNER(parser) {
-    RUN_TEST_CASE(parser, general_fail_rejections);
-    RUN_TEST_CASE(parser, bg_is_final_token_should_pass);
-    RUN_TEST_CASE(parser, cmd_one_word);
-    RUN_TEST_CASE(parser, cmd_two_word);
-    RUN_TEST_CASE(parser, cmd_many_word);
-    RUN_TEST_CASE(parser, two_cmd_pipeline);
-    RUN_TEST_CASE(parser, three_cmd_pipeline);
-    RUN_TEST_CASE(parser, two_pipeline_and_if);
-    RUN_TEST_CASE(parser, two_pipeline_or_if);
-    RUN_TEST_CASE(parser, container_control_flow);
-    RUN_TEST_CASE(parser, and_if_with_redirects);
-    RUN_TEST_CASE(parser, or_if_then_and_if);
-    RUN_TEST_CASE(parser, redir_in);
-    RUN_TEST_CASE(parser, redir_out);
-    RUN_TEST_CASE(parser, redir_err);
-    RUN_TEST_CASE(parser, redir_append);
-    RUN_TEST_CASE(parser, multiple_redirects);
+    lx_init();
+
+    RUN_TEST(test_general_fail_rejections);
+    RUN_TEST(test_bg_is_final_token_should_pass);
+    RUN_TEST(test_cmd_one_word);
+    RUN_TEST(test_cmd_two_word);
+    RUN_TEST(test_cmd_many_word);
+    RUN_TEST(test_two_cmd_pipeline);
+    RUN_TEST(test_three_cmd_pipeline);
+    RUN_TEST(test_two_pipeline_and_if);
+    RUN_TEST(test_two_pipeline_or_if);
+    RUN_TEST(test_container_control_flow);
+    RUN_TEST(test_and_if_with_redirects);
+    RUN_TEST(test_or_if_then_and_if);
+    RUN_TEST(test_redir_in);
+    RUN_TEST(test_redir_out);
+    RUN_TEST(test_redir_err);
+    RUN_TEST(test_redir_append);
+    RUN_TEST(test_multiple_redirects);
 
     /* subshell */
-    RUN_TEST_CASE(parser, subshell_fail_rejections);
-    RUN_TEST_CASE(parser, subshell_simple_command);
-    RUN_TEST_CASE(parser, subshell_with_pipeline);
-    RUN_TEST_CASE(parser, subshell_with_andors);
-    RUN_TEST_CASE(parser, subshell_in_end_of_pipeline);
-    RUN_TEST_CASE(parser, subshell_in_beginning_of_pipeline);
-    RUN_TEST_CASE(parser, subshell_in_end_of_andor);
-    RUN_TEST_CASE(parser, subshell_in_beginning_of_andor);
-    RUN_TEST_CASE(parser, subshell_with_complex_command);
-    RUN_TEST_CASE(parser, subshell_within_a_subshell);
-    RUN_TEST_CASE(parser, subshell_within_a_pipeline_in_a_subshell);
-    RUN_TEST_CASE(parser, subshell_with_redirect);
-    RUN_TEST_CASE(parser, subshell_with_multiple_redirects);
+    RUN_TEST(test_subshell_fail_rejections);
+    RUN_TEST(test_subshell_simple_command);
+    RUN_TEST(test_subshell_with_pipeline);
+    RUN_TEST(test_subshell_with_andors);
+    RUN_TEST(test_subshell_in_end_of_pipeline);
+    RUN_TEST(test_subshell_in_beginning_of_pipeline);
+    RUN_TEST(test_subshell_in_end_of_andor);
+    RUN_TEST(test_subshell_in_beginning_of_andor);
+    RUN_TEST(test_subshell_with_complex_command);
+    RUN_TEST(test_subshell_within_a_subshell);
+    RUN_TEST(test_subshell_within_a_pipeline_in_a_subshell);
+    RUN_TEST(test_subshell_with_redirect);
+    RUN_TEST(test_subshell_with_multiple_redirects);
 
     /* alias expansion */
-    RUN_TEST_CASE(parser, subshell_with_alias_expansion);
-    RUN_TEST_CASE(parser, subshell_with_complex_alias_expansion);
-    RUN_TEST_CASE(parser, subshell_with_quoted_alias_expansion);
-    RUN_TEST_CASE(parser, subshell_with_leading_white_space_alias);
-    RUN_TEST_CASE(parser, double_nested_subshell_leading_white_space);
-    RUN_TEST_CASE(parser, alias_spans_are_reflected_in_ast);
-    RUN_TEST_CASE(parser, alias_simple_word);
-    RUN_TEST_CASE(parser, alias_multiple_words);
-    RUN_TEST_CASE(parser, alias_with_redirection);
-    RUN_TEST_CASE(parser, alias_with_multiple_redirections);
-    RUN_TEST_CASE(parser, alias_with_pipeline);
-    RUN_TEST_CASE(parser, alias_with_andor);
-    RUN_TEST_CASE(parser, alias_that_expands_into_pipeline);
-    RUN_TEST_CASE(parser, alias_with_leading_white_space);
+    RUN_TEST(test_subshell_with_alias_expansion);
+    RUN_TEST(test_subshell_with_complex_alias_expansion);
+    RUN_TEST(test_subshell_with_quoted_alias_expansion);
+    RUN_TEST(test_subshell_with_leading_white_space_alias);
+    RUN_TEST(test_double_nested_subshell_leading_white_space);
+    RUN_TEST(test_alias_spans_are_reflected_in_ast);
+    RUN_TEST(test_alias_simple_word);
+    RUN_TEST(test_alias_multiple_words);
+    RUN_TEST(test_alias_with_redirection);
+    RUN_TEST(test_alias_with_multiple_redirections);
+    RUN_TEST(test_alias_with_pipeline);
+    RUN_TEST(test_alias_with_andor);
+    RUN_TEST(test_alias_that_expands_into_pipeline);
+    RUN_TEST(test_alias_with_leading_white_space);
 
     /* variable io numbers */
-    RUN_TEST_CASE(parser, io_number_fail_rejections);
-    RUN_TEST_CASE(parser, append_mode_is_set);
-    RUN_TEST_CASE(parser, arbitrary_io_numbers);
-    RUN_TEST_CASE(parser, multiple_arbitrary_io_number_redirects);
-    RUN_TEST_CASE(parser, io_number_not_consumed_when_white_space);
-    RUN_TEST_CASE(parser, argument_after_redirect);
-    RUN_TEST_CASE(parser, non_append_between_io_number_appends);
-    RUN_TEST_CASE(parser, io_numbers_inside_subshells);
-    RUN_TEST_CASE(parser, io_number_redirect_subshell_output);
-    RUN_TEST_CASE(parser, andor_connected_commands_after_io_number_redirect);
+    RUN_TEST(test_io_number_fail_rejections);
+    RUN_TEST(test_append_mode_is_set);
+    RUN_TEST(test_arbitrary_io_numbers);
+    RUN_TEST(test_multiple_arbitrary_io_number_redirects);
+    RUN_TEST(test_io_number_not_consumed_when_white_space);
+    RUN_TEST(test_argument_after_redirect);
+    RUN_TEST(test_non_append_between_io_number_appends);
+    RUN_TEST(test_io_numbers_inside_subshells);
+    RUN_TEST(test_io_number_redirect_subshell_output);
+    RUN_TEST(test_andor_connected_commands_after_io_number_redirect);
 
     /* file descriptor duplication */
-    RUN_TEST_CASE(parser, fd_duplication_fail_rejections);
-    RUN_TEST_CASE(parser, fd_duplication);
-    RUN_TEST_CASE(parser, multiple_fd_duplications);
-    RUN_TEST_CASE(parser, file_redirections_after_fd_duplication);
-    RUN_TEST_CASE(parser, white_space_between_fd_target_and_ampersand);
+    RUN_TEST(test_fd_duplication_fail_rejections);
+    RUN_TEST(test_fd_duplication);
+    RUN_TEST(test_multiple_fd_duplications);
+    RUN_TEST(test_file_redirections_after_fd_duplication);
+    RUN_TEST(test_white_space_between_fd_target_and_ampersand);
 
     /* lists */
-    RUN_TEST_CASE(parser, two_chain_list);
-    RUN_TEST_CASE(parser, async_and_sync_chains);
-    RUN_TEST_CASE(parser, list_with_andor_chains);
+    RUN_TEST(test_two_chain_list);
+    RUN_TEST(test_async_and_sync_chains);
+    RUN_TEST(test_list_with_andor_chains);
 
-    RUN_TEST_CASE(parser, should_produce_no_err_toks_on_success);
-    RUN_TEST_CASE(parser, parsing_if_statement);
-    RUN_TEST_CASE(parser, parsing_if_else_statement);
-    RUN_TEST_CASE(parser, parsing_while_statement);
-    RUN_TEST_CASE(parser, parsing_for_statement);
-    RUN_TEST_CASE(parser, parsing_brace_group);
-    RUN_TEST_CASE(parser, negated_pipeline);
-    RUN_TEST_CASE(parser, multiple_pipeline_negations);
-    RUN_TEST_CASE(parser, parse_switch_statement);
-    RUN_TEST_CASE(parser, parse_switch_statement_with_multiple_cases);
-    RUN_TEST_CASE(parser, parsing_function);
+    RUN_TEST(test_should_produce_no_err_toks_on_success);
+    RUN_TEST(test_parsing_if_statement);
+    RUN_TEST(test_parsing_if_else_statement);
+    RUN_TEST(test_parsing_while_statement);
+    RUN_TEST(test_parsing_for_statement);
+    RUN_TEST(test_parsing_brace_group);
+    RUN_TEST(test_negated_pipeline);
+    RUN_TEST(test_multiple_pipeline_negations);
+    RUN_TEST(test_parse_switch_statement);
+    RUN_TEST(test_parse_switch_statement_with_multiple_cases);
+    RUN_TEST(test_parsing_function);
+
+    return UNITY_END();
 }
