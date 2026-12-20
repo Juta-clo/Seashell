@@ -61,22 +61,20 @@
         .target = _target, \
     })
 
-#define CMD_R(_i, _n, _words, _redirs) \
+#define CMD_R(_i, _words, _redirs) \
     ((ps_cmd){ \
         .i = _i, \
-        .n = _n, \
         .kind = PS_CMD_SIMPLE, \
         .simple.words = _words, \
         .redirs = _redirs \
      })
 
-#define CMD(_i, _n, ...) \
-    CMD_R(_i, _n, WORDS(__VA_ARGS__), NO_REDIRS)
+#define CMD(_i, ...) \
+    CMD_R(_i, WORDS(__VA_ARGS__), NO_REDIRS)
 
-#define CMD_FUNC(_i, _n, _name, _body, ...) \
+#define CMD_FUNC(_i, _name, _body, ...) \
     ((ps_cmd){ \
         .i = _i, \
-        .n = _n, \
         .kind = PS_CMD_FUNC, \
         .func = (ps_func){ \
             .name = _name, \
@@ -85,10 +83,9 @@
         .redirs = (REDIRS(__VA_ARGS__)), \
     })
 
-#define CMD_FOR(_i, _n, _ind, _vals, _body, ...) \
+#define CMD_FOR(_i, _ind, _vals, _body, ...) \
     ((ps_cmd){ \
         .i = _i, \
-        .n = _n, \
         .kind = PS_CMD_FOR, \
         .for_st = (ps_for){ \
             .ind = _ind, \
@@ -104,10 +101,9 @@
         .patterns = WORDS(__VA_ARGS__), \
     })
 
-#define CMD_SWITCH(_i, _n, _expr, ...) \
+#define CMD_SWITCH(_i, _expr, ...) \
     ((ps_cmd) { \
         .i = _i, \
-        .n = _n, \
         .kind = PS_CMD_SWITCH, \
         .switch_st = (ps_switch){ \
             .expr = _expr, \
@@ -128,81 +124,77 @@
         .body = _body, \
     })
 
-#define CMD_IF(_i, _n, _parts, ...) \
+#define CMD_IF(_i, _parts, ...) \
     ((ps_cmd){ \
         .i = _i, \
-        .n = _n, \
         .kind = PS_CMD_IF, \
         .if_st = (ps_if){ .parts = _parts }, \
         .redirs = (REDIRS(__VA_ARGS__)), \
     })
 
-#define CMD_WHILE(_i, _n, _cond, _body, ...) \
+#define CMD_WHILE(_i, _cond, _body, ...) \
     ((ps_cmd){ \
         .i = _i, \
-        .n = _n, \
         .kind = PS_CMD_WHILE, \
         .while_st = (ps_while){ .cond = _cond, .body = _body }, \
         .redirs = (REDIRS(__VA_ARGS__)), \
     })
 
 #define CMD_SIMPLE(_i, _n, _word) \
-    CMD_R(_i, _n, WORDS(WORD_SIMPLE(_i, _n, _word)), NO_REDIRS)
+    CMD_R(_i, WORDS(WORD_SIMPLE(_i, _n, _word)), NO_REDIRS)
 
-#define SUBSH_R(_i, _n, _ast, ...) \
+#define SUBSH_R(_i, _ast, ...) \
     ((ps_cmd){ \
         .i = _i, \
-        .n = _n, \
         .kind = PS_CMD_SUBSH, \
         .subsh = (_ast), \
         .redirs = (__VA_ARGS__), \
     })
 
-#define SUBSH(_i, _n, _ast) \
-    SUBSH_R(_i, _n, _ast, NO_REDIRS)
+#define SUBSH(_i, _ast) \
+    SUBSH_R(_i, _ast, NO_REDIRS)
 
-#define BGROUP(_i, _n, _ast, ...) \
+#define BGROUP(_i, _ast, ...) \
     ((ps_cmd){ \
         .i = _i, \
-        .n = _n, \
         .kind = PS_CMD_BGROUP, \
         .subsh = (_ast), \
         .redirs = (REDIRS(__VA_ARGS__)), \
     })
 
-#define PIPELINE(_i, _n, _negated, ...) \
+#define PIPELINE(_i, _negated, ...) \
     ((ps_pline){ \
-        .i = _i, .n = _n, .negated = _negated, \
+        .i = _i, .negated = _negated, \
         .cmds = CMDS(__VA_ARGS__) \
     })
 
-#define NEGATED(_i, _n, ...) \
+#define NEGATED(_i, ...) \
     ((ps_andor){ \
-        .i = _i, .n = _n, \
-        .pline = PIPELINE(_i, _n, true, __VA_ARGS__), .op = PS_NO_IF \
+        .i = _i, \
+        .pline = PIPELINE(_i, true, __VA_ARGS__), .op = PS_NO_IF \
     })
 
-#define NOIF(_i, _n, ...) \
+#define NOIF(_i, ...) \
     ((ps_andor){ \
-        .i = _i, .n = _n, \
-        .pline = PIPELINE(_i, _n, false, __VA_ARGS__), .op = PS_NO_IF \
+        .i = _i, \
+        .pline = PIPELINE(_i, false, __VA_ARGS__), .op = PS_NO_IF \
     })
 
-#define ANDIF(_i, _n, ...) \
+#define ANDIF(_i, ...) \
     ((ps_andor){ \
-        .i = _i, .n = _n, \
-        .pline = PIPELINE(_i, _n, false, __VA_ARGS__), .op = PS_AND_IF \
+        .i = _i, \
+        .pline = PIPELINE(_i, false, __VA_ARGS__), .op = PS_AND_IF \
     })
 
-#define ORIF(_i, _n, ...) \
+#define ORIF(_i, ...) \
     ((ps_andor){ \
-        .i = _i, .n = _n, \
-        .pline = PIPELINE(_i, _n, false, __VA_ARGS__), .op = PS_OR_IF \
+        .i = _i, \
+        .pline = PIPELINE(_i, false, __VA_ARGS__), .op = PS_OR_IF \
     })
 
-#define CHAIN(_i, _n, _bg, ...) \
+#define CHAIN(_i, _bg, ...) \
     ((ps_chain){ \
-        .i = _i, .n = _n, .bg = _bg, \
+        .i = _i, .bg = _bg, \
         .andors = ANDORS(__VA_ARGS__) \
     })
 
@@ -211,7 +203,6 @@
 
 #define add_alias(_alias, _value) \
     do { \
-        alias_active = true; \
         char *add_alias_value = strdup(_value); \
         if (!add_alias_value) \
             TEST_FAIL_MESSAGE("strdup() failed"); \
@@ -220,16 +211,13 @@
     } while (false)
 
 static map_t aliases;
-static bool alias_active = false;
 static ps_parse p;
 
 static void validate_ast(const ps_ast *exp, const ps_ast *act);
 
 static void validate_segment(const ps_segment *exp, const ps_segment *act) {
-    if (!alias_active) {
-        TEST_ASSERT_EQUAL_INT(exp->i, act->i);
-        TEST_ASSERT_EQUAL_INT(exp->n, act->n);
-    }
+    TEST_ASSERT_EQUAL_INT(exp->i, act->i);
+    TEST_ASSERT_EQUAL_INT(exp->n, act->n);
     TEST_ASSERT_EQUAL_STRING(exp->raw, act->raw);
     TEST_ASSERT_EQUAL(exp->quote, act->quote);
 }
@@ -245,10 +233,8 @@ static void validate_segments(const da_segment *exp, const da_segment *act) {
 }
 
 static void validate_word(const ps_word *exp, const ps_word *act) {
-    if (!alias_active) {
-        TEST_ASSERT_EQUAL_INT(exp->i, act->i);
-        TEST_ASSERT_EQUAL_INT(exp->n, act->n);
-    }
+    TEST_ASSERT_EQUAL_INT(exp->i, act->i);
+    TEST_ASSERT_EQUAL_INT(exp->n, act->n);
 
     validate_segments(&exp->segments, &act->segments);
 }
@@ -314,11 +300,7 @@ static void validate_cases(const da_case *exp, const da_case *act) {
 }
 
 static void validate_cmd(const ps_cmd *exp, const ps_cmd *act) {
-    if (!alias_active) {
-        TEST_ASSERT_EQUAL_INT(exp->i, act->i);
-        TEST_ASSERT_EQUAL_INT(exp->n, act->n);
-    }
-
+    TEST_ASSERT_EQUAL_INT(exp->i, act->i);
     validate_redirs(&exp->redirs, &act->redirs);
 
     if (exp->kind == PS_CMD_SIMPLE) {
@@ -366,21 +348,14 @@ static void validate_cmds(const da_cmd *exp, const da_cmd *act) {
 }
 
 static void validate_pipeline(const ps_pline *exp, const ps_pline *act) {
-    if (!alias_active) {
-        TEST_ASSERT_EQUAL_INT(exp->i, act->i);
-        TEST_ASSERT_EQUAL_INT(exp->n, act->n);
-    }
+    TEST_ASSERT_EQUAL_INT(exp->i, act->i);
     TEST_ASSERT_EQUAL_INT(exp->negated, act->negated);
 
     validate_cmds(&exp->cmds, &act->cmds);
 }
 
 static void validate_andor(const ps_andor *exp, const ps_andor *act) {
-    if (!alias_active) {
-        TEST_ASSERT_EQUAL_INT(exp->i, act->i);
-        TEST_ASSERT_EQUAL_INT(exp->n, act->n);
-    }
-
+    TEST_ASSERT_EQUAL_INT(exp->i, act->i);
     TEST_ASSERT_EQUAL(exp->op, act->op);
     validate_pipeline(&exp->pline, &act->pline);
 }
@@ -396,10 +371,7 @@ static void validate_andors(const da_andor *exp, const da_andor *act) {
 }
 
 static void validate_chain(const ps_chain *exp, const ps_chain *act) {
-    if (!alias_active) {
-        TEST_ASSERT_EQUAL_INT(exp->i, act->i);
-        TEST_ASSERT_EQUAL_INT(exp->n, act->n);
-    }
+    TEST_ASSERT_EQUAL_INT(exp->i, act->i);
     TEST_ASSERT_EQUAL_INT(exp->bg, act->bg);
     validate_andors(&exp->andors, &act->andors);
 }
@@ -484,7 +456,6 @@ static void validate_fail(const char *shell_cmd) {
 
 void setUp(void) {
     p = (ps_parse){0};
-    alias_active = false;
     aliases = (map_t){0};
 }
 
@@ -505,8 +476,8 @@ void test_general_fail_rejections(void) {
 }
 
 void test_bg_is_final_token_should_pass(void) {
-    ps_ast exp = AST(CHAIN(I(0), N(3), ASYNC,
-        NOIF(I(0), N(1),
+    ps_ast exp = AST(CHAIN(I(0), ASYNC,
+        NOIF(I(0),
             CMD_SIMPLE(I(0), N(1), "a")
         )
     ));
@@ -515,8 +486,8 @@ void test_bg_is_final_token_should_pass(void) {
 }
 
 void test_cmd_one_word(void) {
-    ps_ast exp = AST(CHAIN(I(0), N(1), SYNC,
-        NOIF(I(0), N(1),
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
             CMD_SIMPLE(I(0), N(1), "a")
         )
     ));
@@ -525,9 +496,9 @@ void test_cmd_one_word(void) {
 }
 
 void test_cmd_two_word(void) {
-    ps_ast exp = AST(CHAIN(I(0), N(3), SYNC,
-        NOIF(I(0), N(3),
-            CMD(I(0), N(3),
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
+            CMD(I(0),
                 WORD_SIMPLE(I(0), N(1), "a"),
                 WORD_SIMPLE(I(2), N(1), "b")
             )
@@ -538,9 +509,9 @@ void test_cmd_two_word(void) {
 }
 
 void test_cmd_many_word(void) {
-    ps_ast exp = AST(CHAIN(I(0), N(27), SYNC,
-        NOIF(I(0), N(27),
-            CMD(I(0), N(27),
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
+            CMD(I(0),
                 WORD_SIMPLE(I(0), N(7), "command"),
                 WORD_SIMPLE(I(8), N(4), "arg1"),
                 WORD_SIMPLE(I(13), N(4), "arg2"),
@@ -554,8 +525,8 @@ void test_cmd_many_word(void) {
 }
 
 void test_two_cmd_pipeline(void) {
-    ps_ast exp = AST(CHAIN(I(0), N(5), SYNC,
-        NOIF(I(0), N(5),
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
             CMD_SIMPLE(I(0), N(1), "a"),
             CMD_SIMPLE(I(4), N(1), "b")
         )
@@ -565,8 +536,8 @@ void test_two_cmd_pipeline(void) {
 }
 
 void test_three_cmd_pipeline(void) {
-    ps_ast exp = AST(CHAIN(I(0), N(9), SYNC,
-        NOIF(I(0), N(9),
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
             CMD_SIMPLE(I(0), N(1), "a"),
             CMD_SIMPLE(I(4), N(1), "b"),
             CMD_SIMPLE(I(8), N(1), "c"),
@@ -577,36 +548,36 @@ void test_three_cmd_pipeline(void) {
 }
 
 void test_two_pipeline_and_if(void) {
-    ps_ast exp = AST(CHAIN(I(0), N(6), SYNC,
-        NOIF(I(0), N(1), CMD_SIMPLE(I(0), N(1), "a")),
-        ANDIF(I(5), N(1), CMD_SIMPLE(I(5), N(1), "b"))
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0), CMD_SIMPLE(I(0), N(1), "a")),
+        ANDIF(I(5), CMD_SIMPLE(I(5), N(1), "b"))
     ));
 
     validate_ok("a && b", &exp);
 }
 
 void test_two_pipeline_or_if(void) {
-    ps_ast exp = AST(CHAIN(I(0), N(6), SYNC,
-        NOIF(I(0), N(1), CMD_SIMPLE(I(0), N(1), "a")),
-        ORIF(I(5), N(1), CMD_SIMPLE(I(5), N(1), "b"))
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0), CMD_SIMPLE(I(0), N(1), "a")),
+        ORIF(I(5), CMD_SIMPLE(I(5), N(1), "b"))
     ));
 
     validate_ok("a || b", &exp);
 }
 
 void test_container_control_flow(void) {
-    ps_ast exp = AST(CHAIN(I(0), N(68), SYNC,
-        NOIF(I(0), N(23),
-            CMD(I(0), N(14),
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
+            CMD(I(0),
                 WORD_SIMPLE(I(0), N(2), "wc"),
                 WORD_SIMPLE(I(3), N(2), "-l"),
                 WORD_SIMPLE(I(6), N(8), "file.txt")
             ),
-            CMD(I(17), N(6), WORD_SIMPLE(I(17), N(4), "grep"),
+            CMD(I(17), WORD_SIMPLE(I(17), N(4), "grep"),
                 WORD_SIMPLE(I(22), N(1), "3"))
         ),
-        ANDIF(I(27), N(41),
-            CMD(I(27), N(41),
+        ANDIF(I(27),
+            CMD(I(27),
                 WORD_SIMPLE(I(27), N(4), "echo"),
                 WORD(I(32), N(36),
                     SEGMENTS(
@@ -623,10 +594,10 @@ void test_container_control_flow(void) {
 }
 
 void test_and_if_with_redirects(void) {
-    ps_ast exp = AST(CHAIN(I(0), N(14), SYNC,
-        NOIF(I(0), N(1), CMD_SIMPLE(I(0), N(1), "a")),
-        ANDIF(I(5), N(9),
-            CMD_R(I(5), N(9),
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0), CMD_SIMPLE(I(0), N(1), "a")),
+        ANDIF(I(5),
+            CMD_R(I(5),
                 WORDS(WORD_SIMPLE(I(5), N(1), "b")),
                 REDIRS(REDIR(
                     WORD_SIMPLE(I(10), N(4), "file"), IO(1), APPEND_ON, RDR_OUT
@@ -639,19 +610,19 @@ void test_and_if_with_redirects(void) {
 }
 
 void test_or_if_then_and_if(void) {
-    ps_ast exp = AST(CHAIN(I(0), N(11), SYNC,
-        NOIF(I(0), N(1), CMD_SIMPLE(I(0), N(1), "a")),
-        ORIF(I(5), N(1), CMD_SIMPLE(I(5), N(1), "b")),
-        ANDIF(I(10), N(1), CMD_SIMPLE(I(10), N(1), "c"))
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0), CMD_SIMPLE(I(0), N(1), "a")),
+        ORIF(I(5), CMD_SIMPLE(I(5), N(1), "b")),
+        ANDIF(I(10), CMD_SIMPLE(I(10), N(1), "c"))
     ));
 
     validate_ok("a || b && c", &exp);
 }
 
 void test_redir_in(void) {
-    ps_ast exp = AST(CHAIN(I(0), N(15), SYNC,
-        NOIF(I(0), N(15),
-            CMD_R(I(0), N(15),
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
+            CMD_R(I(0),
                 WORDS(WORD_SIMPLE(I(0), N(3), "cat")),
                 REDIRS(REDIR(WORD_SIMPLE(I(6), N(9), "input.txt"), IO(0),
                         APPEND_OFF, RDR_IN))
@@ -663,9 +634,9 @@ void test_redir_in(void) {
 }
 
 void test_redir_out(void) {
-    ps_ast exp = AST(CHAIN(I(0), N(13), SYNC,
-        NOIF(I(0), N(13),
-            CMD_R(I(0), N(13),
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
+            CMD_R(I(0),
                 WORDS(WORD_SIMPLE(I(0), N(2), "ls")),
                 REDIRS(REDIR(WORD_SIMPLE(I(5), N(8), "file.txt"), IO(1),
                         APPEND_OFF, RDR_OUT))
@@ -677,9 +648,9 @@ void test_redir_out(void) {
 }
 
 void test_redir_err(void) {
-    ps_ast exp = AST(CHAIN(I(0), N(24), SYNC,
-        NOIF(I(0), N(24),
-            CMD_R(I(0), N(24),
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
+            CMD_R(I(0),
                 WORDS(WORD_SIMPLE(I(0), N(6), "solaar"),
                     WORD_SIMPLE(I(7), N(4), "show")),
                 REDIRS(REDIR(WORD_SIMPLE(I(15), N(9), "/dev/null"), IO(2),
@@ -692,9 +663,9 @@ void test_redir_err(void) {
 }
 
 void test_redir_append(void) {
-    ps_ast exp = AST(CHAIN(I(0), N(23), SYNC,
-        NOIF(I(0), N(23),
-            CMD_R(I(0), N(23),
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
+            CMD_R(I(0),
                 WORDS(WORD_SIMPLE(I(0), N(4), "ping"),
                     WORD_SIMPLE(I(5), N(7), "1.1.1.1")),
                 REDIRS(REDIR(WORD_SIMPLE(I(16), N(7), "log.txt"), IO(1),
@@ -707,9 +678,9 @@ void test_redir_append(void) {
 }
 
 void test_multiple_redirects(void) {
-    ps_ast exp = AST(CHAIN(I(0), N(35), SYNC,
-        NOIF(I(0), N(35),
-            CMD_R(I(0), N(35),
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
+            CMD_R(I(0),
                 WORDS(WORD_SIMPLE(I(0), N(6), "syslog")),
                 REDIRS(
                     REDIR(WORD_SIMPLE(I(9), N(6), "output"), IO(1),
@@ -732,57 +703,57 @@ void test_subshell_fail_rejections(void) {
 }
 
 void test_subshell_simple_command(void) {
-    ps_ast subsh = AST(CHAIN(I(1), N(6), SYNC,
-        NOIF(I(1), N(6),
-            CMD(I(1), N(6), WORD_SIMPLE(I(1), N(4), "echo"),
+    ps_ast subsh = AST(CHAIN(I(1), SYNC,
+        NOIF(I(1),
+            CMD(I(1), WORD_SIMPLE(I(1), N(4), "echo"),
                 WORD_SIMPLE(I(6), N(1), "x"))
         )
     ));
 
-    ps_ast exp = AST(CHAIN(I(0), N(8), SYNC,
-        NOIF(I(0), N(8), SUBSH(I(0), N(8), subsh))
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0), SUBSH(I(0), subsh))
     ));
 
     validate_ok("(echo x)", &exp);
 }
 
 void test_subshell_with_pipeline(void) {
-    ps_ast subsh = AST(CHAIN(I(1), N(5), SYNC,
-        NOIF(I(1), N(5),
+    ps_ast subsh = AST(CHAIN(I(1), SYNC,
+        NOIF(I(1),
             CMD_SIMPLE(I(1), N(1), "a"),
             CMD_SIMPLE(I(5), N(1), "b")
         )
     ));
 
-    ps_ast exp = AST(CHAIN(I(0), N(7), SYNC,
-        NOIF(I(0), N(7), SUBSH(I(0), N(7), subsh))
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0), SUBSH(I(0), subsh))
     ));
 
     validate_ok("(a | b)", &exp);
 }
 
 void test_subshell_with_andors(void) {
-    ps_ast subsh = AST(CHAIN(I(1), N(6), SYNC,
-        NOIF(I(1), N(1), CMD_SIMPLE(I(1), N(1), "a")),
-        ANDIF(I(6), N(1), CMD_SIMPLE(I(6), N(1), "b"))
+    ps_ast subsh = AST(CHAIN(I(1), SYNC,
+        NOIF(I(1), CMD_SIMPLE(I(1), N(1), "a")),
+        ANDIF(I(6), CMD_SIMPLE(I(6), N(1), "b"))
     ));
 
-    ps_ast exp = AST(CHAIN(I(0), N(8), SYNC,
-        NOIF(I(0), N(8), SUBSH(I(0), N(8), subsh))
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0), SUBSH(I(0), subsh))
     ));
 
     validate_ok("(a && b)", &exp);
 }
 
 void test_subshell_in_end_of_pipeline(void) {
-    ps_ast subsh = AST(CHAIN(I(5), N(1), SYNC,
-        NOIF(I(5), N(1), CMD_SIMPLE(I(5), N(1), "b"))
+    ps_ast subsh = AST(CHAIN(I(5), SYNC,
+        NOIF(I(5), CMD_SIMPLE(I(5), N(1), "b"))
     ));
 
-    ps_ast exp = AST(CHAIN(I(0), N(7), SYNC,
-        NOIF(I(0), N(7),
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
             CMD_SIMPLE(I(0), N(1), "a"),
-            SUBSH(I(4), N(3), subsh)
+            SUBSH(I(4), subsh)
         )
     ));
 
@@ -790,13 +761,13 @@ void test_subshell_in_end_of_pipeline(void) {
 }
 
 void test_subshell_in_beginning_of_pipeline(void) {
-    ps_ast subsh = AST(CHAIN(I(1), N(1), SYNC,
-        NOIF(I(1), N(1), CMD_SIMPLE(I(1), N(1), "a"))
+    ps_ast subsh = AST(CHAIN(I(1), SYNC,
+        NOIF(I(1), CMD_SIMPLE(I(1), N(1), "a"))
     ));
 
-    ps_ast exp = AST(CHAIN(I(0), N(7), SYNC,
-        NOIF(I(0), N(7),
-            SUBSH(I(0), N(3), subsh),
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
+            SUBSH(I(0), subsh),
             CMD_SIMPLE(I(6), N(1), "b")
         )
     ));
@@ -805,40 +776,40 @@ void test_subshell_in_beginning_of_pipeline(void) {
 }
 
 void test_subshell_in_end_of_andor(void) {
-    ps_ast subsh = AST(CHAIN(I(6), N(1), SYNC,
-        NOIF(I(6), N(1), CMD_SIMPLE(I(6), N(1), "b"))
+    ps_ast subsh = AST(CHAIN(I(6), SYNC,
+        NOIF(I(6), CMD_SIMPLE(I(6), N(1), "b"))
     ));
 
-    ps_ast exp = AST(CHAIN(I(0), N(8), SYNC,
-        NOIF(I(0), N(1), CMD_SIMPLE(I(0), N(1), "a")),
-        ANDIF(I(5), N(3), SUBSH(I(5), N(3), subsh))
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0), CMD_SIMPLE(I(0), N(1), "a")),
+        ANDIF(I(5), SUBSH(I(5), subsh))
     ));
 
     validate_ok("a && (b)", &exp);
 }
 
 void test_subshell_in_beginning_of_andor(void) {
-    ps_ast subsh = AST(CHAIN(I(1), N(1), SYNC,
-        NOIF(I(1), N(1), CMD_SIMPLE(I(1), N(1), "a"))
+    ps_ast subsh = AST(CHAIN(I(1), SYNC,
+        NOIF(I(1), CMD_SIMPLE(I(1), N(1), "a"))
     ));
 
-    ps_ast exp = AST(CHAIN(I(0), N(8), SYNC,
-        NOIF(I(0), N(3), SUBSH(I(0), N(3), subsh)),
-        ANDIF(I(7), N(1), CMD_SIMPLE(I(7), N(1), "b"))
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0), SUBSH(I(0), subsh)),
+        ANDIF(I(7), CMD_SIMPLE(I(7), N(1), "b"))
     ));
 
     validate_ok("(a) && b", &exp);
 }
 
 void test_subshell_with_complex_command(void) {
-    ps_ast subsh = AST(CHAIN(I(1), N(21), ASYNC,
-        NOIF(I(1), N(1), CMD_SIMPLE(I(1), N(1), "a")),
-        ANDIF(I(6), N(5),
+    ps_ast subsh = AST(CHAIN(I(1), ASYNC,
+        NOIF(I(1), CMD_SIMPLE(I(1), N(1), "a")),
+        ANDIF(I(6),
             CMD_SIMPLE(I(6), N(1), "b"),
             CMD_SIMPLE(I(10), N(1), "c")
         ),
-        ORIF(I(15), N(5),
-            CMD_R(I(15), N(5),
+        ORIF(I(15),
+            CMD_R(I(15),
                 WORDS(WORD_SIMPLE(I(15), N(1), "d")),
                 REDIRS(REDIR(WORD_SIMPLE(I(19), N(1), "e"), IO(1),
                         APPEND_OFF, RDR_OUT))
@@ -846,38 +817,38 @@ void test_subshell_with_complex_command(void) {
         )
     ));
 
-    ps_ast exp = AST(CHAIN(I(0), N(23), SYNC,
-        NOIF(I(0), N(23), SUBSH(I(0), N(23), subsh))
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0), SUBSH(I(0), subsh))
     ));
 
     validate_ok("(a && b | c || d > e &)", &exp);
 }
 
 void test_subshell_within_a_subshell(void) {
-    ps_ast inner = AST(CHAIN(I(2), N(1), SYNC,
-        NOIF(I(2), N(1), CMD_SIMPLE(I(2), N(1), "a"))
+    ps_ast inner = AST(CHAIN(I(2), SYNC,
+        NOIF(I(2), CMD_SIMPLE(I(2), N(1), "a"))
     ));
 
-    ps_ast outer = AST(CHAIN(I(1), N(3), SYNC,
-        NOIF(I(1), N(3), SUBSH(I(1), N(3), inner))
+    ps_ast outer = AST(CHAIN(I(1), SYNC,
+        NOIF(I(1), SUBSH(I(1), inner))
     ));
 
-    ps_ast exp = AST(CHAIN(I(0), N(5), SYNC,
-        NOIF(I(0), N(5), SUBSH(I(0), N(5), outer))
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0), SUBSH(I(0), outer))
     ));
 
     validate_ok("((a))", &exp);
 }
 
 void test_subshell_within_a_pipeline_in_a_subshell(void) {
-    ps_ast exp = AST(CHAIN(I(0), N(9), SYNC,
-        NOIF(I(0), N(9),
-            SUBSH(I(0), N(9),
-                AST(CHAIN(I(1), N(7), SYNC,
-                    NOIF(I(1), N(7),
-                        SUBSH(I(1), N(3),
-                            AST(CHAIN(I(2), N(1), SYNC,
-                                NOIF(I(2), N(1), CMD_SIMPLE(I(2), N(1), "a"))
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
+            SUBSH(I(0),
+                AST(CHAIN(I(1), SYNC,
+                    NOIF(I(1),
+                        SUBSH(I(1),
+                            AST(CHAIN(I(2), SYNC,
+                                NOIF(I(2), CMD_SIMPLE(I(2), N(1), "a"))
                             ))
                         ),
                         CMD_SIMPLE(I(7), N(1), "b")
@@ -891,11 +862,11 @@ void test_subshell_within_a_pipeline_in_a_subshell(void) {
 }
 
 void test_subshell_with_redirect(void) {
-    ps_ast exp = AST(CHAIN(I(0), N(7), SYNC,
-        NOIF(I(0), N(7),
-            SUBSH_R(I(0), N(7),
-                AST(CHAIN(I(1), N(1), SYNC,
-                    NOIF(I(1), N(1), CMD_SIMPLE(I(1), N(1), "a"))
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
+            SUBSH_R(I(0),
+                AST(CHAIN(I(1), SYNC,
+                    NOIF(I(1), CMD_SIMPLE(I(1), N(1), "a"))
                 )),
                 REDIRS(
                     REDIR(
@@ -911,11 +882,11 @@ void test_subshell_with_redirect(void) {
 }
 
 void test_subshell_with_multiple_redirects(void) {
-    ps_ast exp = AST(CHAIN(I(0), N(17), SYNC,
-        NOIF(I(0), N(17),
-            SUBSH_R(I(0), N(17),
-                AST(CHAIN(I(1), N(1), SYNC,
-                    NOIF(I(1), N(1), CMD_SIMPLE(I(1), N(1), "a"))
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
+            SUBSH_R(I(0),
+                AST(CHAIN(I(1), SYNC,
+                    NOIF(I(1), CMD_SIMPLE(I(1), N(1), "a"))
                 )),
                 REDIRS(
                     REDIR(
@@ -941,17 +912,17 @@ void test_subshell_with_multiple_redirects(void) {
 void test_subshell_with_alias_expansion(void) {
     add_alias("p", "echo hello");
 
-    ps_ast subsh = AST(CHAIN(I(0), N(10), SYNC,
-        NOIF(I(0), N(10),
-            CMD(I(0), N(10),
+    ps_ast subsh = AST(CHAIN(I(1), SYNC,
+        NOIF(I(1),
+            CMD(I(1),
                 WORD_SIMPLE(I(0), N(4), "echo"),
                 WORD_SIMPLE(I(5), N(5), "hello")
             )
         )
     ));
 
-    ps_ast exp = AST(CHAIN(I(0), N(3), SYNC,
-        NOIF(I(0), N(3), SUBSH(I(0), N(3), subsh))
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0), SUBSH(I(0), subsh))
     ));
 
     validate_alias("(p)", &exp);
@@ -960,16 +931,18 @@ void test_subshell_with_alias_expansion(void) {
 void test_subshell_with_complex_alias_expansion(void) {
     add_alias("bar", "baboom");
 
-    ps_ast subsh = AST(CHAIN(I(1), N(18), SYNC,
-        NOIF(I(1), N(18),
+    ps_ast subsh = AST(CHAIN(I(1), SYNC,
+        NOIF(I(1),
             CMD_SIMPLE(I(1), N(3), "foo"),
-            CMD_SIMPLE(I(7), N(6), "baboom"),
-            CMD_SIMPLE(I(16), N(3), "bot"),
+            CMD(I(7),
+                WORD_SIMPLE(I(0), N(6), "baboom")
+            ),
+            CMD_SIMPLE(I(13), N(3), "bot"),
         )
     ));
 
-    ps_ast exp = AST(CHAIN(I(0), N(17), SYNC,
-        NOIF(I(0), N(17), SUBSH(I(0), N(17), subsh)))
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0), SUBSH(I(0), subsh)))
     );
 
     validate_alias("(foo | bar | bot)", &exp);
@@ -978,14 +951,14 @@ void test_subshell_with_complex_alias_expansion(void) {
 void test_subshell_with_quoted_alias_expansion(void) {
     add_alias("foo", "\"boom\"");
 
-    ps_ast subsh = AST(CHAIN(I(1), N(6), SYNC,
-        NOIF(I(1), N(6), CMD(I(1), N(6), WORD_DBQ(I(1), N(6), "boom")),)
+    ps_ast subsh = AST(CHAIN(I(1), SYNC,
+        NOIF(I(1), CMD(I(1), WORD_DBQ(I(0), N(6), "boom")),)
     ));
 
-    ps_ast exp = AST(CHAIN(I(0), N(14), SYNC,
-        NOIF(I(0), N(14),
-            SUBSH(I(0), N(8), subsh),
-            CMD_SIMPLE(I(11), N(3), "bar")
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
+            SUBSH(I(0), subsh),
+            CMD_SIMPLE(I(8), N(3), "bar")
         )
     ));
 
@@ -995,14 +968,14 @@ void test_subshell_with_quoted_alias_expansion(void) {
 void test_subshell_with_leading_white_space_alias(void) {
     add_alias("foo", "    boom");
 
-    ps_ast subsh = AST(CHAIN(I(5), N(4), SYNC,
-        NOIF(I(5), N(4), CMD_SIMPLE(I(5), N(4), "boom"))
+    ps_ast subsh = AST(CHAIN(I(1), SYNC,
+        NOIF(I(1), CMD(I(1), WORD_SIMPLE(I(4), N(4), "boom")))
     ));
 
-    ps_ast exp = AST(CHAIN(I(0), N(16), SYNC,
-        NOIF(I(0), N(16),
-            SUBSH(I(0), N(10), subsh),
-            CMD_SIMPLE(I(13), N(3), "bar"),
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
+            SUBSH(I(0), subsh),
+            CMD_SIMPLE(I(8), N(3), "bar"),
         )
     ));
 
@@ -1012,18 +985,18 @@ void test_subshell_with_leading_white_space_alias(void) {
 void test_double_nested_subshell_leading_white_space(void) {
     add_alias("foo", "    boom");
 
-    ps_ast subsh_second = AST(CHAIN(I(6), N(4), SYNC,
-        NOIF(I(6), N(4), CMD_SIMPLE(I(6), N(4), "boom"))
+    ps_ast subsh_second = AST(CHAIN(I(2), SYNC,
+        NOIF(I(2), CMD(I(2), WORD_SIMPLE(I(4), N(4), "boom")))
     ));
 
-    ps_ast subsh_first = AST(CHAIN(I(1), N(10), SYNC,
-        NOIF(I(1), N(10), SUBSH(I(1), N(10), subsh_second))
+    ps_ast subsh_first = AST(CHAIN(I(1), SYNC,
+        NOIF(I(1), SUBSH(I(1), subsh_second))
     ));
 
-    ps_ast exp = AST(CHAIN(I(0), N(18), SYNC,
-        NOIF(I(0), N(18),
-            SUBSH(I(0), N(12), subsh_first),
-            CMD_SIMPLE(I(15), N(3), "bar"),
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
+            SUBSH(I(0), subsh_first),
+            CMD_SIMPLE(I(10), N(3), "bar"),
         )
     ));
 
@@ -1033,11 +1006,11 @@ void test_double_nested_subshell_leading_white_space(void) {
 void test_alias_spans_are_reflected_in_ast(void) {
     add_alias("bar", "baboom");
 
-    ps_ast exp = AST(CHAIN(I(0), N(18), SYNC,
-        NOIF(I(0), N(18),
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
             CMD_SIMPLE(I(0), N(3), "foo"),
-            CMD_SIMPLE(I(6), N(6), "baboom"),
-            CMD_SIMPLE(I(15), N(3), "bot"),
+            CMD(I(6), WORD_SIMPLE(I(0), N(6), "baboom")),
+            CMD_SIMPLE(I(12), N(3), "bot"),
         )
     ));
 
@@ -1047,8 +1020,8 @@ void test_alias_spans_are_reflected_in_ast(void) {
 void test_alias_simple_word(void) {
     add_alias("foo", "bar");
 
-    ps_ast exp = AST(CHAIN(I(0), N(3), SYNC,
-        NOIF(I(0), N(3), CMD_SIMPLE(I(0), N(3), "bar"))
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0), CMD_SIMPLE(I(0), N(3), "bar"))
     ));
 
     validate_alias("foo", &exp);
@@ -1057,9 +1030,9 @@ void test_alias_simple_word(void) {
 void test_alias_multiple_words(void) {
     add_alias("foo", "bar bee boo");
 
-    ps_ast exp = AST(CHAIN(I(0), N(11), SYNC,
-        NOIF(I(0), N(11),
-            CMD(I(0), N(11),
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
+            CMD(I(0),
                 WORD_SIMPLE(I(0), N(3), "bar"), WORD_SIMPLE(I(4), N(3), "bee"),
                 WORD_SIMPLE(I(8), N(3), "boo")
             )
@@ -1072,9 +1045,9 @@ void test_alias_multiple_words(void) {
 void test_alias_with_redirection(void) {
     add_alias("foo", "bar > bee");
 
-    ps_ast exp = AST(CHAIN(I(0), N(9), SYNC,
-        NOIF(I(0), N(9),
-            CMD_R(I(0), N(9),
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
+            CMD_R(I(0),
                 WORDS(WORD_SIMPLE(I(0), N(3), "bar")),
                 REDIRS(
                     REDIR(
@@ -1091,9 +1064,9 @@ void test_alias_with_redirection(void) {
 void test_alias_with_multiple_redirections(void) {
     add_alias("foo", "bar > bee 2> boo");
 
-    ps_ast exp = AST(CHAIN(I(0), N(16), SYNC,
-        NOIF(I(0), N(16),
-            CMD_R(I(0), N(16),
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
+            CMD_R(I(0),
                 WORDS(WORD_SIMPLE(I(0), N(3), "bar")),
                 REDIRS(
                     REDIR(WORD_SIMPLE(I(6), N(3), "bee"), IO(1),
@@ -1111,8 +1084,8 @@ void test_alias_with_multiple_redirections(void) {
 void test_alias_with_pipeline(void) {
     add_alias("foo", "bar | bee");
 
-    ps_ast exp = AST(CHAIN(I(0), N(9), SYNC,
-        NOIF(I(0), N(9),
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
             CMD_SIMPLE(I(0), N(3), "bar"),
             CMD_SIMPLE(I(6), N(3), "bee")
         )
@@ -1124,9 +1097,9 @@ void test_alias_with_pipeline(void) {
 void test_alias_with_andor(void) {
     add_alias("foo", "bar && bee");
 
-    ps_ast exp = AST(CHAIN(I(0), N(10), SYNC,
-        NOIF(I(0), N(3), CMD_SIMPLE(I(0), N(3), "bar")),
-        ANDIF(I(7), N(3), CMD_SIMPLE(I(7), N(3), "bee"))
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0), CMD_SIMPLE(I(0), N(3), "bar")),
+        ANDIF(I(7), CMD_SIMPLE(I(7), N(3), "bee"))
     ));
 
     validate_alias("foo", &exp);
@@ -1135,9 +1108,9 @@ void test_alias_with_andor(void) {
 void test_alias_that_expands_into_pipeline(void) {
     add_alias("bar", "| bee");
 
-    ps_ast exp = AST(CHAIN(I(0), N(7), SYNC,
-        NOIF(I(0), N(7),
-            CMD(I(0), N(7),
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
+            CMD(I(0),
                 WORD_SIMPLE(I(0), N(3), "foo"),
                 WORD_SIMPLE(I(4), N(3), "bar")
             )
@@ -1150,10 +1123,11 @@ void test_alias_that_expands_into_pipeline(void) {
 void test_alias_with_leading_white_space(void) {
     add_alias("foo", "    boom");
 
-    ps_ast exp = AST(CHAIN(I(4), N(8), SYNC,
-        NOIF(I(4), N(8),
-            CMD(I(4), N(8),
-                WORD_SIMPLE(I(4), N(4), "boom"), WORD_SIMPLE(I(9), N(3), "bar")
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
+            CMD(I(0),
+                WORD_SIMPLE(I(4), N(4), "boom"),
+                WORD_SIMPLE(I(4), N(3), "bar")
             )
         )
     ));
@@ -1162,9 +1136,9 @@ void test_alias_with_leading_white_space(void) {
 }
 
 void test_append_mode_is_set(void) {
-    ps_ast exp = AST(CHAIN(I(0), N(17), SYNC,
-        NOIF(I(0), N(17),
-            CMD_R(I(0), N(17),
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
+            CMD_R(I(0),
                 WORDS(
                     WORD_SIMPLE(I(0), N(4), "echo"),
                     WORD_SIMPLE(I(5), N(1), "x")
@@ -1191,44 +1165,44 @@ void test_io_number_fail_rejections(void) {
 }
 
 void test_arbitrary_io_numbers(void) {
-    ps_ast exp = AST(CHAIN(I(0), N(78), SYNC,
-        NOIF(I(0), N(78),
-            CMD_R(I(0), N(6),
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
+            CMD_R(I(0),
                 WORDS(WORD_SIMPLE(I(0), N(1), "a")),
                 REDIRS(REDIR(WORD_SIMPLE(I(5), N(1), "f"), IO(1),
                         APPEND_OFF, RDR_OUT))
             ),
-            CMD_R(I(9), N(6),
+            CMD_R(I(9),
                 WORDS(WORD_SIMPLE(I(9), N(1), "a")),
                 REDIRS(REDIR(WORD_SIMPLE(I(14), N(1), "f"), IO(2),
                         APPEND_OFF, RDR_OUT))
             ),
-            CMD_R(I(18), N(6),
+            CMD_R(I(18),
                 WORDS(WORD_SIMPLE(I(18), N(1), "a")),
                 REDIRS(REDIR(WORD_SIMPLE(I(23), N(1), "f"), IO(3),
                         APPEND_OFF, RDR_OUT))
             ),
-            CMD_R(I(27), N(9),
+            CMD_R(I(27),
                 WORDS(WORD_SIMPLE(I(27), N(1), "a")),
                 REDIRS(REDIR(WORD_SIMPLE(I(35), N(1), "f"), IO(9999),
                         APPEND_OFF, RDR_OUT))
             ),
-            CMD_R(I(38), N(7),
+            CMD_R(I(38),
                 WORDS(WORD_SIMPLE(I(38), N(1), "a")),
                 REDIRS(REDIR(WORD_SIMPLE(I(44), N(1), "f"), IO(1),
                         APPEND_ON, RDR_OUT))
             ),
-            CMD_R(I(48), N(7),
+            CMD_R(I(48),
                 WORDS(WORD_SIMPLE(I(48), N(1), "a")),
                 REDIRS(REDIR(WORD_SIMPLE(I(54), N(1), "f"), IO(2),
                         APPEND_ON, RDR_OUT))
             ),
-            CMD_R(I(58), N(7),
+            CMD_R(I(58),
                 WORDS(WORD_SIMPLE(I(58), N(1), "a")),
                 REDIRS(REDIR(WORD_SIMPLE(I(64), N(1), "f"), IO(3),
                         APPEND_ON, RDR_OUT))
             ),
-            CMD_R(I(68), N(10),
+            CMD_R(I(68),
                 WORDS(WORD_SIMPLE(I(68), N(1), "a")),
                 REDIRS(REDIR(WORD_SIMPLE(I(77), N(1), "f"), IO(9999),
                         APPEND_ON, RDR_OUT))
@@ -1243,9 +1217,9 @@ void test_arbitrary_io_numbers(void) {
 }
 
 void test_multiple_arbitrary_io_number_redirects(void) {
-    ps_ast exp = AST(CHAIN(I(0), N(32), SYNC,
-        NOIF(I(0), N(32),
-            CMD_R(I(0), N(32),
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
+            CMD_R(I(0),
                 WORDS(WORD_SIMPLE(I(0), N(1), "a")),
                 REDIRS(
                     REDIR(
@@ -1273,9 +1247,9 @@ void test_multiple_arbitrary_io_number_redirects(void) {
 }
 
 void test_io_number_not_consumed_when_white_space(void) {
-    ps_ast exp = AST(CHAIN(I(0), N(10), SYNC,
-        NOIF(I(0), N(10),
-            CMD_R(I(0), N(10),
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
+            CMD_R(I(0),
                 WORDS(
                     WORD_SIMPLE(I(0), N(1), "a"),
                     WORD_SIMPLE(I(2), N(3), "123")
@@ -1294,9 +1268,9 @@ void test_io_number_not_consumed_when_white_space(void) {
 }
 
 void test_argument_after_redirect(void) {
-    ps_ast exp = AST(CHAIN(I(0), N(18), SYNC,
-        NOIF(I(0), N(18),
-            CMD_R(I(0), N(18),
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
+            CMD_R(I(0),
                 WORDS(
                     WORD_SIMPLE(I(0), N(4), "echo"),
                     WORD_SIMPLE(I(14), N(4), "tail")
@@ -1316,9 +1290,9 @@ void test_argument_after_redirect(void) {
 }
 
 void test_non_append_between_io_number_appends(void) {
-    ps_ast exp = AST(CHAIN(I(0), N(17), SYNC,
-        NOIF(I(0), N(17),
-            CMD_R(I(0), N(17),
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
+            CMD_R(I(0),
                 WORDS(WORD_SIMPLE(I(0), N(4), "echo")),
                 REDIRS(
                     REDIR(
@@ -1341,12 +1315,12 @@ void test_non_append_between_io_number_appends(void) {
 }
 
 void test_io_numbers_inside_subshells(void) {
-    ps_ast exp = AST(CHAIN(I(0), N(15), SYNC,
-        NOIF(I(0), N(15),
-            SUBSH(I(0), N(15),
-                AST(CHAIN(I(1), N(13), SYNC,
-                    NOIF(I(1), N(13),
-                        CMD_R(I(1), N(13),
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
+            SUBSH(I(0),
+                AST(CHAIN(I(1), SYNC,
+                    NOIF(I(1),
+                        CMD_R(I(1),
                             WORDS(WORD_SIMPLE(I(1), N(4), "echo")),
                             REDIRS(
                                 REDIR(
@@ -1365,11 +1339,11 @@ void test_io_numbers_inside_subshells(void) {
 }
 
 void test_io_number_redirect_subshell_output(void) {
-    ps_ast exp = AST(CHAIN(I(0), N(15), SYNC,
-        NOIF(I(0), N(15),
-            SUBSH_R(I(0), N(15),
-                AST(CHAIN(I(1), N(4), SYNC,
-                    NOIF(I(1), N(4), CMD_SIMPLE(I(1), N(4), "echo"))
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
+            SUBSH_R(I(0),
+                AST(CHAIN(I(1), SYNC,
+                    NOIF(I(1), CMD_SIMPLE(I(1), N(4), "echo"))
                 )),
                 REDIRS(
                     REDIR(
@@ -1385,9 +1359,9 @@ void test_io_number_redirect_subshell_output(void) {
 }
 
 void test_andor_connected_commands_after_io_number_redirect(void) {
-    ps_ast exp = AST(CHAIN(I(0), N(21), SYNC,
-        NOIF(I(0), N(13),
-            CMD_R(I(0), N(13),
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
+            CMD_R(I(0),
                 WORDS(WORD_SIMPLE(I(0), N(4), "echo")),
                 REDIRS(
                     REDIR(
@@ -1397,7 +1371,7 @@ void test_andor_connected_commands_after_io_number_redirect(void) {
                 )
             )
         ),
-        ANDIF(I(17), N(4), CMD_SIMPLE(I(17), N(4), "next"))
+        ANDIF(I(17), CMD_SIMPLE(I(17), N(4), "next"))
     ));
 
     validate_ok("echo 123>>out && next", &exp);
@@ -1412,9 +1386,9 @@ void test_fd_duplication_fail_rejections(void) {
 }
 
 void test_fd_duplication(void) {
-    ps_ast exp = AST(CHAIN(I(0), N(11), SYNC,
-        NOIF(I(0), N(11),
-            CMD_R(I(0), N(11),
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
+            CMD_R(I(0),
                 WORDS(
                     WORD_SIMPLE(I(0), N(4), "echo"),
                     WORD_SIMPLE(I(5), N(1), "x")
@@ -1431,9 +1405,9 @@ void test_fd_duplication(void) {
 }
 
 void test_multiple_fd_duplications(void) {
-    ps_ast exp = AST(CHAIN(I(0), N(23), SYNC,
-        NOIF(I(0), N(23),
-            CMD_R(I(0), N(23),
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
+            CMD_R(I(0),
                 WORDS(
                     WORD_SIMPLE(I(0), N(4), "echo"),
                     WORD_SIMPLE(I(5), N(1), "x")
@@ -1454,9 +1428,9 @@ void test_multiple_fd_duplications(void) {
 }
 
 void test_file_redirections_after_fd_duplication(void) {
-    ps_ast exp = AST(CHAIN(I(0), N(16), SYNC,
-        NOIF(I(0), N(16),
-            CMD_R(I(0), N(16),
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
+            CMD_R(I(0),
                 WORDS(
                     WORD_SIMPLE(I(0), N(4), "echo"),
                     WORD_SIMPLE(I(5), N(1), "x")
@@ -1478,9 +1452,9 @@ void test_file_redirections_after_fd_duplication(void) {
 }
 
 void test_white_space_between_fd_target_and_ampersand(void) {
-    ps_ast exp = AST(CHAIN(I(0), N(14), SYNC,
-        NOIF(I(0), N(14),
-            CMD_R(I(0), N(14),
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
+            CMD_R(I(0),
                 WORDS(
                     WORD_SIMPLE(I(0), N(4), "echo"),
                     WORD_SIMPLE(I(5), N(1), "x")
@@ -1500,14 +1474,14 @@ void test_white_space_between_fd_target_and_ampersand(void) {
 
 void test_two_chain_list(void) {
     ps_ast exp = AST(
-        CHAIN(I(0), N(1), SYNC,
-            NOIF(I(0), N(1), CMD_SIMPLE(I(0), N(1), "a"))
+        CHAIN(I(0), SYNC,
+            NOIF(I(0), CMD_SIMPLE(I(0), N(1), "a"))
         ),
     );
 
     ps_ast exp2 = AST(
-        CHAIN(I(3), N(1), SYNC,
-            NOIF(I(3), N(1), CMD_SIMPLE(I(3), N(1), "b"))
+        CHAIN(I(3), SYNC,
+            NOIF(I(3), CMD_SIMPLE(I(3), N(1), "b"))
         )
     );
 
@@ -1516,14 +1490,14 @@ void test_two_chain_list(void) {
 
 void test_async_and_sync_chains(void) {
     ps_ast exp = AST(
-        CHAIN(I(0), N(3), ASYNC,
-            NOIF(I(0), N(1), CMD_SIMPLE(I(0), N(1), "a"))
+        CHAIN(I(0), ASYNC,
+            NOIF(I(0), CMD_SIMPLE(I(0), N(1), "a"))
         ),
     );
 
     ps_ast exp2 = AST(
-        CHAIN(I(5), N(1), SYNC,
-            NOIF(I(5), N(1), CMD_SIMPLE(I(5), N(1), "b"))
+        CHAIN(I(5), SYNC,
+            NOIF(I(5), CMD_SIMPLE(I(5), N(1), "b"))
         )
     );
 
@@ -1532,16 +1506,16 @@ void test_async_and_sync_chains(void) {
 
 void test_list_with_andor_chains(void) {
     ps_ast exp = AST(
-        CHAIN(I(0), N(6), SYNC,
-            NOIF(I(0), N(1), CMD_SIMPLE(I(0), N(1), "a")),
-            ANDIF(I(5), N(1), CMD_SIMPLE(I(5), N(1), "b"))
+        CHAIN(I(0), SYNC,
+            NOIF(I(0), CMD_SIMPLE(I(0), N(1), "a")),
+            ANDIF(I(5), CMD_SIMPLE(I(5), N(1), "b"))
         ),
     );
 
     ps_ast exp2 = AST(
-        CHAIN(I(8), N(6), SYNC,
-            NOIF(I(8), N(1), CMD_SIMPLE(I(8), N(1), "c")),
-            ORIF(I(13), N(1), CMD_SIMPLE(I(13), N(1), "d"))
+        CHAIN(I(8), SYNC,
+            NOIF(I(8), CMD_SIMPLE(I(8), N(1), "c")),
+            ORIF(I(13), CMD_SIMPLE(I(13), N(1), "d"))
         )
     );
 
@@ -1550,8 +1524,8 @@ void test_list_with_andor_chains(void) {
 
 void test_should_produce_no_err_toks_on_success(void) {
     ps_ast exp = AST(
-        CHAIN(I(0), N(1), SYNC,
-            NOIF(I(0), N(1), CMD_SIMPLE(I(0), N(1), "a"))
+        CHAIN(I(0), SYNC,
+            NOIF(I(0), CMD_SIMPLE(I(0), N(1), "a"))
         ),
     );
 
@@ -1559,17 +1533,17 @@ void test_should_produce_no_err_toks_on_success(void) {
 }
 
 void test_parsing_if_statement(void) {
-    ps_ast condition = AST(CHAIN(I(3), N(1), SYNC,
-        NOIF(I(3), N(1), CMD_SIMPLE(I(3), N(1), "a"))
+    ps_ast condition = AST(CHAIN(I(3), SYNC,
+        NOIF(I(3), CMD_SIMPLE(I(3), N(1), "a"))
     ));
 
-    ps_ast body = AST(CHAIN(I(7), N(1), SYNC,
-        NOIF(I(7), N(1), CMD_SIMPLE(I(7), N(1), "b"))
+    ps_ast body = AST(CHAIN(I(7), SYNC,
+        NOIF(I(7), CMD_SIMPLE(I(7), N(1), "b"))
     ));
 
     ps_ast exp = AST(
-        CHAIN(I(0), N(10), SYNC,
-            NOIF(I(0), N(10), CMD_IF(I(0), N(10),
+        CHAIN(I(0), SYNC,
+            NOIF(I(0), CMD_IF(I(0),
                     IF_PARTS(IF_PART(condition, body))))
         ),
     );
@@ -1578,27 +1552,27 @@ void test_parsing_if_statement(void) {
 }
 
 void test_parsing_if_else_statement(void) {
-    ps_ast condition = AST(CHAIN(I(3), N(1), SYNC,
-        NOIF(I(3), N(1), CMD_SIMPLE(I(3), N(1), "a"))
+    ps_ast condition = AST(CHAIN(I(3), SYNC,
+        NOIF(I(3), CMD_SIMPLE(I(3), N(1), "a"))
     ));
-    ps_ast body = AST(CHAIN(I(7), N(1), SYNC,
-        NOIF(I(7), N(1), CMD_SIMPLE(I(7), N(1), "b"))
-    ));
-
-    ps_ast condition2 = AST(CHAIN(I(19), N(1), SYNC,
-        NOIF(I(19), N(1), CMD_SIMPLE(I(19), N(1), "a"))
-    ));
-    ps_ast body2 = AST(CHAIN(I(23), N(1), SYNC,
-        NOIF(I(23), N(1), CMD_SIMPLE(I(23), N(1), "b"))
+    ps_ast body = AST(CHAIN(I(7), SYNC,
+        NOIF(I(7), CMD_SIMPLE(I(7), N(1), "b"))
     ));
 
-    ps_ast body3 = AST(CHAIN(I(34), N(1), SYNC,
-        NOIF(I(34), N(1), CMD_SIMPLE(I(34), N(1), "b"))
+    ps_ast condition2 = AST(CHAIN(I(19), SYNC,
+        NOIF(I(19), CMD_SIMPLE(I(19), N(1), "a"))
+    ));
+    ps_ast body2 = AST(CHAIN(I(23), SYNC,
+        NOIF(I(23), CMD_SIMPLE(I(23), N(1), "b"))
+    ));
+
+    ps_ast body3 = AST(CHAIN(I(34), SYNC,
+        NOIF(I(34), CMD_SIMPLE(I(34), N(1), "b"))
     ));
 
     ps_ast exp = AST(
-        CHAIN(I(0), N(37), SYNC,
-            NOIF(I(0), N(37), CMD_IF(I(0), N(37),
+        CHAIN(I(0), SYNC,
+            NOIF(I(0), CMD_IF(I(0),
                 IF_PARTS(
                     IF_PART(condition, body),
                     IF_PART(condition2, body2),
@@ -1613,17 +1587,17 @@ void test_parsing_if_else_statement(void) {
 
 
 void test_parsing_while_statement(void) {
-    ps_ast condition = AST(CHAIN(I(6), N(1), SYNC,
-        NOIF(I(6), N(1), CMD_SIMPLE(I(6), N(1), "a"))
+    ps_ast condition = AST(CHAIN(I(6), SYNC,
+        NOIF(I(6), CMD_SIMPLE(I(6), N(1), "a"))
     ));
 
-    ps_ast body = AST(CHAIN(I(10), N(1), SYNC,
-        NOIF(I(10), N(1), CMD_SIMPLE(I(10), N(1), "b"))
+    ps_ast body = AST(CHAIN(I(10), SYNC,
+        NOIF(I(10), CMD_SIMPLE(I(10), N(1), "b"))
     ));
 
     ps_ast exp = AST(
-        CHAIN(I(0), N(13), SYNC,
-            NOIF(I(0), N(13), CMD_WHILE(I(0), N(13), condition, body))
+        CHAIN(I(0), SYNC,
+            NOIF(I(0), CMD_WHILE(I(0), condition, body))
         ),
     );
 
@@ -1631,14 +1605,14 @@ void test_parsing_while_statement(void) {
 }
 
 void test_parsing_for_statement(void) {
-    ps_ast body = AST(CHAIN(I(13), N(1), SYNC,
-        NOIF(I(13), N(1), CMD_SIMPLE(I(13), N(1), "b"))
+    ps_ast body = AST(CHAIN(I(13), SYNC,
+        NOIF(I(13), CMD_SIMPLE(I(13), N(1), "b"))
     ));
 
     ps_ast exp = AST(
-        CHAIN(I(0), N(16), SYNC,
-            NOIF(I(0), N(16),
-                CMD_FOR(I(0), N(16),
+        CHAIN(I(0), SYNC,
+            NOIF(I(0),
+                CMD_FOR(I(0),
                     WORD_SIMPLE(I(4), N(1), "i"),
                     WORD_SIMPLE(I(9), N(1), "a"),
                     body
@@ -1651,13 +1625,13 @@ void test_parsing_for_statement(void) {
 }
 
 void test_parsing_function(void) {
-    ps_ast body = AST(CHAIN(I(8), N(1), SYNC,
-        NOIF(I(8), N(1), CMD_SIMPLE(I(8), N(1), "a"))
+    ps_ast body = AST(CHAIN(I(8), SYNC,
+        NOIF(I(8), CMD_SIMPLE(I(8), N(1), "a"))
     ));
 
     ps_ast exp = AST(
-        CHAIN(I(0), N(11), SYNC,
-            NOIF(I(0), N(11), CMD_FUNC(I(0), N(11), "foo", body))
+        CHAIN(I(0), SYNC,
+            NOIF(I(0), CMD_FUNC(I(0), "foo", body))
         )
     );
 
@@ -1665,23 +1639,23 @@ void test_parsing_function(void) {
 }
 
 void test_parsing_brace_group(void) {
-    ps_ast bgroup = AST(CHAIN(I(2), N(6), SYNC,
-        NOIF(I(2), N(6),
-            CMD(I(2), N(6), WORD_SIMPLE(I(2), N(4), "echo"),
+    ps_ast bgroup = AST(CHAIN(I(2), SYNC,
+        NOIF(I(2),
+            CMD(I(2), WORD_SIMPLE(I(2), N(4), "echo"),
                 WORD_SIMPLE(I(7), N(1), "x"))
         )
     ));
 
-    ps_ast exp = AST(CHAIN(I(0), N(10), SYNC,
-        NOIF(I(0), N(10), BGROUP(I(0), N(10), bgroup))
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0), BGROUP(I(0), bgroup))
     ));
 
     validate_ok("{ echo x }", &exp);
 }
 
 void test_negated_pipeline(void) {
-    ps_ast exp = AST(CHAIN(I(0), N(11), SYNC,
-        NEGATED(I(0), N(11),
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NEGATED(I(0),
             CMD_SIMPLE(I(2), N(3), "foo"),
             CMD_SIMPLE(I(8), N(3), "bar")
         ),
@@ -1691,8 +1665,8 @@ void test_negated_pipeline(void) {
 }
 
 void test_multiple_pipeline_negations(void) {
-    ps_ast exp = AST(CHAIN(I(0), N(9), SYNC,
-        NEGATED(I(0), N(9),
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NEGATED(I(0),
             CMD_SIMPLE(I(6), N(3), "foo")
         ),
     ));
@@ -1702,8 +1676,8 @@ void test_multiple_pipeline_negations(void) {
     ps_free(&p);
     mp_free(&aliases, true);
 
-    exp = AST(CHAIN(I(0), N(11), SYNC,
-        NOIF(I(0), N(11),
+    exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
             CMD_SIMPLE(I(8), N(3), "foo")
         ),
     ));
@@ -1713,13 +1687,13 @@ void test_multiple_pipeline_negations(void) {
 }
 
 void test_parse_switch_statement(void) {
-    ps_ast case_body = AST(CHAIN(I(23), N(4), SYNC,
-        NOIF(I(23), N(4), CMD_SIMPLE(I(23), N(4), "true"))
+    ps_ast case_body = AST(CHAIN(I(23), SYNC,
+        NOIF(I(23), CMD_SIMPLE(I(23), N(4), "true"))
     ));
 
-    ps_ast exp = AST(CHAIN(I(0), N(29), SYNC,
-        NOIF(I(0), N(29),
-            CMD_SWITCH(I(0), N(29),
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
+            CMD_SWITCH(I(0),
                 WORD_SIMPLE(I(7), N(3), "foo"),
                 CASE(case_body, WORD_SIMPLE(I(18), N(3), "bar"))
             )
@@ -1730,17 +1704,17 @@ void test_parse_switch_statement(void) {
 }
 
 void test_parse_switch_statement_with_multiple_cases(void) {
-    ps_ast case_body = AST(CHAIN(I(23), N(4), SYNC,
-        NOIF(I(23), N(4), CMD_SIMPLE(I(23), N(4), "true"))
+    ps_ast case_body = AST(CHAIN(I(23), SYNC,
+        NOIF(I(23), CMD_SIMPLE(I(23), N(4), "true"))
     ));
 
-    ps_ast case_body2 = AST(CHAIN(I(39), N(5), SYNC,
-        NOIF(I(39), N(5), CMD_SIMPLE(I(39), N(5), "false"))
+    ps_ast case_body2 = AST(CHAIN(I(39), SYNC,
+        NOIF(I(39), CMD_SIMPLE(I(39), N(5), "false"))
     ));
 
-    ps_ast exp = AST(CHAIN(I(0), N(46), SYNC,
-        NOIF(I(0), N(46),
-            CMD_SWITCH(I(0), N(46),
+    ps_ast exp = AST(CHAIN(I(0), SYNC,
+        NOIF(I(0),
+            CMD_SWITCH(I(0),
                 WORD_SIMPLE(I(7), N(3), "foo"),
                 CASE(case_body, WORD_SIMPLE(I(18), N(3), "bar")),
                 CASE(case_body2, WORD_SIMPLE(I(34), N(3), "foo")),

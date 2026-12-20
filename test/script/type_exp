@@ -1,19 +1,20 @@
---Common cases--
+-- Common cases --
 cd is a builtin
 grep is a command
 whattheheck is unknown
 foo is an alias to bar
 foo is a function
 foo is unknown
+ is unknown
 
---Multiple arguments--
+-- Multiple arguments --
 whattheheck is unknown
 cd is a builtin
 foo is unknown
 grep is a command
 1
 
---Short form--
+-- Short form --
 builtin
 unknown
 unknown

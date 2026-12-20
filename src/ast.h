@@ -3,43 +3,6 @@
 
 #include "linc/array.h"
 
-typedef enum {
-    PS_NO_IF,
-    PS_AND_IF,
-    PS_OR_IF,
-} ps_andor_op;
-
-typedef enum {
-    PS_Q_NONE,
-    PS_Q_SINGLE,
-    PS_Q_DOUBLE,
-} ps_quote;
-
-typedef enum {
-    PS_CMD_SIMPLE,
-    PS_CMD_SUBSH,
-    PS_CMD_BGROUP,
-    PS_CMD_IF,
-    PS_CMD_WHILE,
-    PS_CMD_FOR,
-    PS_CMD_FUNC,
-    PS_CMD_SWITCH,
-} ps_cmd_kind;
-
-typedef enum {
-    PS_INFO_SUBSH  = 1,
-    PS_INFO_CHAIN  = 2,
-    PS_INFO_AND_IF = 4,
-    PS_INFO_OR_IF  = 8,
-    PS_INFO_NO_IF  = 16,
-    PS_INFO_CMD    = 32,
-    PS_INFO_REDIR  = 64,
-    PS_INFO_NAME   = 128,
-    PS_INFO_ARG    = 256,
-    PS_INFO_SEG    = 512,
-    PS_INFO_EMPTY  = 1024,
-} ps_kind;
-
 typedef struct ps_segment ps_segment;
 typedef struct ps_word ps_word;
 typedef struct ps_redir ps_redir;
@@ -67,6 +30,40 @@ LINC_ARRAY_TYPE(da_chain, ps_chain);
 LINC_ARRAY_TYPE(da_if_part, ps_if_part);
 LINC_ARRAY_TYPE(da_case, ps_case);
 
+typedef enum {
+    PS_NO_IF,
+    PS_AND_IF,
+    PS_OR_IF,
+} ps_andor_op;
+
+typedef enum {
+    PS_Q_NONE,
+    PS_Q_SINGLE,
+    PS_Q_DOUBLE,
+} ps_quote;
+
+typedef enum {
+    PS_CMD_SIMPLE,
+    PS_CMD_SUBSH,
+    PS_CMD_BGROUP,
+    PS_CMD_IF,
+    PS_CMD_WHILE,
+    PS_CMD_FOR,
+    PS_CMD_FUNC,
+    PS_CMD_SWITCH,
+} ps_cmd_kind;
+
+typedef enum {
+    PS_WORD_NAME,
+    PS_WORD_ARG,
+    PS_WORD_REDIR,
+    PS_WORD_FOR_IND,
+    PS_WORD_FOR_VAL,
+    PS_WORD_SWITCH_EXPR,
+    PS_WORD_SWITCH_PATTERN,
+    PS_WORD_NONE,
+} ps_word_type;
+
 struct ps_simple {
     da_word words;
 };
@@ -83,7 +80,7 @@ struct ps_ast {
 struct ps_chain {
     da_andor andors;
     int bg;
-    int i, n;
+    int i;
 };
 
 struct ps_segment {
@@ -147,7 +144,7 @@ struct ps_switch {
 struct ps_cmd {
     ps_cmd_kind kind;
     da_redir redirs;
-    int i, n;
+    int i;
 
     union {
         ps_simple simple;
@@ -160,36 +157,22 @@ struct ps_cmd {
 
         struct {
             ps_func func;
-            ps_ast *ast; /* owning ast */
+            ps_ast *ast; /* owning ast ref */
         };
     };
 };
 
 struct ps_pline {
     da_cmd cmds;
-    int i, n;
+    int i;
     bool negated;
 };
 
 struct ps_andor {
     ps_pline pline;
     ps_andor_op op;
-    int i, n;
+    int i;
 };
-
-typedef struct {
-    uint64_t kinds;
-    ps_ast *ast;
-
-    ps_ast *subsh;
-    ps_ast *bgroup;
-    ps_chain *chain;
-    ps_andor *andor;
-    ps_cmd *cmd;
-    ps_redir *redir;
-    ps_word *word;
-    ps_segment *seg;
-} ps_info;
 
 char *ast_word_str(ps_word *word);
 char *ast_redir_str(ps_redir *redir);
@@ -202,6 +185,6 @@ void ast_ref(ps_ast *ast);
 ps_ast *ast_create(void);
 void ast_release(ps_ast *ast);
 
-void ast_get_info(int i, ps_ast *ast, ps_info *info);
+int ast_ind_word(int curs, ps_ast *ast, ps_word **word);
 
 #endif

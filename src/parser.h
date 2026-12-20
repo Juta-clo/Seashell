@@ -23,7 +23,6 @@ typedef struct {
 
 typedef struct {
     lx_lex l;
-    size_t last_tok_end;
 } ps_src;
 
 LINC_ARRAY_TYPE(da_src, ps_src);

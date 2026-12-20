@@ -7,6 +7,61 @@ about the accuracy or up to date-ness of the information.
 
 ---
 
+## 2026-12-20
+
+Going to remove the end offset tracking from the parser. This is becuause when
+I eventually implement the ast node visitor the highlighter will no longer be a
+customer of that api. So the scope shrinks to basically just finding the word
+token that the cursor is in. That means we can just compare the start offsets
+of each contiguous construct to narrow the search. This reduces a lot of
+complexity around recursively tracking end offsets for parser constructs, when
+we aren't even using this functionality.
+
+---
+
+## 2026-12-19
+
+*Random math note*
+
+Proving two polynomials can't produce a product with zero terms is surprisingly
+tricky! Currently I've established that if it were to be true then the factor
+polynomials would have to have the following form (Ignoring coefficients).
+
+```
+(a^x + ...)(a^y + ...)
+```
+
+This is because if only one factor had a term with variable `a` then it would
+always produce a single `a` term (raised to the nth power) in the product So
+there must be an `a` term in both polynomials. This means that the following
+must be the form of the product.
+
+```
+(a^(x + y) + ...)
+```
+
+Now I think I started going down the wrong track by separating two cases for
+creating the inverse x + y term into a multplication between a pair of
+monomials and if a x + y power factor already exits within one of the factors.
+But alas, going down the multiplication only side, the factors would have
+following form.
+
+```
+j + k = x + y
+(a^x + a^j + ...)(a^y + a^k + ...)
+```
+
+And the product would have the following form.
+
+```
+(a^(x + y) + a^(j + k) + a^(x + k) + a^(j + y) + ...)
+(a^(x + k) + a^(j + y) + ...)
+```
+
+But this feels like its getting unecessarily complicated. Hmm...
+
+---
+
 ## 2026-12-18
 
 Went back to traditional unity (non fixture) for the lexer and parser unit

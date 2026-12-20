@@ -76,16 +76,17 @@ static void copy_word(ps_word *dst, lx_tok *src, ps_parse *p) {
             .i = src_part->i,
             .n = src_part->n,
             .raw = p->ast->allo.alloc(n, p->ast->allo.ctx),
-            .no_term = src_part->no_term,
+            .no_term = src_part->no_end_quote,
         };
 
         memcpy(dst_segment->raw, src_part->start, n - 1);
         dst_segment->raw[n - 1] = '\0';
 
         switch (src_part->quote) {
-            case LX_Q_SINGLE: dst_segment->quote = PS_Q_SINGLE; break;
-            case LX_Q_DOUBLE: dst_segment->quote = PS_Q_DOUBLE; break;
-            case LX_Q_NONE:   dst_segment->quote = PS_Q_NONE;   break;
+            case LX_M_SGLQ: dst_segment->quote = PS_Q_SINGLE; break;
+            case LX_M_DBLQ: dst_segment->quote = PS_Q_DOUBLE; break;
+            case LX_M_NOQ:   dst_segment->quote = PS_Q_NONE;  break;
+            default: assert(false);
         }
     }
 }
@@ -94,7 +95,7 @@ static void copy_word(ps_word *dst, lx_tok *src, ps_parse *p) {
 static int tok_peek(ps_parse *p, lx_kind *kind, size_t n) {
     int status;
 
-    if ((status = lx_peek(CUR_LEX(p), n, kind)) != LX_OK) {
+    if ((status = lx_peek_tok(CUR_LEX(p), n, kind)) != LX_OK) {
         if (!p->opts.cont_on_err) {
             err_lex(p, status);
             return -1;
@@ -106,7 +107,6 @@ static int tok_peek(ps_parse *p, lx_kind *kind, size_t n) {
 
 [[nodiscard]]
 static int tok_advance(ps_parse *p) {
-    CUR_SRC(p)->last_tok_end = p->tok.i + p->tok.n;
     lx_tok_free(&p->tok);
 
     int status = lx_next(CUR_LEX(p), &p->tok);
@@ -183,7 +183,7 @@ static int try_get_alias(char **value, ps_parse *p) {
     if (!lx_is_word(p->tok.kind))
         return 0;
 
-    if (p->tok.parts.size != 1 || p->tok.parts.data[0].quote != LX_Q_NONE)
+    if (p->tok.parts.size != 1 || p->tok.parts.data[0].quote != LX_M_NOQ)
         return 0;
 
     lx_part *part = &p->tok.parts.data[0];
@@ -243,7 +243,7 @@ static int parse_redir(ps_redir *redir, ps_parse *p) {
         if (tok_advance(p) == -1)
             return -1;
     } else if (lx_is_redir(p->tok.kind)) {
-        redir->io_num = lx_rdr_def_io(p->tok.kind);
+        redir->io_num = lx_default_redir_fd(p->tok.kind);
     } else {
         err_tok(p);
         return -1;
@@ -622,8 +622,6 @@ static int parse_cmd_element(ps_cmd *cmd, bool first, ps_parse *p) {
 
 [[nodiscard]]
 static int parse_cmd(ps_cmd *cmd, ps_parse *p) {
-    int status = -1;
-
     *cmd = (ps_cmd){
         .simple.words.allo = p->ast->allo,
         .redirs.allo = p->ast->allo,
@@ -634,37 +632,32 @@ static int parse_cmd(ps_cmd *cmd, ps_parse *p) {
 
     if (p->opts.aliases) {
         if (try_get_alias(&value, p) == -1)
-            goto done;
+            return -1;
 
         if (value && push_source(value, p) == -1)
-            goto done;
+            return -1;
     }
 
     if (parse_cmd_element(cmd, true, p) == -1)
-        goto done;
+        return -1;
 
     while (lx_is_word(p->tok.kind) || lx_is_redir(p->tok.kind) ||
             p->tok.kind == LX_TOK_IO_NUM) {
 
         if (cmd->kind != PS_CMD_SIMPLE && lx_is_word(p->tok.kind)) {
             err_tok(p);
-            goto done;
+            return -1;
         }
 
         if (parse_cmd_element(cmd, false, p) == -1)
-            goto done;
+            return -1;
     }
 
-    status = 0;
-
-done:
-    cmd->n = CUR_SRC(p)->last_tok_end - cmd->i;
-    return status;
+    return 0;
 }
 
 [[nodiscard]]
 static int parse_pline(ps_andor *andor, ps_parse *p) {
-    int status = -1;
     bool negate_index = false;
 
     andor->pline = (ps_pline){ .cmds.allo = p->ast->allo };
@@ -681,7 +674,7 @@ static int parse_pline(ps_andor *andor, ps_parse *p) {
 
     ps_cmd *cmd = linc_array_push(&andor->pline.cmds);
     if (parse_cmd(cmd, p) == -1)
-        goto done;
+        return -1;
 
     if (!negate_index) {
         /* we might have expanded an alias with leading white space */
@@ -697,27 +690,23 @@ static int parse_pline(ps_andor *andor, ps_parse *p) {
 
         cmd = linc_array_push(&andor->pline.cmds);
         if (parse_cmd(cmd, p) == -1)
-            goto done;
+            return -1;
     }
 
-    status = 0;
-
-done:
-    andor->n = CUR_SRC(p)->last_tok_end - andor->i;
-    andor->pline.n = CUR_SRC(p)->last_tok_end - andor->pline.i;
-    return status;
+    return 0;
 }
 
 [[nodiscard]]
 static int parse_chain(ps_chain *chain, ps_parse *p) {
-    int status = -1;
-
-    *chain = (ps_chain){ .andors.allo = p->ast->allo };
+    *chain = (ps_chain){
+        .andors.allo = p->ast->allo,
+        .i = p->tok.i,
+    };
 
     ps_andor *andor = linc_array_push(&chain->andors);
     *andor = (ps_andor){ .op = PS_NO_IF };
     if (parse_pline(andor, p) == -1)
-        goto done;
+        return -1;
 
     chain->i = andor->i;
 
@@ -740,7 +729,7 @@ static int parse_chain(ps_chain *chain, ps_parse *p) {
             return -1;
 
         if (parse_pline(andor, p) == -1)
-            goto done;
+            return -1;
     }
 
     if (p->tok.kind == LX_TOK_AMPER) {
@@ -749,17 +738,13 @@ static int parse_chain(ps_chain *chain, ps_parse *p) {
             return -1;
     }
 
-    status = 0;
-
-done:
-    chain->n = CUR_SRC(p)->last_tok_end - chain->i;
-    return status;
+    return 0;
 }
 
 [[nodiscard]]
 static bool found_delim(int delims[], ps_parse *p) {
-    for (int *delim = delims; *delim != LX_SP_END; ++delim) {
-        if (*delim >= LX_SP_BEGIN) {
+    for (int *delim = delims; *delim != -1; ++delim) {
+        if (*delim >= LX_SP_FIRST && *delim <= LX_SP_LAST) {
             if (*delim == (int)p->tok.spec)
                 return true;
         } else {

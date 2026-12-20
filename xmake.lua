@@ -77,6 +77,7 @@ target("unit_test_lexer")
     add_deps(linc_targets)
     add_includedirs("test/unit", "deps/unity")
     add_cflags("-iquotesrc")
+    add_defines("UNITY_OUTPUT_COLOR")
     add_files(
         "src/lexer.c",
         "src/utils.c",
@@ -94,6 +95,7 @@ target("unit_test_parser")
     add_deps(linc_targets)
     add_includedirs("test/unit", "deps/unity")
     add_cflags("-iquotesrc")
+    add_defines("UNITY_OUTPUT_COLOR")
     add_files(
         "src/parser.c",
         "src/utils.c",

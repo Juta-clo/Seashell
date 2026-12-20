@@ -286,6 +286,20 @@ TEST(highlight, path_hl_on_last_col_does_not_extend_to_next_row) {
     );
 }
 
+TEST(highlight, for_val_and_ind_do_not_highlight_options) {
+    vt_send_str("for -i in --foo");
+    assert_term_attr(0, PROMPT_LEN + 15,
+        PROMPT HL_SPEC(for) " -i " HL_SPEC(in) " --foo"
+    );
+}
+
+TEST(highlight, higlight_with_cursor_on_empty_redirect_target) {
+    vt_send_str("echo >");
+    assert_term_attr(0, PROMPT_LEN + 6,
+        PROMPT HL_CMD(echo) " " HL_RDR_OUT
+    );
+}
+
 // NOLINTEND(bugprone-suspicious-missing-comma)
 
 /************ Test runner ************/
@@ -320,4 +334,6 @@ TEST_GROUP_RUNNER(highlight) {
     RUN_TEST_CASE(highlight, job_control_message_with_quotes);
     RUN_TEST_CASE(highlight, subshell_errors_are_contained);
     RUN_TEST_CASE(highlight, path_hl_on_last_col_does_not_extend_to_next_row);
+    RUN_TEST_CASE(highlight, for_val_and_ind_do_not_highlight_options);
+    RUN_TEST_CASE(highlight, higlight_with_cursor_on_empty_redirect_target);
 }

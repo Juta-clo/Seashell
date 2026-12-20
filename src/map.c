@@ -102,11 +102,11 @@ void mp_add(map_t *m, const void *key, size_t klen, void *val, bool free_val) {
                 0, sizeof(mbucket) * MAP_INIT_CAP);
     }
 
-    size_t p_ind;
-    mpair *pair = bucket_find(m, key, klen, &p_ind, &(size_t){0});
+    size_t b_ind;
+    mpair *pair = bucket_find(m, key, klen, &b_ind, &(size_t){0});
 
     if (!pair) {
-        *linc_array_push(&m->buckets.data[p_ind].pairs) = (mpair){
+        *linc_array_push(&m->buckets.data[b_ind].pairs) = (mpair){
             .key = memdup(key, klen),
             .klen = klen,
             .val = val,

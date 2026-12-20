@@ -45,7 +45,7 @@
         .spec = _spec, \
         .i = _i, \
         .n = _n, \
-        .parts = PARTS(PART(_start, LX_Q_NONE, _i, _n)), \
+        .parts = PARTS(PART(_start, LX_M_NOQ, _i, _n)), \
     })
 
 #define WORD_SP_SIMPLE(_i, _n, _start) \
@@ -54,7 +54,7 @@
         .spec = LX_SP_SIMPLE, \
         .i = _i, \
         .n = _n, \
-        .parts = PARTS(PART(_start, LX_Q_NONE, _i, _n)), \
+        .parts = PARTS(PART(_start, LX_M_NOQ, _i, _n)), \
     })
 
 #define WORD(_i, _n, ...) \
@@ -70,10 +70,10 @@
     WORD_SP_SIMPLE(_i, _n, _start)
 
 #define WORD_DOUBLE(_start, _i, _n) \
-    WORD(_i, _n, PART(_start, LX_Q_DOUBLE, _i + 1, _n - 1))
+    WORD(_i, _n, PART(_start, LX_M_DBLQ, _i + 1, _n - 1))
 
 #define WORD_SINGLE(_start, _i, _n) \
-    WORD(_i, _n, PART(_start, LX_Q_SINGLE, _i + 1, _n - 1))
+    WORD(_i, _n, PART(_start, LX_M_SGLQ, _i + 1, _n - 1))
 
 #define SPEC_IF(_i, _n) \
     WORD_SP(_i, _n, LX_SP_IF, "if")
@@ -191,12 +191,12 @@ void test_failure_cases(void) {
     validate_fail("a\\", &exp, LX_ERREMPTYESC);
 
     exp = TOKS(
-        WORD(I(0), N(1), PART("", LX_Q_DOUBLE, I(1), N(0)))
+        WORD(I(0), N(1), PART("", LX_M_DBLQ, I(1), N(0)))
     );
     validate_fail("\"", &exp, LX_ERRNOENDQUOTE);
 
     exp = TOKS(
-        WORD(I(0), N(1), PART("", LX_Q_SINGLE, I(1), N(0)))
+        WORD(I(0), N(1), PART("", LX_M_SGLQ, I(1), N(0)))
     );
     validate_fail("'", &exp, LX_ERRNOENDQUOTE);
 }
@@ -225,8 +225,8 @@ void test_shell_usage(void) {
         WORD_SIMPLE("show", I(7), N(4)),
         OP(LX_TOK_RDR_OUT, I(12), N(1)),
         WORD(I(14), N(13),
-            PART("weird file", LX_Q_DOUBLE, I(15), N(10)),
-            PART("3", LX_Q_NONE, I(26), N(1)),
+            PART("weird file", LX_M_DBLQ, I(15), N(10)),
+            PART("3", LX_M_NOQ, I(26), N(1)),
         ),
         OP(LX_TOK_AMPER, I(27), N(1)),
         WORD_SIMPLE("cat", I(29), N(3)),
@@ -239,17 +239,17 @@ void test_shell_usage(void) {
 void test_quotes_galore(void) {
     da_tok exp = TOKS(
         WORD_SIMPLE("echo", I(0), N(4)),
-        WORD(I(5), N(2), PART("", LX_Q_SINGLE, I(6), N(0))),
-        WORD(I(8), N(2), PART("", LX_Q_DOUBLE, I(9), N(0))),
+        WORD(I(5), N(2), PART("", LX_M_SGLQ, I(6), N(0))),
+        WORD(I(8), N(2), PART("", LX_M_DBLQ, I(9), N(0))),
         WORD(I(11), N(4),
-            PART("a", LX_Q_NONE, I(11), N(1)),
-            PART("", LX_Q_SINGLE, I(13), N(0)),
-            PART("b", LX_Q_NONE, I(14), N(1)),
+            PART("a", LX_M_NOQ, I(11), N(1)),
+            PART("", LX_M_SGLQ, I(13), N(0)),
+            PART("b", LX_M_NOQ, I(14), N(1)),
         ),
         WORD(I(16), N(4),
-            PART("c", LX_Q_NONE, I(16), N(1)),
-            PART("", LX_Q_DOUBLE, I(18), N(0)),
-            PART("d", LX_Q_NONE, I(19), N(1)),
+            PART("c", LX_M_NOQ, I(16), N(1)),
+            PART("", LX_M_DBLQ, I(18), N(0)),
+            PART("d", LX_M_NOQ, I(19), N(1)),
         ),
     );
 
@@ -450,7 +450,7 @@ void test_backslash_before_word(void) {
 
 void test_double_quote_empty(void) {
     da_tok exp = TOKS(
-        WORD(I(0), N(2), PART("", LX_Q_DOUBLE, I(1), N(0))),
+        WORD(I(0), N(2), PART("", LX_M_DBLQ, I(1), N(0))),
     );
 
     validate_ok("\"\"", &exp);
@@ -458,7 +458,7 @@ void test_double_quote_empty(void) {
 
 void test_double_quote_word(void) {
     da_tok exp = TOKS(
-        WORD(I(0), N(3), PART("a", LX_Q_DOUBLE, I(1), N(1))),
+        WORD(I(0), N(3), PART("a", LX_M_DBLQ, I(1), N(1))),
     );
 
     validate_ok("\"a\"", &exp);
@@ -466,7 +466,7 @@ void test_double_quote_word(void) {
 
 void test_double_quote_operator(void) {
     da_tok exp = TOKS(
-        WORD(I(0), N(3), PART("|", LX_Q_DOUBLE, I(1), N(1))),
+        WORD(I(0), N(3), PART("|", LX_M_DBLQ, I(1), N(1))),
     );
 
     validate_ok("\"|\"", &exp);
@@ -474,7 +474,7 @@ void test_double_quote_operator(void) {
 
 void test_double_quote_whitespace(void) {
     da_tok exp = TOKS(
-        WORD(I(0), N(3), PART(" ", LX_Q_DOUBLE, I(1), N(1))),
+        WORD(I(0), N(3), PART(" ", LX_M_DBLQ, I(1), N(1))),
     );
 
     validate_ok("\" \"", &exp);
@@ -483,7 +483,7 @@ void test_double_quote_whitespace(void) {
 void test_double_quote_escaped_quote(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(4),
-            PART("\\\"", LX_Q_DOUBLE, I(1), N(2))
+            PART("\\\"", LX_M_DBLQ, I(1), N(2))
         ),
     );
 
@@ -492,7 +492,7 @@ void test_double_quote_escaped_quote(void) {
 
 void test_single_quote_empty(void) {
     da_tok exp = TOKS(
-        WORD(I(0), N(2), PART("", LX_Q_SINGLE, I(1), N(0))),
+        WORD(I(0), N(2), PART("", LX_M_SGLQ, I(1), N(0))),
     );
 
     validate_ok("''", &exp);
@@ -500,7 +500,7 @@ void test_single_quote_empty(void) {
 
 void test_single_quote_word(void) {
     da_tok exp = TOKS(
-        WORD(I(0), N(3), PART("a", LX_Q_SINGLE, I(1), N(1))),
+        WORD(I(0), N(3), PART("a", LX_M_SGLQ, I(1), N(1))),
     );
 
     validate_ok("'a'", &exp);
@@ -508,7 +508,7 @@ void test_single_quote_word(void) {
 
 void test_single_quote_operator(void) {
     da_tok exp = TOKS(
-        WORD(I(0), N(3), PART("|", LX_Q_SINGLE, I(1), N(1))),
+        WORD(I(0), N(3), PART("|", LX_M_SGLQ, I(1), N(1))),
     );
 
     validate_ok("'|'", &exp);
@@ -516,7 +516,7 @@ void test_single_quote_operator(void) {
 
 void test_single_quote_whitespace(void) {
     da_tok exp = TOKS(
-        WORD(I(0), N(3), PART(" ", LX_Q_SINGLE, I(1), N(1))),
+        WORD(I(0), N(3), PART(" ", LX_M_SGLQ, I(1), N(1))),
     );
 
     validate_ok("' '", &exp);
@@ -524,7 +524,7 @@ void test_single_quote_whitespace(void) {
 
 void test_single_quote_backslash(void) {
     da_tok exp = TOKS(
-        WORD(I(0), N(3), PART("\\", LX_Q_SINGLE, I(1), N(1))),
+        WORD(I(0), N(3), PART("\\", LX_M_SGLQ, I(1), N(1))),
     );
 
     validate_ok("'\\'", &exp);
@@ -533,8 +533,8 @@ void test_single_quote_backslash(void) {
 void test_part_none_then_double(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(4),
-            PART("a", LX_Q_NONE, I(0), N(1)),
-            PART("b", LX_Q_DOUBLE, I(2), N(1)),
+            PART("a", LX_M_NOQ, I(0), N(1)),
+            PART("b", LX_M_DBLQ, I(2), N(1)),
         ),
     );
 
@@ -544,8 +544,8 @@ void test_part_none_then_double(void) {
 void test_part_double_then_none(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(4),
-            PART("a", LX_Q_DOUBLE, I(1), N(1)),
-            PART("b", LX_Q_NONE, I(3), N(1)),
+            PART("a", LX_M_DBLQ, I(1), N(1)),
+            PART("b", LX_M_NOQ, I(3), N(1)),
         ),
     );
 
@@ -555,8 +555,8 @@ void test_part_double_then_none(void) {
 void test_part_double_then_double(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(6),
-            PART("a", LX_Q_DOUBLE, I(1), N(1)),
-            PART("b", LX_Q_DOUBLE, I(4), N(1)),
+            PART("a", LX_M_DBLQ, I(1), N(1)),
+            PART("b", LX_M_DBLQ, I(4), N(1)),
         ),
     );
 
@@ -566,8 +566,8 @@ void test_part_double_then_double(void) {
 void test_part_none_then_single(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(4),
-            PART("a", LX_Q_NONE, I(0), N(1)),
-            PART("b", LX_Q_SINGLE, I(2), N(1)),
+            PART("a", LX_M_NOQ, I(0), N(1)),
+            PART("b", LX_M_SGLQ, I(2), N(1)),
         ),
     );
 
@@ -577,8 +577,8 @@ void test_part_none_then_single(void) {
 void test_part_single_then_none(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(4),
-            PART("a", LX_Q_SINGLE, I(1), N(1)),
-            PART("b", LX_Q_NONE, I(3), N(1)),
+            PART("a", LX_M_SGLQ, I(1), N(1)),
+            PART("b", LX_M_NOQ, I(3), N(1)),
         ),
     );
 
@@ -588,8 +588,8 @@ void test_part_single_then_none(void) {
 void test_part_single_then_single(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(6),
-            PART("a", LX_Q_SINGLE, I(1), N(1)),
-            PART("b", LX_Q_SINGLE, I(4), N(1)),
+            PART("a", LX_M_SGLQ, I(1), N(1)),
+            PART("b", LX_M_SGLQ, I(4), N(1)),
         ),
     );
 
@@ -599,8 +599,8 @@ void test_part_single_then_single(void) {
 void test_part_double_then_single(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(6),
-            PART("a", LX_Q_DOUBLE, I(1), N(1)),
-            PART("b", LX_Q_SINGLE, I(4), N(1)),
+            PART("a", LX_M_DBLQ, I(1), N(1)),
+            PART("b", LX_M_SGLQ, I(4), N(1)),
         ),
     );
 
@@ -610,8 +610,8 @@ void test_part_double_then_single(void) {
 void test_part_single_then_double(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(6),
-            PART("a", LX_Q_SINGLE, I(1), N(1)),
-            PART("b", LX_Q_DOUBLE, I(4), N(1)),
+            PART("a", LX_M_SGLQ, I(1), N(1)),
+            PART("b", LX_M_DBLQ, I(4), N(1)),
         ),
     );
 
@@ -627,10 +627,10 @@ void test_io_number_tokens_only_created_before_redirect(void) {
         IO_NUM(IO(12), I(10), N(2)),
         OP(LX_TOK_RDR_OUT, I(12), N(1)),
         WORD_SIMPLE("34", I(13), N(2)),
-        WORD(I(16), N(5), PART("123", LX_Q_DOUBLE, I(17), N(3))),
+        WORD(I(16), N(5), PART("123", LX_M_DBLQ, I(17), N(3))),
         OP(LX_TOK_RDR_OUT, I(21), N(1)),
         OP(LX_TOK_RDR_OUT, I(23), N(1)),
-        WORD(I(24), N(5), PART("123", LX_Q_DOUBLE, I(25), N(3))),
+        WORD(I(24), N(5), PART("123", LX_M_DBLQ, I(25), N(3))),
     );
 
     validate_ok("123> >123 12>34 \"123\"> >\"123\"", &exp);
@@ -719,9 +719,9 @@ void test_operator_token_spans_are_preserved(void) {
 void test_word_token_span_is_preserved(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(7),
-            PART("a", LX_Q_NONE, I(0), N(1)),
-            PART("b", LX_Q_DOUBLE, I(2), N(1)),
-            PART("c", LX_Q_SINGLE, I(5), N(1)),
+            PART("a", LX_M_NOQ, I(0), N(1)),
+            PART("b", LX_M_DBLQ, I(2), N(1)),
+            PART("c", LX_M_SGLQ, I(5), N(1)),
         ),
         WORD_SIMPLE("abc", I(8), N(3))
     );
@@ -735,8 +735,8 @@ void test_mixed_operators_and_tokens_span_preservation(void) {
         WORD_SIMPLE("123", I(4), N(3)),
         OP(LX_TOK_OR_IF, I(7), N(2)),
         WORD(I(9), N(6),
-            PART("ab", LX_Q_SINGLE, I(10), N(2)),
-            PART("cd", LX_Q_NONE, I(13), N(2)),
+            PART("ab", LX_M_SGLQ, I(10), N(2)),
+            PART("cd", LX_M_NOQ, I(13), N(2)),
         ),
         OP(LX_TOK_AMPER, I(15), N(1))
     );
@@ -780,8 +780,8 @@ void test_command_substitution_incomplete(void) {
 void test_command_substitution_after_string(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(11),
-            PART("foo", LX_Q_SINGLE, I(1), N(3)),
-            PART("$(bar)", LX_Q_NONE, I(5), N(6)),
+            PART("foo", LX_M_SGLQ, I(1), N(3)),
+            PART("$(bar)", LX_M_NOQ, I(5), N(6)),
         ),
     );
 
@@ -791,8 +791,8 @@ void test_command_substitution_after_string(void) {
 void test_command_substitution_before_string(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(11),
-            PART("$(bar)", LX_Q_NONE, I(0), N(6)),
-            PART("foo", LX_Q_SINGLE, I(7), N(3)),
+            PART("$(bar)", LX_M_NOQ, I(0), N(6)),
+            PART("foo", LX_M_SGLQ, I(7), N(3)),
         ),
     );
 
@@ -810,9 +810,9 @@ void test_command_substitution_after_command_substitution(void) {
 void test_quoted_cmdsub_with_nested_quotes(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(23),
-            PART("foo", LX_Q_SINGLE, I(1), N(3)),
-            PART("$(echo \"baz\")", LX_Q_DOUBLE, I(6), N(13)),
-            PART("bee", LX_Q_NONE, I(20), N(3)),
+            PART("foo", LX_M_SGLQ, I(1), N(3)),
+            PART("$(echo \"baz\")", LX_M_DBLQ, I(6), N(13)),
+            PART("bee", LX_M_NOQ, I(20), N(3)),
         ),
     );
 
@@ -822,7 +822,7 @@ void test_quoted_cmdsub_with_nested_quotes(void) {
 void test_command_substitution_in_double_quotes(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(8),
-            PART("$(abc)", LX_Q_DOUBLE, I(1), N(6)),
+            PART("$(abc)", LX_M_DBLQ, I(1), N(6)),
         ),
     );
 
@@ -857,8 +857,8 @@ void test_process_substitution_incomplete(void) {
 void test_process_substitution_after_string(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(11),
-            PART("foo", LX_Q_SINGLE, I(1), N(3)),
-            PART("<(bar)", LX_Q_NONE, I(5), N(6)),
+            PART("foo", LX_M_SGLQ, I(1), N(3)),
+            PART("<(bar)", LX_M_NOQ, I(5), N(6)),
         ),
     );
 
@@ -868,8 +868,8 @@ void test_process_substitution_after_string(void) {
 void test_process_substitution_before_string(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(11),
-            PART("<(bar)", LX_Q_NONE, I(0), N(6)),
-            PART("foo", LX_Q_SINGLE, I(7), N(3)),
+            PART("<(bar)", LX_M_NOQ, I(0), N(6)),
+            PART("foo", LX_M_SGLQ, I(7), N(3)),
         ),
     );
 
@@ -887,7 +887,7 @@ void test_process_substitution_after_process_substitution(void) {
 void test_process_substitution_in_double_quotes(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(8),
-            PART("<(abc)", LX_Q_DOUBLE, I(1), N(6)),
+            PART("<(abc)", LX_M_DBLQ, I(1), N(6)),
         ),
     );
 
@@ -951,8 +951,8 @@ void test_special_words_are_is_classified(void) {
 void test_special_word_not_classified_if_multiple_parts(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(4),
-            PART("i", LX_Q_NONE, I(0), N(1)),
-            PART("f", LX_Q_SINGLE, I(2), N(1))
+            PART("i", LX_M_NOQ, I(0), N(1)),
+            PART("f", LX_M_SGLQ, I(2), N(1))
         ),
     );
 
@@ -985,11 +985,11 @@ void test_token_peeking(void) {
     lx_kind type;
 
     lx_lex l = lx_create("|&>>||", 6);
-    TEST_ASSERT_EQUAL_INT(LX_OK, lx_peek(&l, 1, &type));
+    TEST_ASSERT_EQUAL_INT(LX_OK, lx_peek_tok(&l, 1, &type));
     TEST_ASSERT_EQUAL_INT(LX_TOK_PIPE, type);
-    TEST_ASSERT_EQUAL_INT(LX_OK, lx_peek(&l, 2, &type));
+    TEST_ASSERT_EQUAL_INT(LX_OK, lx_peek_tok(&l, 2, &type));
     TEST_ASSERT_EQUAL_INT(LX_TOK_AMPER, type);
-    TEST_ASSERT_EQUAL_INT(LX_OK, lx_peek(&l, 1, &type));
+    TEST_ASSERT_EQUAL_INT(LX_OK, lx_peek_tok(&l, 1, &type));
     TEST_ASSERT_EQUAL_INT(LX_TOK_PIPE, type);
 
     TEST_ASSERT_EQUAL_INT(LX_OK, lx_next(&l, &tok));
@@ -997,11 +997,11 @@ void test_token_peeking(void) {
     lx_tok_free(&tok);
 
     l = lx_create("|", 1);
-    TEST_ASSERT_EQUAL_INT(LX_OK, lx_peek(&l, 1, &type));
+    TEST_ASSERT_EQUAL_INT(LX_OK, lx_peek_tok(&l, 1, &type));
     TEST_ASSERT_EQUAL_INT(LX_TOK_PIPE, type);
-    TEST_ASSERT_EQUAL_INT(LX_OK, lx_peek(&l, 2, &type));
+    TEST_ASSERT_EQUAL_INT(LX_OK, lx_peek_tok(&l, 2, &type));
     TEST_ASSERT_EQUAL_INT(LX_TOK_EOF, type);
-    TEST_ASSERT_EQUAL_INT(LX_OK, lx_peek(&l, 1, &type));
+    TEST_ASSERT_EQUAL_INT(LX_OK, lx_peek_tok(&l, 1, &type));
     TEST_ASSERT_EQUAL_INT(LX_TOK_PIPE, type);
 
     l = lx_create("|", 1);
@@ -1009,11 +1009,11 @@ void test_token_peeking(void) {
     TEST_ASSERT_EQUAL_INT(LX_TOK_PIPE, tok.kind);
     lx_tok_free(&tok);
 
-    TEST_ASSERT_EQUAL_INT(LX_OK, lx_peek(&l, 1, &type));
+    TEST_ASSERT_EQUAL_INT(LX_OK, lx_peek_tok(&l, 1, &type));
     TEST_ASSERT_EQUAL_INT(LX_TOK_EOF, type);
-    TEST_ASSERT_EQUAL_INT(LX_OK, lx_peek(&l, 2, &type));
+    TEST_ASSERT_EQUAL_INT(LX_OK, lx_peek_tok(&l, 2, &type));
     TEST_ASSERT_EQUAL_INT(LX_TOK_EOF, type);
-    TEST_ASSERT_EQUAL_INT(LX_OK, lx_peek(&l, 1, &type));
+    TEST_ASSERT_EQUAL_INT(LX_OK, lx_peek_tok(&l, 1, &type));
     TEST_ASSERT_EQUAL_INT(LX_TOK_EOF, type);
 }
 

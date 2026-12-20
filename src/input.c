@@ -45,7 +45,8 @@ typedef char * linc_hds;
 typedef struct {
     size_t i;
     da_charp hits;
-    ps_info info;
+    ps_word *word;
+    ps_ast *ast;
     bool saved;
     bool cycling;
 } input_comp;
@@ -640,22 +641,22 @@ void input_highlight(input_buf *ibuf, char *line, size_t n, int start_i) {
     for (size_t i = 0; i < p.toks.size - 1; ++i) {
         lx_tok *tok = &p.toks.data[i];
 
-        ps_info pinfo = {0};
-        ast_get_info(tok->i, ast, &pinfo);
+        ps_word *word;
+        int word_type = ast_ind_word(tok->i, ast, &word);
 
         if (is_err_tok(tok, &p)) {
             highlight_err(tok->i, tok->i + (tok->n - 1), ibuf, start_i);
         } else if (tok->kind != LX_TOK_TEXT || (tok->spec != LX_SP_NONE &&
-                tok->spec != LX_SP_SIMPLE && !pinfo.word)) {
+                tok->spec != LX_SP_SIMPLE && word_type == PS_WORD_NONE)) {
             input_highlight_tok(tok->i, tok->i + (tok->n - 1), tok->kind,
                     ibuf, start_i);
-        } else if (pinfo.word) {
-            if (pinfo.kinds & PS_INFO_NAME) {
-                highlight_command(pinfo.word, ibuf, start_i);
-            } else if (pinfo.kinds & PS_INFO_REDIR) {
-                highlight_arg(pinfo.word, ibuf, start_i, false);
+        } else if (word_type != PS_WORD_NONE) {
+            if (word_type == PS_WORD_NAME) {
+                highlight_command(word, ibuf, start_i);
+            } else if (word_type == PS_WORD_ARG) {
+                highlight_arg(word, ibuf, start_i, true);
             } else {
-                highlight_arg(pinfo.word, ibuf, start_i, true);
+                highlight_arg(word, ibuf, start_i, false);
             }
         }
     }
@@ -679,8 +680,7 @@ static void input_shadow(char *shadow, size_t n, input_buf *ibuf) {
     }
 }
 
-static int get_completion_info(ps_info *info) {
-    ps_ast *ast;
+static int get_completion_info(ps_word **word, int *word_type, ps_ast **ast) {
     ps_parse p = {0};
     ps_opt popts = {
         .cont_on_err = true,
@@ -690,7 +690,7 @@ static int get_completion_info(ps_info *info) {
 
     ps_init(&p, lstart(), line_len(), popts);
 
-    if (ps_next(&p, &ast) == PS_NONE || p.toks.size == 0) {
+    if (ps_next(&p, ast) == PS_NONE || p.toks.size == 0) {
         ps_free(&p);
         return -1;
     }
@@ -708,12 +708,12 @@ static int get_completion_info(ps_info *info) {
             continue;
 
         if (tok->kind == LX_TOK_TEXT) {
-            *info = (ps_info){0};
+            ps_word *tmp;
+            *word_type = ast_ind_word(tok->i, *ast, &tmp);
 
-            ast_get_info(tok->i, ast, info);
-
-            if (info->word) {
+            if (*word_type != PS_WORD_NONE) {
                 ps_free(&p);
+                *word = tmp;
                 return 0;
             }
         }
@@ -721,7 +721,7 @@ static int get_completion_info(ps_info *info) {
         break;
     }
 
-    ast_release(ast);
+    ast_release(*ast);
     ps_free(&p);
     return -1;
 }
@@ -731,18 +731,19 @@ static void input_update(bool add_shadow);
 static void input_reset_comp(void) {
     argv_free_free(&input.comp.hits);
 
-    if (input.comp.info.ast)
-        ast_release(input.comp.info.ast);
+    if (input.comp.saved && input.comp.ast)
+        ast_release(input.comp.ast);
 
     input.comp = (input_comp){0};
 }
 
-static void input_complete_hits(ps_info *info, da_charp *hits, bool log) {
-    char *arg = expand_word_input(info->word);
+static void input_complete_hits(ps_word *word, int word_type,
+        da_charp *hits, bool log) {
+    char *arg = expand_word_input(word);
     if (strlen(arg) == 0)
         return;
 
-    char *orig = ast_word_str(info->word);
+    char *orig = ast_word_str(word);
 
     linc_string glob = LINC_STRING_INIT;
     linc_string_appendf(&glob, "%s*", arg);
@@ -753,10 +754,10 @@ static void input_complete_hits(ps_info *info, da_charp *hits, bool log) {
         LOG_INFO("    orig = %s", orig);
     }
 
-    if (info->kinds & PS_INFO_NAME)
+    if (word_type == PS_WORD_NAME)
         complete_command(glob.cstr, hits);
 
-    if (info->kinds & PS_INFO_ARG || info->kinds & PS_INFO_REDIR ||
+    if (word_type == PS_WORD_ARG || word_type == PS_WORD_REDIR ||
             hits->size == 0)
         complete_file(glob.cstr, orig, hits);
 
@@ -1066,27 +1067,28 @@ static void insert_mode_feed_key(PrinttyInputKey key) {
 /* Caller must free the arena stored within the info out param */
 
 static void input_complete(void) {
-    ps_info *info = &input.comp.info;
+    ps_word *word = input.comp.word;
     da_charp *hits = &input.comp.hits;
+    int word_type;
 
     if (!input.comp.saved) {
-        input.comp.saved = true;
-
-        if (get_completion_info(info) == -1)
+        if (get_completion_info(&word, &word_type, &input.comp.ast) == -1)
             goto reset;
 
-        expand_word_input(info->word);
+        input.comp.word = word;
+        input.comp.saved = true;
 
-        input_complete_hits(info, hits, true);
+        input_complete_hits(word, word_type, hits, true);
+
         if (hits->size == 0)
             goto reset;
     }
 
     if (input.comp.cycling)
-        info->word->n = strlen(hits->data[(input.comp.i - 1) % hits->size]);
+        word->n = strlen(hits->data[(input.comp.i - 1) % hits->size]);
 
-    input_move(info->word->i);
-    input_delete(DELETE_RANGE, &(del_ctx){ info->word->i, info->word->n });
+    input_move(word->i);
+    input_delete(DELETE_RANGE, &(del_ctx){ word->i, word->n });
     input_insert(INSERT_STR, hits->data[input.comp.i % hits->size]);
 
     LOG_INFO("    Match = %s", hits->data[input.comp.i % hits->size]);

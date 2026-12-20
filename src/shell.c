@@ -14,7 +14,10 @@
 #include "variable.h"
 #include "state.h"
 
-#define WAIT_EXIT 193 /* +1 highest signal exit status */
+#define STATUS_SIG_BASE 128
+#define STATUS_NO_CMD 127
+#define STATUS_WAIT_EXIT 193 /* +1 highest signal exit status */
+
 #define PFUNC "sea_prompt"
 #define PFUNC_LEN (sizeof(PFUNC) - 1)
 
@@ -623,7 +626,7 @@ static sh_status run_func(ps_cmd *cmd, const ex_res *res, bool main_shell) {
     if (expand_cmd(cmd, &func_res) == -1) {
         if (func_res.interrupted) {
             status.intr = true;
-            status.val = SIGINT + 128;
+            status.val = SIGINT + STATUS_SIG_BASE;
         }
 
         goto cleanup;
@@ -688,7 +691,7 @@ static int run_simple(ex_res *res) {
 
     if (errno == ENOENT) {
         err_msg("command not found: %s", res->argv.data[0]);
-        _exit(127);
+        _exit(STATUS_NO_CMD);
     } else {
         err_exit("execvp");
     }
@@ -903,7 +906,7 @@ sh_status shell_wait_pline(int jid, bool return_intr) {
 
         if (return_intr && sh_traps[SIGINT].caught) {
             sh_traps[SIGINT].caught = false;
-            status.val = SIGINT + 128;
+            status.val = SIGINT + STATUS_SIG_BASE;
             status.intr = true;
             break;
         }
@@ -919,7 +922,7 @@ sh_status shell_wait_pline(int jid, bool return_intr) {
                     if (jev->last->stat == PROC_EXIT) {
                         status.val = jev->last->exit_stat;
                     } else if (jev->last->stat == PROC_SIG) {
-                        status.val = jev->last->term_sig + 128;
+                        status.val = jev->last->term_sig + STATUS_SIG_BASE;
                     } else {
                         fatal("unexpected pline status");
                     }
@@ -932,10 +935,10 @@ sh_status shell_wait_pline(int jid, bool return_intr) {
 
                 if (!env.subsh && jev->type == JSTOPPED) {
                     if (jev->last->stat == PROC_STOP) {
-                        status.val = jev->last->stop_sig + 128;
+                        status.val = jev->last->stop_sig + STATUS_SIG_BASE;
                     } else {
                         /* maybe this should be one of the procs stop sig */
-                        status.val = WAIT_EXIT;
+                        status.val = STATUS_WAIT_EXIT;
                     }
 
                     env.breaking = env.loop_level;
@@ -1010,7 +1013,7 @@ sh_status shell_run_chain(ps_chain *chain) {
 
         if (rv == -1) {
             if (intr) {
-                status.val = SIGINT + 128;
+                status.val = SIGINT + STATUS_SIG_BASE;
                 status.intr = true;
             } else {
                 status.val = EXIT_FAILURE;
@@ -1133,7 +1136,7 @@ void process_signals(void) {
         try_run_trap(term_sig);
         sig_restore(&env.og_mask);
         raise(term_sig);
-        seashell_exit(128 + term_sig);
+        seashell_exit(term_sig + STATUS_SIG_BASE);
     }
 }
 

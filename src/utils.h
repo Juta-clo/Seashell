@@ -13,6 +13,9 @@
 #define FD_MOVE_EXACT   2
 #define BUF_SIZE 1024
 
+#define BITFL(_val) \
+    (1u << _val)
+
 #define ARRLAST(_arr) \
     ({ \
         __auto_type ARREND_arr = (_arr); \

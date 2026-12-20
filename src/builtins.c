@@ -946,12 +946,9 @@ static sh_status run_type_builtin(int argc, char **argv, shell_env *env) {
             } else {
                 printf("alias\n");
             }
-#define X(_kind, _str) \
-        } else if (STREQ(argv[i], _str)) { \
-            printf((opts[TYPE_ONLY].found) ? "" : " a "); \
+        } else if (lx_is_spec(argv[i])) {
+            printf((opts[TYPE_ONLY].found) ? "" : " a ");
             printf("keyword\n");
-        SP_DATA
-#undef X
         } else if (get_builtin(argv[i])) {
             printf((opts[TYPE_ONLY].found) ? "" : " a ");
             printf("builtin\n");

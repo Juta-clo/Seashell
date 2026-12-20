@@ -24,35 +24,57 @@
 #define AT_EOF(_l) \
     (SRC_I(_l) == (_l)->src_n)
 
+#define TOK_START(_l, _tok) \
+    do { \
+        *(_tok) = (lx_tok){ \
+            .kind = LX_TOK_EOF, \
+            .start = (_l)->cur_ch, \
+            .end = (_l)->cur_ch, \
+            .i = SRC_I(_l), \
+        }; \
+    } while (false)
+
+#define TOK_END(_l, _tok, _kind) \
+    do { \
+        (_tok)->kind = (_kind); \
+        (_tok)->end = (_l)->cur_ch; \
+        (_tok)->n = (_l)->cur_ch - (_tok)->start; \
+    } while (false)
+
 typedef struct {
     lx_kind kind;
-
-    struct {
-        bool delim;
-        bool redir;
-        bool word;
-        const char *str;
-        const char *rend_str;
-        size_t str_len;
-        int default_io;
-    };
+    bool delim;
+    const char *str;
+    size_t len;
+    int default_redir_fd;
+    uint64_t modes;
 } tok_ent;
 
-#define X(_kind, ...) \
-    [_kind] = { \
-        .kind = _kind, \
-        {__VA_ARGS__ }, \
-    },
-tok_ent toks[LX_TOK_END] = { TOK_DATA };
+#define X(...) { __VA_ARGS__, },
+tok_ent toks[LX_TOK_COUNT] = { TOK_DATA };
 #undef X
 
-bool lx_is_redir(lx_kind kind) {
-    return toks[kind].redir;
+bool lx_is_syn(lx_kind kind) {
+    return (kind >= LX_TOK_SYN_FIRST && kind <= LX_TOK_SYN_LAST);
 }
 
-int lx_rdr_def_io(lx_kind kind) {
-    assert(toks[kind].redir);
-    return toks[kind].default_io;
+bool lx_is_spec(const char *s) {
+#define X(_kind, _str) \
+    if (_kind != LX_SP_NONE && _kind != LX_SP_SIMPLE && STREQ(s, _str)) \
+        return true;
+    SP_DATA
+#undef X
+
+    return false;
+}
+
+bool lx_is_redir(lx_kind kind) {
+    return kind >= LX_TOK_RDR_FIRST && kind <= LX_TOK_RDR_LAST;
+}
+
+int lx_default_redir_fd(lx_kind kind) {
+    assert(lx_is_redir(kind) && toks[kind].default_redir_fd != -1);
+    return toks[kind].default_redir_fd;
 }
 
 bool tok_kind_in(lx_kind kind, lx_kind *vals, size_t n) {
@@ -64,7 +86,13 @@ bool tok_kind_in(lx_kind kind, lx_kind *vals, size_t n) {
 }
 
 bool lx_is_word(lx_kind kind) {
-    return toks[kind].word;
+    if (kind == LX_TOK_TEXT)
+        return true;
+
+    if (kind >= LX_TOK_WORD_FIRST && kind <= LX_TOK_WORD_LAST)
+        return true;
+
+    return false;
 }
 
 typedef enum {
@@ -80,7 +108,7 @@ struct trie {
     lx_kind kind;
 };
 
-static trie *tr = nullptr;
+static trie *tries[LX_M_COUNT] = {0};
 
 static void tr_add(trie *root, const char *s, int n, lx_kind kind) {
     assert(root && s);
@@ -139,12 +167,13 @@ static const tok_ent *get_tok_ent(lx_lex *l) {
         return &toks[LX_TOK_EOF];
 
     if (ISSPACE(*l->cur_ch))
-        return &toks[LX_TOK_SPACE];
+        if (toks[LX_TOK_SPACE].modes & BITFL(l->mode))
+            return &toks[LX_TOK_SPACE];
 
     lx_kind kind;
     int n = MIN((int)SRC_LEFT(l), TR_MAX_DEPTH);
-    tr_status status = tr_lookup(tr, l->cur_ch, n, &kind);
 
+    tr_status status = tr_lookup(tries[l->mode], l->cur_ch, n, &kind);
     if (status == TR_MATCH)
         return &toks[kind];
 
@@ -156,7 +185,7 @@ static void classify_word(lx_tok *word) {
 
     lx_part *part = &word->parts.data[0];
 
-    if (word->parts.size > 1 || part->quote != LX_Q_NONE) {
+    if (word->parts.size > 1 || part->quote != LX_M_NOQ) {
         word->spec = LX_SP_NONE;
         return;
     }
@@ -253,7 +282,7 @@ static int lex_singleq(lx_lex *l, lx_part *part) {
     int status = LX_OK;
 
     *part = (lx_part){
-        .quote = LX_Q_SINGLE,
+        .quote = LX_M_SGLQ,
         .start = &l->cur_ch[1],
         .i = &l->cur_ch[1] - l->src,
     };
@@ -261,18 +290,18 @@ static int lex_singleq(lx_lex *l, lx_part *part) {
     while (true) {
         if (!scan_advance(l, 1)) {
             status = LX_ERRNOENDQUOTE;
-            part->no_term = true;
+            part->no_end_quote = true;
             break;
         }
 
-        if (*l->cur_ch == '\'')
+        if (get_tok_ent(l)->kind == LX_TOK_SGLQ)
             break;
     }
 
     part->end = l->cur_ch;
     part->n = SPANLEN(part);
 
-    if (!part->no_term)
+    if (!part->no_end_quote)
         scan_advance(l, 1);
 
     return status;
@@ -284,7 +313,7 @@ static int lex_doubleq(lx_lex *l, lx_part *part) {
     int status = LX_OK;
 
     *part = (lx_part){
-        .quote = LX_Q_DOUBLE,
+        .quote = LX_M_DBLQ,
         .start = &l->cur_ch[1],
         .i = &l->cur_ch[1] - l->src,
     };
@@ -294,19 +323,20 @@ static int lex_doubleq(lx_lex *l, lx_part *part) {
     while (true) {
         if (AT_EOF(l)) {
             status = LX_ERRNOENDQUOTE;
-            part->no_term = true;
+            part->no_end_quote = true;
             break;
         }
 
-        if (*l->cur_ch == '"')
-            break;
-
         lx_kind kind = get_tok_ent(l)->kind;
 
-        if (TOKIN(kind, LX_TOK_CMD_SUB, LX_TOK_PROC_SUB)) {
+        if (kind == LX_TOK_DBLQ)
+            break;
+
+        if (TOKIN(kind, LX_TOK_CMDSUB, LX_TOK_PROCSUB)) {
             status = lex_subst(l);
-        } else if (*l->cur_ch == '\\') {
-            status = lex_escape(l);
+        } else if (kind == LX_TOK_BACKSL) {
+            if ((status = lex_escape(l)) == LX_ERREMPTYESC)
+                part->no_end_quote = true;
         } else {
             scan_advance(l, 1);
         }
@@ -318,14 +348,7 @@ static int lex_doubleq(lx_lex *l, lx_part *part) {
     part->end = l->cur_ch;
     part->n = SPANLEN(part);
 
-    /* Note**
-     *
-     * This breaks if it's ever possible to error while leaving
-     * the cursor on '"'. Currently its not as escape_advance()
-     * and skip_subst() both leave it on EOF on error
-     * */
-
-    if (!part->no_term && !AT_EOF(l))
+    if (!part->no_end_quote && !AT_EOF(l))
         scan_advance(l, 1);
 
     return status;
@@ -337,7 +360,7 @@ static int lex_noquote(lx_lex *l, lx_part *part) {
     int status = LX_OK;
 
     *part = (lx_part){
-        .quote = LX_Q_NONE,
+        .quote = LX_M_NOQ,
         .start = l->cur_ch,
         .i = SRC_I(l),
     };
@@ -348,13 +371,14 @@ static int lex_noquote(lx_lex *l, lx_part *part) {
 
         const tok_ent *ent = get_tok_ent(l);
 
-        if (ent->delim || TOKIN(ent->kind, LX_TOK_DOUBLEQ, LX_TOK_SINGLEQ))
+        if (ent->delim || TOKIN(ent->kind, LX_TOK_DBLQ, LX_TOK_SGLQ))
             break;
 
-        if (TOKIN(ent->kind, LX_TOK_CMD_SUB, LX_TOK_PROC_SUB)) {
+        if (TOKIN(ent->kind, LX_TOK_CMDSUB, LX_TOK_PROCSUB)) {
             status = lex_subst(l);
         } else if (ent->kind == LX_TOK_BACKSL) {
-            status = lex_escape(l);
+            if ((status = lex_escape(l)) == LX_ERREMPTYESC)
+                part->empty_escape = true;
         } else {
             scan_advance(l, 1);
         }
@@ -388,9 +412,9 @@ static int lex_word(lx_lex *l, lx_tok *word) {
         if (ent->delim)
             break;
 
-        if (ent->kind == LX_TOK_DOUBLEQ) {
+        if (ent->kind == LX_TOK_DBLQ) {
             status = lex_doubleq(l, linc_array_push(&word->parts));
-        } else if (ent->kind == LX_TOK_SINGLEQ) {
+        } else if (ent->kind == LX_TOK_SGLQ) {
             status = lex_singleq(l, linc_array_push(&word->parts));
         } else {
             status = lex_noquote(l, linc_array_push(&word->parts));
@@ -405,7 +429,7 @@ static int lex_word(lx_lex *l, lx_tok *word) {
 
     classify_word(word);
 
-    if (!ent->redir || status != LX_OK)
+    if (!lx_is_redir(ent->kind) || status != LX_OK)
         return status;
 
     /* delim is a redirect, so of the form N[redir], eg. 2> */
@@ -427,17 +451,20 @@ static int lex_delim(lx_lex *l, lx_tok *tok, lx_kind kind) {
     *tok = (lx_tok){
         .kind = kind,
         .start = l->cur_ch,
-        .end = l->cur_ch + toks[kind].str_len,
+        .end = l->cur_ch + toks[kind].len,
         .i = SRC_I(l),
-        .n = toks[kind].str_len,
+        .n = toks[kind].len,
     };
 
-    scan_advance(l, toks[kind].str_len);
+    scan_advance(l, toks[kind].len);
     return LX_OK;
 }
 
 static bool skip_comment(lx_lex *l) {
-    assert(l && *l->cur_ch == '#');
+    assert(l);
+
+    if (*l->cur_ch != '#')
+        return (!AT_EOF(l));
 
     while (scan_advance(l, 1) && *l->cur_ch != '\n')
         continue;
@@ -484,7 +511,7 @@ fail:
     return -1;
 }
 
-int lx_peek(lx_lex *l, size_t n, lx_kind *kind) {
+int lx_peek_tok(lx_lex *l, size_t n, lx_kind *kind) {
     assert(l && kind && n <= 2 && n != 0);
 
     lx_tok tok;
@@ -504,25 +531,62 @@ int lx_peek(lx_lex *l, size_t n, lx_kind *kind) {
     return status;
 }
 
-void lx_set_quote_mode(lx_lex *l, lx_quote quote) {
-    l->quote = quote;
+int lx_peek_char(lx_lex *l) {
+    if (SRC_LEFT(l) <= 1)
+        return -1;
+
+    return (unsigned char)l->cur_ch[1];
+}
+
+void lx_set_quote_mode(lx_lex *l, lx_mode quote) {
+    l->mode = quote;
+}
+
+[[maybe_unused]]
+lx_tok lx_lex_next(lx_lex *l) {
+    assert(l);
+
+    skip_whitespace(l);
+    skip_comment(l);
+
+    lx_tok tok;
+    TOK_START(l, &tok);
+
+    const tok_ent *ent = get_tok_ent(l);
+
+    if (ent->kind != LX_TOK_TEXT) {
+        if (ent->kind != LX_TOK_EOF)
+            scan_advance(l, ent->len);
+        TOK_END(l, &tok, ent->kind);
+        return tok;
+    }
+
+    scan_advance(l, 1);
+
+    while (true) {
+        ent = get_tok_ent(l);
+
+        if (ent->kind != LX_TOK_TEXT)
+            break;
+
+        scan_advance(l, 1);
+    }
+
+    TOK_END(l, &tok, LX_TOK_TEXT);
+    return tok;
 }
 
 int lx_next(lx_lex *l, lx_tok *tok) {
     assert(l && tok);
 
+    skip_whitespace(l);
+    skip_comment(l);
+
     int status = LX_OK;
-    *tok = (lx_tok){ .kind = LX_TOK_EOF };
+    TOK_START(l, tok);
 
     if (AT_EOF(l))
         return status;
-
-    if (!skip_whitespace(l))
-        return status;
-
-    if (*l->cur_ch == '#')
-        if (!skip_comment(l))
-            return status;
 
     const tok_ent *ent = get_tok_ent(l);
 
@@ -577,19 +641,21 @@ lx_lex lx_create(const char *src, size_t n) {
         .src = src,
         .cur_ch = src,
         .src_n = n,
+        .mode = LX_M_NOQ,
     };
 }
 
 void lx_init(void) {
-    tr = TR_NEW_NODE;
+    for (int mode = LX_M_FIRST; mode <= LX_M_LAST; ++mode)
+        tries[mode] = TR_NEW_NODE;
 
-    /* Note**
-     *
-     * This depends on the ordering of the TOKEN_DATA X macro.
-     * LX_TOK_EOF must be the final token before the synthetic
-     * ones or we will try to add them to the trie.
-     */
+    for (int i = 0; i < LX_TOK_COUNT; ++i) {
+        if (i >= LX_TOK_SYN_FIRST && i <= LX_TOK_SYN_LAST)
+            continue;
 
-    for (size_t i = 0; i < LX_TOK_EOF; ++i)
-        tr_add(tr, toks[i].str, toks[i].str_len, toks[i].kind);
+        for (int mode = LX_M_FIRST; mode <= LX_M_LAST; ++mode) {
+            if (toks[i].modes & BITFL(mode))
+                tr_add(tries[mode], toks[i].str, toks[i].len, toks[i].kind);
+        }
+    }
 }

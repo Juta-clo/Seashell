@@ -1,7 +1,7 @@
 foo() { true }
 alias foo bar
 
-echo --Common cases--
+echo -- Common cases --
 type cd
 type grep
 type whattheheck
@@ -12,11 +12,12 @@ unalias foo
 type foo
 unset -f foo
 type foo
+type ""
 
-echo; echo --Multiple arguments--
+echo; echo -- Multiple arguments --
 type whattheheck cd foo grep; echo $?
 
-echo; echo --Short form--
+echo; echo -- Short form --
 type -t cd
 type foo -t
 type foo -t while

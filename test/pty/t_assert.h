@@ -53,6 +53,8 @@
 #define HL_SHADOW(_str) HL_COL_RAW("B", #_str)
 #define HL_SHADOW_RAW(_str) HL_COL_RAW("B", _str)
 
+#define HL_SPEC(_str) HL_COL_RAW("y", #_str)
+
 #define JOB_STATUS_RUNNING 0
 
 #define JOB_START(_jid) \
