@@ -60,6 +60,30 @@ And the product would have the following form.
 
 But this feels like its getting unecessarily complicated. Hmm...
 
+*Next day*
+
+Made some progress, found a proof for polynomials in single variables. If
+instead of assuming x and y are just arbitrary powers but instead assume that
+they are the largest powers of each term polynomial, then it must produce a
+power x + y, which is the largest power in the product.
+
+There must only be one x + y term. In order to create another the terms would
+be bounded by either x or y, depending on which polynomial they are in. That
+means no matter what combination of powers you choose the sum will always be at
+least one less then x + y.
+
+The general solution needs some more work. It breaks down when you have
+something like the following. In this case the x powers don't need to simplify
+so you can have multiple a^x terms in the product and thus multiply a^(x+y)
+terms.
+
+```
+(a(^x)b + a(^x)c + ...)(a^y + ...)
+```
+
+I think the solution might be related to the requirement of adding b and c, two
+separate varaibles, in order to create two x + y terms in the product.
+
 ---
 
 ## 2026-12-18

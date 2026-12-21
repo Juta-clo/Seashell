@@ -84,10 +84,11 @@ struct ps_chain {
 };
 
 struct ps_segment {
-    char *raw;
+    const char *start, *end;
+    int i, n;
     ps_quote quote;
     bool no_term;
-    int i, n;
+    char *raw;
 };
 
 struct ps_word {

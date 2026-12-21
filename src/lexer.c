@@ -85,6 +85,14 @@ bool tok_kind_in(lx_kind kind, lx_kind *vals, size_t n) {
     return false;
 }
 
+uint64_t lx_tok_modes(lx_kind kind) {
+    return toks[kind].modes;
+}
+
+const char *lx_tok_str(lx_kind kind) {
+    return toks[kind].str;
+}
+
 bool lx_is_word(lx_kind kind) {
     if (kind == LX_TOK_TEXT)
         return true;
@@ -538,16 +546,18 @@ int lx_peek_char(lx_lex *l) {
     return (unsigned char)l->cur_ch[1];
 }
 
-void lx_set_quote_mode(lx_lex *l, lx_mode quote) {
+void lx_set_mode(lx_lex *l, lx_mode quote) {
     l->mode = quote;
 }
 
-[[maybe_unused]]
 lx_tok lx_lex_next(lx_lex *l) {
     assert(l);
 
-    skip_whitespace(l);
-    skip_comment(l);
+    if (toks[LX_TOK_SPACE].modes & BITFL(l->mode))
+        skip_whitespace(l);
+
+    if (l->mode == LX_M_NOQ)
+        skip_comment(l);
 
     lx_tok tok;
     TOK_START(l, &tok);
@@ -557,6 +567,9 @@ lx_tok lx_lex_next(lx_lex *l) {
     if (ent->kind != LX_TOK_TEXT) {
         if (ent->kind != LX_TOK_EOF)
             scan_advance(l, ent->len);
+        if (!AT_EOF(l) && ent->kind == LX_TOK_BACKSL)
+            scan_advance(l, ent->len);
+
         TOK_END(l, &tok, ent->kind);
         return tok;
     }
@@ -649,7 +662,7 @@ void lx_init(void) {
     for (int mode = LX_M_FIRST; mode <= LX_M_LAST; ++mode)
         tries[mode] = TR_NEW_NODE;
 
-    for (int i = 0; i < LX_TOK_COUNT; ++i) {
+    for (int i = LX_TOK_FIRST; i < LX_TOK_LAST; ++i) {
         if (i >= LX_TOK_SYN_FIRST && i <= LX_TOK_SYN_LAST)
             continue;
 

@@ -26,6 +26,7 @@ scripts/
 book/
 index.html
 unit_test_*
+unit_lexer
 
 test/pty/test_bins/*.d
 test/pty/test_bins/*
