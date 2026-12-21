@@ -2,8 +2,12 @@
 #define LEXER_H
 
 #include <stdint.h>
+#include <ctype.h>
 
 #include "linc/array.h"
+
+#define ISSPACE(_c) \
+    (isspace((unsigned char)(_c)) && (_c) != '\n')
 
 #define SPANLEN(_span) \
     (size_t)((_span)->end - (_span)->start)

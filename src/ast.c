@@ -5,6 +5,8 @@
 #include "arena.h"
 #include "ast.h"
 
+/*************** Reference counting ***************/
+
 static ps_ast ast_nd = {
     .next = &ast_nd,
     .prev = &ast_nd
@@ -19,11 +21,12 @@ void ast_ref(ps_ast *ast) {
 
 ps_ast *ast_create(void) {
     ps_ast *ast = xcalloc(1, sizeof(ps_ast));
-
     linc_allo allo = ARENA_ALLO;
 
     ast->allo = allo;
     ast->chains.allo = allo;
+    ast->srcs.allo = allo;
+    ast->toks.allo = allo;
 
     ast->refs = 1;
     ast->prev = ast_nd.prev;
@@ -46,6 +49,8 @@ void ast_release(ps_ast *ast) {
         free(ast);
     }
 }
+
+/*************** Cursor context ***************/
 
 static ps_chain *ind_chain(int curs, ps_ast *ast) {
     for (size_t i = ast->chains.size; i > 0; --i) {
@@ -234,6 +239,8 @@ static void str_append_free(char *s, linc_string *base) {
     linc_string_append(base, s);
     free(s);
 }
+
+/*************** Text representation creation ***************/
 
 char *ast_word_str(ps_word *word) {
     linc_string out = LINC_STRING_INIT;
@@ -453,4 +460,27 @@ char *ast_ast_str(ps_ast *ast) {
     char *ast_str = xstrdup(out.cstr);
     linc_string_free(&out);
     return ast_str;
+}
+
+/*************** Node visitor ***************/
+
+void ast_visitor(ps_ast *ast, ast_node_cb *cb, void *ctx) {
+    for (size_t i = 0; i < ast->toks.size; ++i) {
+        ps_tok_info *tok = &ast->toks.data[i];
+        ast_node_info node = {
+            .tok_kind = tok->tok.kind,
+            .i = tok->tok.i,
+            .n = tok->tok.n,
+            .err_tok = tok->err_tok,
+            .mode = tok->mode,
+            .word_type = PS_WORD_NONE,
+        };
+
+        if (tok->tok.kind == LX_TOK_TEXT) {
+            node.word_type = ast_ind_word(tok->tok.i, ast, &node.word);
+            node.tok_spec = tok->tok.spec;
+        }
+
+        cb(node, ctx);
+    }
 }

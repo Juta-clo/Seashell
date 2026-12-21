@@ -1,16 +1,19 @@
 #ifndef AST_H
 #define AST_H
 
+#include "lexer.h"
 #include "linc/array.h"
 
-typedef struct ps_segment ps_segment;
-typedef struct ps_word ps_word;
-typedef struct ps_redir ps_redir;
+/* structure */
+typedef struct ps_tok_info ps_tok_info;
+typedef struct ps_src ps_src;
 typedef struct ps_cmd ps_cmd;
 typedef struct ps_pline ps_pline;
 typedef struct ps_andor ps_andor;
 typedef struct ps_ast ps_ast;
 typedef struct ps_chain ps_chain;
+/* command parts */
+typedef struct ps_redir ps_redir;
 typedef struct ps_simple ps_simple;
 typedef struct ps_if ps_if;
 typedef struct ps_if_part ps_if_part;
@@ -19,7 +22,16 @@ typedef struct ps_for ps_for;
 typedef struct ps_func ps_func;
 typedef struct ps_switch ps_switch;
 typedef struct ps_case ps_case;
+/* word parts */
+typedef struct ps_word ps_word;
+typedef struct ps_segment ps_segment;
+typedef struct ps_atom ps_atom;
+typedef struct ps_var ps_var;
+typedef struct ps_text ps_text;
+typedef struct ps_esc ps_esc;
 
+LINC_ARRAY_TYPE(da_tok_info, ps_tok_info);
+LINC_ARRAY_TYPE(da_src, ps_src);
 LINC_ARRAY_TYPE(da_segment, ps_segment);
 LINC_ARRAY_TYPE(da_word, ps_word);
 LINC_ARRAY_TYPE(da_redir, ps_redir);
@@ -29,6 +41,7 @@ LINC_ARRAY_TYPE(da_ast, ps_ast);
 LINC_ARRAY_TYPE(da_chain, ps_chain);
 LINC_ARRAY_TYPE(da_if_part, ps_if_part);
 LINC_ARRAY_TYPE(da_case, ps_case);
+LINC_ARRAY_TYPE(da_atom, ps_atom);
 
 typedef enum {
     PS_NO_IF,
@@ -64,13 +77,33 @@ typedef enum {
     PS_WORD_NONE,
 } ps_word_type;
 
+typedef enum {
+    PS_ATOM_TEXT,
+    PS_ATOM_CMDSUB,
+    PS_ATOM_PROCSUB,
+    PS_ATOM_ESCAPE,
+    PS_ATOM_VAR,
+} ps_atom_type;
+
+struct ps_tok_info {
+    lx_tok tok;
+    lx_mode mode;
+    bool err_tok;
+};
+
+struct ps_src {
+    lx_lex l;
+};
+
 struct ps_simple {
     da_word words;
 };
 
 struct ps_ast {
-    da_chain chains;
     linc_allo allo;
+    da_chain chains;
+    da_src srcs;
+    da_tok_info toks;
 
     int refs;
     ps_ast *next;
@@ -83,12 +116,38 @@ struct ps_chain {
     int i;
 };
 
-struct ps_segment {
+struct ps_text {
     const char *start, *end;
+};
+
+struct ps_esc {
+    const char *start, *end;
+};
+
+struct ps_var {
+    const char *name;
+};
+
+struct ps_atom {
+    ps_atom_type type;
+
+    union {
+        ps_text text;
+        ps_esc esc;
+        ps_var var;
+        ps_ast cmdsub;
+        ps_ast procsub;
+    };
+};
+
+struct ps_segment {
     int i, n;
     ps_quote quote;
     bool no_term;
     char *raw;
+
+    const char *start, *end;
+    da_atom atoms;
 };
 
 struct ps_word {
@@ -175,6 +234,18 @@ struct ps_andor {
     int i;
 };
 
+typedef struct {
+    lx_kind tok_kind;
+    lx_special tok_spec;
+    lx_mode mode;
+    ps_word *word;
+    ps_word_type word_type;
+    bool err_tok;
+    size_t i, n;
+} ast_node_info;
+
+typedef void (ast_node_cb)(ast_node_info, void *);
+
 char *ast_word_str(ps_word *word);
 char *ast_redir_str(ps_redir *redir);
 char *ast_cmd_str(ps_cmd *cmd);
@@ -187,5 +258,6 @@ ps_ast *ast_create(void);
 void ast_release(ps_ast *ast);
 
 int ast_ind_word(int curs, ps_ast *ast, ps_word **word);
+void ast_visitor(ps_ast *ast, ast_node_cb *cb, void *ctx);
 
 #endif

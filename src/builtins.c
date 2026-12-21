@@ -783,7 +783,7 @@ static sh_status run_history_builtin(int argc, char **argv, shell_env *_) {
         for (size_t i = 0; i < linc_hda_size(hist); ++i) {
             input_buf ibuf = input_get_cells(hist[i], 0);
             if (!opts[NOHL].found)
-                input_highlight(&ibuf, hist[i], strlen(hist[i]), 0);
+                input_highlight(&ibuf, hist[i], strlen(hist[i]));
 
             for (size_t y = 0; y < ibuf.cells.size; ++y)
                 input_draw_cell(&ibuf.cells.data[y], nullptr, true);
@@ -908,7 +908,9 @@ static sh_status run_trap_builtin(int argc, char **argv, shell_env *_) {
         if (STREQ("-", argv[1])) {
             if (sh_traps[trap].has_trap) {
                 sh_traps[trap].has_trap = false;
-                sig_set_handler(trap, sh_traps[trap].ohandler);
+
+                if (trap < NSIG_MAX)
+                    sig_set_handler(trap, sh_traps[trap].ohandler);
             }
         } else {
             linc_string_append(&sh_traps[trap].trap, argv[1]);

@@ -16,32 +16,21 @@ typedef struct {
     bool cont_on_err;
     bool parse_all;
     bool interactive;
-    bool save_toks;
     const char *file;
     map_t *aliases;
 } ps_opt;
 
 typedef struct {
-    lx_lex l;
-} ps_src;
-
-LINC_ARRAY_TYPE(da_src, ps_src);
-
-typedef struct {
     ps_opt opts;
-    linc_allo allo;
-    da_tok err_toks;
-    ps_ast *ast;
     int line_n;
-    da_src srcs;
     lx_tok tok;
     bool need_tok;
     bool in_nested_src;
-    da_tok toks;
+    ps_ast *ast;
+    lx_lex l;
 } ps_parse;
 
-void ps_free(ps_parse *p);
-void ps_init(ps_parse *p, const char *src, size_t n, ps_opt opts);
+ps_parse ps_create(const char *src, size_t n, ps_opt opts);
 [[nodiscard]] int ps_next(ps_parse *scan, ps_ast **ast);
 
 #endif

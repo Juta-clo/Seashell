@@ -1,8 +1,8 @@
 #ifndef INPUT_INTERNAL_H
 #define INPUT_INTERNAL_H
 
+#include "shell.h"
 #include "state.h" // IWYU pragma: keep
-#include "utils.h"
 
 typedef struct {
     int start, end;

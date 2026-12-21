@@ -47,6 +47,7 @@
 
 #define HL_INVAL "%[b,r,b]?%[]"
 #define HL_SYNTAX(_str) HL_COL_RAW("r,,b", #_str)
+#define HL_SYNTAX_RAW(_str) HL_COL_RAW("r,,b", _str)
 #define HL_NO_CMD(_cmd) HL_COL_RAW("r,,b", #_cmd)
 #define HL_NO_CMD_RAW(_cmd) HL_COL_RAW("r,,b", _cmd)
 

@@ -300,6 +300,13 @@ TEST(highlight, higlight_with_cursor_on_empty_redirect_target) {
     );
 }
 
+TEST(highlight, quoted_for_ind_highlighted_as_error) {
+    vt_send_str("for \"foo\" in");
+    assert_term_attr(0, PROMPT_LEN + 12,
+        PROMPT HL_SPEC(for) " " HL_SYNTAX_RAW("\"foo\"") " " HL_SPEC(in)
+    );
+}
+
 // NOLINTEND(bugprone-suspicious-missing-comma)
 
 /************ Test runner ************/
@@ -336,4 +343,5 @@ TEST_GROUP_RUNNER(highlight) {
     RUN_TEST_CASE(highlight, path_hl_on_last_col_does_not_extend_to_next_row);
     RUN_TEST_CASE(highlight, for_val_and_ind_do_not_highlight_options);
     RUN_TEST_CASE(highlight, higlight_with_cursor_on_empty_redirect_target);
+    RUN_TEST_CASE(highlight, quoted_for_ind_highlighted_as_error);
 }

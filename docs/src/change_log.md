@@ -8,8 +8,11 @@ eventaully.
 
 ### Scratch
 
+- Make parse_cmd() consistent
+- Remove allocations from ps_init()
+- Figure out who needs allo, ps_chains or ps_ast
+- Do we need to validate initial parse token?
 - REMOVE ALL USE OF i and n from WORDS. JUST USE start and end
-
 - Lexer should return parts not words, removes the need for `da_part`
 - Should lex errors not immediately terminating parsing be the default?
   Currently, the lexer can only error on the last token, and theres no real

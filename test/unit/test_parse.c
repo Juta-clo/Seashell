@@ -392,7 +392,7 @@ static void validate_ast(const ps_ast *exp, const ps_ast *act) {
 
 static int validate(const char *shell_cmd, ps_ast *exp[], size_t n,
         ps_opt opts, bool fail) {
-    ps_init(&p, shell_cmd, strlen(shell_cmd), opts);
+    p = ps_create(shell_cmd, strlen(shell_cmd), opts);
 
     ps_ast *ast;
 
@@ -425,7 +425,6 @@ static void validate_ok(const char *src, ps_ast *exp) {
             (ps_opt){ .print_err = true }, false);
 
     TEST_ASSERT_EQUAL_INT(0, rv);
-    TEST_ASSERT_EQUAL_size_t(0, p.err_toks.size);
 }
 
 static void validate_list(const char *src, ps_ast *exp[], size_t n) {
@@ -433,7 +432,6 @@ static void validate_list(const char *src, ps_ast *exp[], size_t n) {
             (ps_opt){ .print_err = true }, false);
 
     TEST_ASSERT_EQUAL_INT(0, rv);
-    TEST_ASSERT_EQUAL_size_t(0, p.err_toks.size);
 }
 
 static void validate_alias(const char *shell_cmd, ps_ast *exp) {
@@ -443,12 +441,10 @@ static void validate_alias(const char *shell_cmd, ps_ast *exp) {
             (ps_opt){ .print_err = true, .aliases = &aliases }, false);
 
     TEST_ASSERT_EQUAL_INT(0, rv);
-    TEST_ASSERT_EQUAL_size_t(0, p.err_toks.size);
 }
 
 static void validate_fail(const char *shell_cmd) {
     validate(shell_cmd, (ps_ast*[]){0}, 1, (ps_opt){0}, true);
-    ps_free(&p);
     p = (ps_parse){0};
 }
 
@@ -460,7 +456,6 @@ void setUp(void) {
 }
 
 void tearDown(void) {
-    ps_free(&p);
     mp_free(&aliases, true);
 }
 
@@ -1672,8 +1667,6 @@ void test_multiple_pipeline_negations(void) {
     ));
 
     validate_ok("! ! ! foo", &exp);
-
-    ps_free(&p);
     mp_free(&aliases, true);
 
     exp = AST(CHAIN(I(0), SYNC,

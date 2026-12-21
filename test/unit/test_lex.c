@@ -133,7 +133,7 @@ static void validate_tok(const lx_tok *exp, const lx_tok *act) {
     }
 }
 
-static lx_tok tok;
+static lx_tok tok = {0};
 
 static void validate(const char *cmd, const da_tok *exp, int status) {
     lx_lex l = lx_create(cmd, strlen(cmd));

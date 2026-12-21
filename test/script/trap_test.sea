@@ -19,3 +19,6 @@ echo $?
 trap "echo from trap; trap 'echo from nested trap' USR1" USR1
 /bin/kill -USR1 $PID
 /bin/kill -USR1 $PID
+
+trap 'echo foo' EXIT
+trap - EXIT

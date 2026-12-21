@@ -288,7 +288,7 @@ void print_job_event(const job_event *jev, bool verbose) {
             printf("%d ", pview->pid);
 
         input_buf ibuf = input_get_cells(pview->cmd, 0);
-        input_highlight(&ibuf, pview->cmd, strlen(pview->cmd), 0);
+        input_highlight(&ibuf, pview->cmd, strlen(pview->cmd));
 
         for (size_t i = 0; i < ibuf.cells.size; ++i)
             input_draw_cell(&ibuf.cells.data[i], nullptr, true);
@@ -299,7 +299,7 @@ void print_job_event(const job_event *jev, bool verbose) {
             printf (" ");
 
             input_buf ibuf = input_get_cells("|", 0);
-            input_highlight_tok(0, 0, LX_TOK_PIPE, &ibuf, 0);
+            input_highlight_tok(0, 0, LX_TOK_PIPE, &ibuf);
 
             for (size_t i = 0; i < ibuf.cells.size; ++i)
                 input_draw_cell(&ibuf.cells.data[i], nullptr, true);
@@ -1062,11 +1062,15 @@ void try_run_trap(int trap) {
     int saved_status =  var_status_get();
     env.trapping = true;
 
+    char *trap_str = xstrdup(sh_traps[trap].trap.cstr);
+    size_t trap_len = sh_traps[trap].trap.len;
+
     shell_run(
-        sh_traps[trap].trap.cstr,
-        sh_traps[trap].trap.len,
+        trap_str, trap_len,
         (ps_opt){ .print_err = true, .aliases = &env.aliases }
     );
+
+    free(trap_str);
 
     env.trapping = false;
     var_status_update(saved_status);
@@ -1163,10 +1167,9 @@ sh_status shell_run_ast(const ps_ast *ast) {
 }
 
 sh_status shell_run(const char *src, size_t n, ps_opt popts) {
-    ps_parse p = {0};
-    ps_init(&p, src, n, popts);
-
     sh_status status = STATUS_SUCCESS;
+
+    ps_parse p = ps_create(src, n, popts);
     ps_ast *ast = nullptr;
     int ps_rv;
 
@@ -1183,7 +1186,6 @@ sh_status shell_run(const char *src, size_t n, ps_opt popts) {
             break;
     }
 
-    ps_free(&p);
     return status;
 }
 
@@ -1216,12 +1218,9 @@ sh_status shell_run_file(const char *path, ps_opt popts, bool silent) {
 }
 
 sh_status shell_run_capture(const char *src, size_t n, int *rfd, ps_opt popts) {
-    ps_parse p = {0};
-    ps_init(&p, src, n, popts);
-
+    ps_parse p = ps_create(src, n, popts);
     ps_ast *ast = nullptr;
     int ps_rv = ps_next(&p, &ast);
-    ps_free(&p);
 
     if (ps_rv == PS_ERROR)
         return STATUS_ERROR;

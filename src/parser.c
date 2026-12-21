@@ -1,16 +1,16 @@
 #include "linc/array.h"
 #include "parser.h"
-#include "arena.h"
 #include "utils.h"
+#include "ast.h"
 
 #define IN_NESTED_SRC(_p) \
-    ((_p)->srcs.size > 1)
+    ((_p)->ast->srcs.size > 1)
 
 #define CUR_SRC(_p) \
-    ARRLAST(&(_p)->srcs)
+    ARRLAST(&(_p)->ast->srcs)
 
 #define CUR_LEX(_p) \
-    &ARRLAST(&(_p)->srcs)->l
+    (&ARRLAST(&(_p)->ast->srcs)->l)
 
 static int parse_ast(ps_ast *ast, int delims[], ps_parse *p);
 static int parse_astd(ps_ast *ast, lx_kind a, lx_kind b, ps_parse *p);
@@ -39,7 +39,7 @@ static void err_tok(ps_parse *p) {
         linc_string_free(&err_msg);
     }
 
-    *linc_array_push(&p->err_toks) = p->tok;
+    ARRLAST(&p->ast->toks)->err_tok = true;
 }
 
 static void err_lex(ps_parse *p, int lx_rv) {
@@ -57,7 +57,7 @@ static void err_lex(ps_parse *p, int lx_rv) {
         linc_string_free(&err_msg);
     }
 
-    lx_tok_copy(linc_array_push(&p->err_toks), &p->tok, &p->allo);
+    ARRLAST(&p->ast->toks)->err_tok = true;
 }
 
 static void copy_word(ps_word *dst, lx_tok *src, ps_parse *p) {
@@ -107,12 +107,13 @@ static int tok_peek(ps_parse *p, lx_kind *kind, size_t n) {
 
 [[nodiscard]]
 static int tok_advance(ps_parse *p) {
-    lx_tok_free(&p->tok);
+    p->tok.parts.allo = p->ast->allo;
 
     int status = lx_next(CUR_LEX(p), &p->tok);
 
-    if (p->opts.save_toks)
-        lx_tok_copy(linc_array_push(&p->toks), &p->tok, &p->allo);
+    *linc_array_push(&p->ast->toks) = (ps_tok_info){
+        .tok = p->tok, .mode = CUR_LEX(p)->mode,
+    };
 
     if (status != LX_OK && !p->opts.cont_on_err) {
         err_lex(p, status);
@@ -123,7 +124,7 @@ static int tok_advance(ps_parse *p) {
         ++p->line_n;
 
     if (IN_NESTED_SRC(p) && p->tok.kind == LX_TOK_EOF) {
-        linc_array_delete(&p->srcs, p->srcs.size - 1, 1);
+        linc_array_delete(&p->ast->srcs, p->ast->srcs.size - 1, 1);
 
         if (tok_advance(p) == -1)
             return -1;
@@ -206,13 +207,148 @@ static int try_get_alias(char **value, ps_parse *p) {
 
 [[nodiscard]]
 static int push_source(const char *src, ps_parse *p) {
-    ps_src *source = linc_array_push(&p->srcs);
+    ps_src *source = linc_array_push(&p->ast->srcs);
     *source = (ps_src){0};
 
     source->l = lx_create(src, strlen(src));
 
     if (tok_advance(p) == -1)
         return -1;
+
+    return 0;
+}
+
+[[nodiscard, maybe_unused]]
+static int parse_cmdsub(ps_atom *atom, ps_parse *p) {
+    *atom = (ps_atom){
+        .cmdsub.allo = p->ast->allo,
+        .cmdsub.chains.allo = p->ast->allo,
+        .type = PS_ATOM_CMDSUB,
+    };
+
+    if (parse_astd(&atom->cmdsub, LX_TOK_CMDSUB, LX_TOK_RPAREN, p) == -1)
+        return -1;
+
+    return 0;
+}
+
+[[nodiscard, maybe_unused]]
+static int parse_procsub(ps_atom *atom, ps_parse *p) {
+    *atom = (ps_atom){
+        .procsub.allo = p->ast->allo,
+        .procsub.chains.allo = p->ast->allo,
+        .type = PS_ATOM_PROCSUB,
+    };
+
+    if (parse_astd(&atom->cmdsub, LX_TOK_PROCSUB, LX_TOK_RPAREN, p) == -1)
+        return -1;
+
+    return 0;
+}
+
+[[nodiscard, maybe_unused]]
+static int parse_text(ps_atom *atom, ps_parse *p) {
+    *atom = (ps_atom){
+        .type = PS_ATOM_TEXT,
+    };
+
+    if (p->tok.kind != LX_TOK_TEXT)
+        return -1;
+
+    atom->text.start = p->tok.start;
+    atom->text.end = p->tok.end;
+
+    if (tok_advance(p) == -1)
+        return -1;
+
+    return 0;
+}
+
+[[nodiscard, maybe_unused]]
+static int parse_escape(ps_atom *atom, ps_parse *p) {
+    *atom = (ps_atom){
+        .type = PS_ATOM_ESCAPE,
+    };
+
+    if (p->tok.kind != LX_TOK_BACKSL)
+        return -1;
+
+    atom->esc.start = p->tok.start;
+    atom->esc.end = p->tok.end;
+
+    if (tok_advance(p) == -1)
+        return -1;
+
+    return 0;
+}
+
+[[nodiscard, maybe_unused]]
+static int parse_noq(ps_segment *seg, ps_parse *p) {
+    assert(seg && p);
+    assert(CUR_LEX(p)->mode == LX_M_NOQ);
+
+    *seg = (ps_segment){
+        .start = p->tok.start,
+        .i = p->tok.i,
+        .atoms.allo = p->ast->allo,
+        .quote = PS_Q_NONE,
+    };
+
+    bool done = false;
+
+    while (!done) {
+        switch (p->tok.kind) {
+        case LX_TOK_CMDSUB:
+            if (parse_cmdsub(linc_array_push(&seg->atoms), p) == -1)
+                return -1;
+            break;
+        case LX_TOK_PROCSUB:
+            if (parse_procsub(linc_array_push(&seg->atoms), p) == -1)
+                return -1;
+            break;
+        case LX_TOK_TEXT:
+            if (parse_text(linc_array_push(&seg->atoms), p) == -1)
+                return -1;
+            break;
+        case LX_TOK_BACKSL:
+            if (parse_escape(linc_array_push(&seg->atoms), p) == -1)
+                return -1;
+            break;
+        default:
+            done = true;
+            break;
+        }
+
+        if (ISSPACE(lx_peek_char(CUR_LEX(p))))
+            seg->end = CUR_LEX(p)->cur_ch + 1;
+    }
+
+    seg->end = CUR_LEX(p)->cur_ch;
+    seg->n = CUR_LEX(p)->cur_ch - seg->start;
+
+    return 0;
+}
+
+[[nodiscard, maybe_unused]]
+static int parse_dblq(ps_segment *seg, ps_parse *p) {
+    assert(seg && p);
+    assert(CUR_LEX(p)->mode == LX_M_DBLQ);
+
+    *seg = (ps_segment){
+        .atoms.allo = p->ast->allo,
+    };
+
+    return 0;
+}
+
+[[nodiscard, maybe_unused]]
+static int parse_sglq(ps_segment *seg, ps_parse *p) {
+    assert(seg && p);
+    assert(CUR_LEX(p)->mode == LX_M_SGLQ);
+
+    *seg = (ps_segment){
+        .atoms.allo = p->ast->allo,
+    };
 
     return 0;
 }
@@ -275,6 +411,11 @@ static int parse_redir(ps_redir *redir, ps_parse *p) {
 
 [[nodiscard]]
 static int parse_bgroup(ps_ast *ast, ps_parse *p) {
+    *ast = (ps_ast){
+        .allo = p->ast->allo,
+        .chains.allo = p->ast->allo,
+    };
+
     if (parse_astd(ast, LX_TOK_LBRACE, LX_TOK_RBRACE, p) == -1)
         return -1;
 
@@ -283,6 +424,11 @@ static int parse_bgroup(ps_ast *ast, ps_parse *p) {
 
 [[nodiscard]]
 static int parse_subsh(ps_ast *ast, ps_parse *p) {
+    *ast = (ps_ast){
+        .allo = p->ast->allo,
+        .chains.allo = p->ast->allo,
+    };
+
     if (parse_astd(ast, LX_TOK_LPAREN, LX_TOK_RPAREN, p) == -1)
         return -1;
 
@@ -410,14 +556,19 @@ static int parse_for(ps_cmd *cmd, ps_parse *p) {
         .body = { .allo = p->ast->allo, .chains.allo = p->ast->allo, },
     };
 
+    bool invalid_ind = (
+        lx_is_word(p->tok.kind) && (p->tok.parts.size != 1 ||
+        p->tok.parts.data[0].quote != LX_M_NOQ)
+    );
+
+    if (invalid_ind)
+        err_tok(p);
+
     if (parse_word(&cmd->for_st.ind, p) == -1)
         return -1;
 
-    if (cmd->for_st.ind.segments.size != 1 ||
-        cmd->for_st.ind.segments.data[0].quote != PS_Q_NONE) {
-        err_tok(p);
+    if (invalid_ind)
         return -1;
-    }
 
     if (p->tok.spec != LX_SP_IN) {
         err_tok(p);
@@ -661,7 +812,6 @@ static int parse_pline(ps_andor *andor, ps_parse *p) {
     bool negate_index = false;
 
     andor->pline = (ps_pline){ .cmds.allo = p->ast->allo };
-
     andor->i = p->tok.i;
     andor->pline.i = p->tok.i;
 
@@ -806,33 +956,15 @@ static int parse_astd(ps_ast *ast, lx_kind a, lx_kind b, ps_parse *p) {
     return 0;
 }
 
-void ps_free(ps_parse *p) {
-    assert(p);
+ps_parse ps_create(const char *src, size_t n, ps_opt popts) {
+    assert(src);
 
-    if (p->allo.ctx)
-        arena_destroy(p->allo.ctx);
-
-    lx_tok_free(&p->tok);
-    linc_array_free(&p->srcs);
-
-    *p = (ps_parse){0};
-}
-
-void ps_init(ps_parse *p, const char *src, size_t n, ps_opt popts) {
-    assert(p && src);
-
-    linc_allo allo = ARENA_ALLO;
-
-    *p = (ps_parse){
+    return (ps_parse){
         .opts = popts,
-        .allo = allo,
-        .err_toks.allo = allo,
-        .toks.allo = allo,
         .line_n = 1,
         .need_tok = true,
+        .l = lx_create(src, n),
     };
-
-    linc_array_push(&p->srcs)->l = lx_create(src, n);
 }
 
 [[nodiscard]]
@@ -880,25 +1012,17 @@ static int parse_all(ps_parse *p) {
     return PS_OK;
 }
 
-/* Note**
- *
- * When parsing with `cont_on_err`, lex errors should essentially
- * be ignored. This is becuase the lexer only errors on the last token (such
- * as unterminated quotes or escapes), but still remains in a valid state and
- * produces an EOF token on subsequent calls after an error. This allows the
- * parser to continue without needing any elaborate control flow for lexer
- * errors.
- */
-
 int ps_next(ps_parse *p, ps_ast **ast) {
     assert(p && ast);
 
     p->ast = ast_create();
 
-    if (p->need_tok && tok_advance(p) == -1)
-        goto fail;
+    *linc_array_push(&p->ast->srcs) = (ps_src){
+        .l = p->l,
+    };
 
-    p->need_tok = false;
+    if (tok_advance(p) == -1)
+        goto fail;
 
     if (eat_newlines(p) == -1)
         goto fail;
@@ -916,6 +1040,8 @@ int ps_next(ps_parse *p, ps_ast **ast) {
             goto fail;
     }
 
+    p->l = *CUR_LEX(p);
+    p->l.cur_ch = p->tok.start;
     *ast = p->ast;
     return PS_OK;
 
@@ -924,6 +1050,8 @@ fail:
         ast_release(p->ast);
         return PS_ERROR;
     } else {
+        p->l = *CUR_LEX(p);
+        p->l.cur_ch = p->tok.start;
         *ast = p->ast;
         return PS_OK;
     }

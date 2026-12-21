@@ -25,6 +25,7 @@ LINC_ARRAY_TYPE(da_cell, input_cell);
 typedef struct {
     da_cell cells;
     int prompt_len;
+    size_t start_i;
 } input_buf;
 
 void input_init(int input_fd, char *hist);
@@ -33,9 +34,8 @@ void input_deinit(void);
 input_buf input_get_cells(const char *line, int start_i);
 void input_draw_cell(input_cell *cell, input_cell *hl, bool multiline);
 void input_free_cells(input_buf *ibuf);
-void input_highlight(input_buf *ibuf, char *line, size_t n, int start_i);
-void input_highlight_tok(int start, int end, lx_kind kind, input_buf *ibuf,
-        int start_i);
+void input_highlight(input_buf *ibuf, char *line, size_t n);
+void input_highlight_tok(int start, int end, lx_kind kind, input_buf *ibuf);
 
 void input_set_suspend_mask(sigset_t suspend_mask);
 void history_save(const char *file);

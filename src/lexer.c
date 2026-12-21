@@ -1,5 +1,4 @@
 #include <assert.h>
-#include <ctype.h>
 #include <malloc.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,9 +10,6 @@
 
 #define TR_MAX_DEPTH 3
 #define TR_NEW_NODE xcalloc(1, sizeof(trie))
-
-#define ISSPACE(_c) \
-    (isspace((unsigned char)(_c)) && (_c) != '\n')
 
 #define SRC_I(_l) \
     (size_t)((_l)->cur_ch - (_l)->src)
@@ -406,11 +402,9 @@ static int lex_word(lx_lex *l, lx_tok *word) {
 
     int status = LX_OK;
 
-    *word = (lx_tok){
-        .kind = LX_TOK_TEXT,
-        .start = l->cur_ch,
-        .i = SRC_I(l),
-    };
+    word->kind = LX_TOK_TEXT;
+    word->start = l->cur_ch;
+    word->i = SRC_I(l);
 
     const tok_ent *ent;
 
@@ -485,7 +479,7 @@ int lx_delim_pair(const char *src, size_t n) {
     assert (n != 0 && src[0] == '(');
 
     lx_lex l = lx_create(src, n);
-    lx_tok tok;
+    lx_tok tok = {0};
     int depth = 0;
     int status;
 
@@ -522,7 +516,7 @@ fail:
 int lx_peek_tok(lx_lex *l, size_t n, lx_kind *kind) {
     assert(l && kind && n <= 2 && n != 0);
 
-    lx_tok tok;
+    lx_tok tok = {0};
     lx_lex l2 = *l;
     int status;
 
@@ -559,7 +553,7 @@ lx_tok lx_lex_next(lx_lex *l) {
     if (l->mode == LX_M_NOQ)
         skip_comment(l);
 
-    lx_tok tok;
+    lx_tok tok = {0};
     TOK_START(l, &tok);
 
     const tok_ent *ent = get_tok_ent(l);
@@ -592,11 +586,14 @@ lx_tok lx_lex_next(lx_lex *l) {
 int lx_next(lx_lex *l, lx_tok *tok) {
     assert(l && tok);
 
+    linc_allo allo = tok->parts.allo;
+
     skip_whitespace(l);
     skip_comment(l);
 
     int status = LX_OK;
     TOK_START(l, tok);
+    tok->parts.allo = allo;
 
     if (AT_EOF(l))
         return status;

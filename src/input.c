@@ -1,4 +1,3 @@
-#include "builtins.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <linux/limits.h>
@@ -22,6 +21,7 @@
 #include "utils.h"
 #include "printty.h"
 #include "glob.h"
+#include "builtins.h"
 #include "lexer.h"
 
 #define DELETE_CURSOR 1
@@ -311,7 +311,7 @@ static void push_cell(const char *data, size_t n, size_t i, da_cell *cells) {
 }
 
 input_buf input_get_cells(const char *line, int start_i) {
-    input_buf ibuf = {0};
+    input_buf ibuf = { .start_i = start_i };
     bool pending_csi = false;
     bool pending_esc = false;
     int i = 0;
@@ -397,16 +397,16 @@ static void draw(int rows, int start_row, da_cell cells) {
     }
 }
 
-static int cell_index(int *start, int *end, da_cell *cells, int start_i) {
+static int cell_index(int *start, int *end, input_buf *ibuf) {
     ASSERT(start);
     ASSERT(end);
-    ASSERT(cells);
+    ASSERT(ibuf);
 
-    int tok_start = *start + start_i;
-    int tok_end = *end + start_i;
+    int tok_start = *start + ibuf->start_i;
+    int tok_end = *end + ibuf->start_i;
 
-    for (size_t i = 0; i < cells->size; ++i) {
-        input_cell *cell = &cells->data[i];
+    for (size_t i = 0; i < ibuf->cells.size; ++i) {
+        input_cell *cell = &ibuf->cells.data[i];
 
         if (tok_start == cell->i)
             *start = i;
@@ -421,10 +421,10 @@ static int cell_index(int *start, int *end, da_cell *cells, int start_i) {
 }
 
 static void add_highlight(int start, int end, int fg, int bg, bool bold,
-        bool under, input_buf *ibuf, int start_i) {
+        bool under, input_buf *ibuf) {
     ASSERT(ibuf);
 
-    if (cell_index(&start, &end, &ibuf->cells, start_i) == -1)
+    if (cell_index(&start, &end, ibuf) == -1)
         return;
 
     input_cell *cell = linc_array_insert(&ibuf->cells, start, 1);
@@ -487,8 +487,7 @@ static bool is_name(const char *text) {
     return name_found;
 }
 
-void input_highlight_tok(int start, int end, lx_kind kind, input_buf *ibuf,
-        int start_i) {
+void input_highlight_tok(int start, int end, lx_kind kind, input_buf *ibuf) {
     int fg = -1;
     int bg = -1;
     int bold = false;
@@ -512,23 +511,19 @@ void input_highlight_tok(int start, int end, lx_kind kind, input_buf *ibuf,
         fg = PRINTTY_YELLOW;
     }
 
-    add_highlight(
-        start, end,
-        fg, bg, bold, under,
-        ibuf, start_i
-    );
+    add_highlight(start, end, fg, bg, bold, under, ibuf);
 }
 
-static void highlight_err(int start, int end, input_buf *ibuf, int start_i) {
+static void highlight_err(int start, int end, input_buf *ibuf) {
     int fg = PRINTTY_RED;
     int bg = -1;
     int bold = true;
     int under = false;
 
-    add_highlight(start, end, fg, bg, bold, under, ibuf, start_i);
+    add_highlight(start, end, fg, bg, bold, under, ibuf);
 }
 
-static void highlight_command(ps_word *word, input_buf *ibuf, int start_i) {
+static void highlight_command(ps_word *word, input_buf *ibuf) {
     ASSERT(word && ibuf);
 
     char *arg = expand_word_input(word);
@@ -546,15 +541,14 @@ static void highlight_command(ps_word *word, input_buf *ibuf, int start_i) {
     } else if (path_found) {
         under = true;
     } else {
-        highlight_err(start, end, ibuf, start_i);
+        highlight_err(start, end, ibuf);
         return;
     }
 
-    add_highlight(start, end, fg, -1, bold, under, ibuf, start_i);
+    add_highlight(start, end, fg, -1, bold, under, ibuf);
 }
 
-static void highlight_arg(ps_word *word, input_buf *ibuf,
-        int start_i, bool hl_opt) {
+static void highlight_arg(ps_word *word, input_buf *ibuf, bool hl_opt) {
     char *arg = expand_word_input(word);
     bool path_found = is_path(arg);
 
@@ -587,7 +581,7 @@ static void highlight_arg(ps_word *word, input_buf *ibuf,
                 --end;
         }
 
-        add_highlight(start, end, fg, -1, bold, under, ibuf, start_i);
+        add_highlight(start, end, fg, -1, bold, under, ibuf);
     }
 }
 
@@ -606,63 +600,44 @@ static char *history_get_shadow(void) {
     return shadow;
 }
 
-static bool is_err_tok(lx_tok *tok, ps_parse *p) {
-    for (size_t i = 0; i < p->err_toks.size; ++i) {
-        if (p->err_toks.data[i].kind == LX_TOK_EOF)
-            continue;
+void node_higlight(ast_node_info node, void *ctx) {
+    input_buf *ibuf = ctx;
 
-        if (tok->i == p->err_toks.data[i].i)
-            return true;
+    if (node.tok_kind == LX_TOK_EOF)
+        return;
+
+    if (node.err_tok) {
+        highlight_err(node.i, node.i + (node.n - 1), ibuf);
+    } else if (node.tok_kind != LX_TOK_TEXT || (node.tok_spec != LX_SP_NONE &&
+            node.tok_spec != LX_SP_SIMPLE && node.word_type == PS_WORD_NONE)) {
+        input_highlight_tok(node.i, node.i + (node.n - 1), node.tok_kind,
+                ibuf);
+    } else if (node.word) {
+        if (node.word_type == PS_WORD_NAME) {
+            highlight_command(node.word, ibuf);
+        } else {
+            highlight_arg(node.word, ibuf, node.word_type == PS_WORD_ARG);
+        }
     }
-
-    return false;
 }
 
-void input_highlight(input_buf *ibuf, char *line, size_t n, int start_i) {
+void input_highlight(input_buf *ibuf, char *line, size_t n) {
     if (n == 0)
         return;
 
     ps_opt popts = {
         .cont_on_err = true,
         .parse_all = true,
-        .save_toks = true,
     };
 
     ps_ast *ast;
-    ps_parse p = {0};
+    ps_parse p = ps_create(line, n, popts);
 
-    ps_init(&p, line, n, popts);
-
-    if (ps_next(&p, &ast) != PS_OK || p.toks.size == 0) {
-        ps_free(&p);
+    if (ps_next(&p, &ast) != PS_OK)
         return;
-    }
 
-    for (size_t i = 0; i < p.toks.size - 1; ++i) {
-        lx_tok *tok = &p.toks.data[i];
-
-        ps_word *word;
-        int word_type = ast_ind_word(tok->i, ast, &word);
-
-        if (is_err_tok(tok, &p)) {
-            highlight_err(tok->i, tok->i + (tok->n - 1), ibuf, start_i);
-        } else if (tok->kind != LX_TOK_TEXT || (tok->spec != LX_SP_NONE &&
-                tok->spec != LX_SP_SIMPLE && word_type == PS_WORD_NONE)) {
-            input_highlight_tok(tok->i, tok->i + (tok->n - 1), tok->kind,
-                    ibuf, start_i);
-        } else if (word_type != PS_WORD_NONE) {
-            if (word_type == PS_WORD_NAME) {
-                highlight_command(word, ibuf, start_i);
-            } else if (word_type == PS_WORD_ARG) {
-                highlight_arg(word, ibuf, start_i, true);
-            } else {
-                highlight_arg(word, ibuf, start_i, false);
-            }
-        }
-    }
-
+    ast_visitor(ast, node_higlight, ibuf);
     ast_release(ast);
-    ps_free(&p);
 }
 
 static void input_shadow(char *shadow, size_t n, input_buf *ibuf) {
@@ -678,52 +653,6 @@ static void input_shadow(char *shadow, size_t n, input_buf *ibuf) {
             .hl = true, .attr_off = true
         };
     }
-}
-
-static int get_completion_info(ps_word **word, int *word_type, ps_ast **ast) {
-    ps_parse p = {0};
-    ps_opt popts = {
-        .cont_on_err = true,
-        .parse_all = true,
-        .save_toks = true,
-    };
-
-    ps_init(&p, lstart(), line_len(), popts);
-
-    if (ps_next(&p, ast) == PS_NONE || p.toks.size == 0) {
-        ps_free(&p);
-        return -1;
-    }
-
-    for (size_t i = 0; i < p.toks.size - 1; ++i) {
-        lx_tok *tok = &p.toks.data[i];
-
-        if (input.off < tok->i)
-            continue;
-
-        if (is_err_tok(tok, &p))
-            continue;
-
-        if (input.off > tok->i + tok->n)
-            continue;
-
-        if (tok->kind == LX_TOK_TEXT) {
-            ps_word *tmp;
-            *word_type = ast_ind_word(tok->i, *ast, &tmp);
-
-            if (*word_type != PS_WORD_NONE) {
-                ps_free(&p);
-                *word = tmp;
-                return 0;
-            }
-        }
-
-        break;
-    }
-
-    ast_release(*ast);
-    ps_free(&p);
-    return -1;
 }
 
 static void input_update(bool add_shadow);
@@ -780,7 +709,7 @@ static void input_update(bool add_shadow) {
     int crow, ccol;
     int rows = input.rows;
     input_buf ibuf = input_get_cells(input.line, input.start_i);
-    input_highlight(&ibuf, lstart(), line_len(), input.start_i);
+    input_highlight(&ibuf, lstart(), line_len());
 
     if (add_shadow) {
         char *shadow = history_get_shadow();
@@ -1064,15 +993,20 @@ static void insert_mode_feed_key(PrinttyInputKey key) {
     }
 }
 
-/* Caller must free the arena stored within the info out param */
-
 static void input_complete(void) {
     ps_word *word = input.comp.word;
     da_charp *hits = &input.comp.hits;
     int word_type;
 
     if (!input.comp.saved) {
-        if (get_completion_info(&word, &word_type, &input.comp.ast) == -1)
+        ps_opt popts = { .cont_on_err = true, .parse_all = true, };
+        ps_parse p = ps_create(lstart(), line_len(), popts);
+
+        if (ps_next(&p, &input.comp.ast) == PS_NONE)
+            return;
+
+        word_type = ast_ind_word(input.off, input.comp.ast, &word);
+        if (!word)
             goto reset;
 
         input.comp.word = word;
