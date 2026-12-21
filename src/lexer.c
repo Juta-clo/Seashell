@@ -54,14 +54,15 @@ bool lx_is_syn(lx_kind kind) {
     return (kind >= LX_TOK_SYN_FIRST && kind <= LX_TOK_SYN_LAST);
 }
 
-bool lx_is_spec(const char *s) {
+lx_special lx_get_spec(const char *s, size_t n) {
 #define X(_kind, _str) \
-    if (_kind != LX_SP_NONE && _kind != LX_SP_SIMPLE && STREQ(s, _str)) \
-        return true;
+    if (_kind != LX_SP_NONE && _kind != LX_SP_SIMPLE && \
+            strncmp(s, _str, n) == 0) \
+        return _kind;
     SP_DATA
 #undef X
 
-    return false;
+    return LX_SP_NONE;
 }
 
 bool lx_is_redir(lx_kind kind) {
@@ -331,16 +332,18 @@ static int lex_doubleq(lx_lex *l, lx_part *part) {
             break;
         }
 
-        lx_kind kind = get_tok_ent(l)->kind;
+        const tok_ent *ent = get_tok_ent(l);
 
-        if (kind == LX_TOK_DBLQ)
+        if (ent->kind == LX_TOK_DBLQ)
             break;
 
-        if (TOKIN(kind, LX_TOK_CMDSUB, LX_TOK_PROCSUB)) {
+        if (TOKIN(ent->kind, LX_TOK_CMDSUB, LX_TOK_PROCSUB)) {
             status = lex_subst(l);
-        } else if (kind == LX_TOK_BACKSL) {
+        } else if (ent->kind == LX_TOK_BACKSL) {
             if ((status = lex_escape(l)) == LX_ERREMPTYESC)
                 part->no_end_quote = true;
+        } else if (ent->kind == LX_TOK_VAR) {
+            scan_advance(l, ent->len);
         } else {
             scan_advance(l, 1);
         }
@@ -383,6 +386,8 @@ static int lex_noquote(lx_lex *l, lx_part *part) {
         } else if (ent->kind == LX_TOK_BACKSL) {
             if ((status = lex_escape(l)) == LX_ERREMPTYESC)
                 part->empty_escape = true;
+        } else if (ent->kind == LX_TOK_VAR) {
+            scan_advance(l, ent->len);
         } else {
             scan_advance(l, 1);
         }
@@ -547,9 +552,6 @@ void lx_set_mode(lx_lex *l, lx_mode quote) {
 lx_tok lx_lex_next(lx_lex *l) {
     assert(l);
 
-    if (toks[LX_TOK_SPACE].modes & BITFL(l->mode))
-        skip_whitespace(l);
-
     if (l->mode == LX_M_NOQ)
         skip_comment(l);
 
@@ -558,7 +560,13 @@ lx_tok lx_lex_next(lx_lex *l) {
 
     const tok_ent *ent = get_tok_ent(l);
 
-    if (ent->kind != LX_TOK_TEXT) {
+    if (ent->kind == LX_TOK_VAR || ent->kind == LX_TOK_TEXT) {
+        tok.kind = ent->kind;
+    } else if (ent->kind == LX_TOK_SPACE) {
+        skip_whitespace(l);
+        TOK_END(l, &tok, LX_TOK_SPACE);
+        return tok;
+    } else {
         if (ent->kind != LX_TOK_EOF)
             scan_advance(l, ent->len);
         if (!AT_EOF(l) && ent->kind == LX_TOK_BACKSL)
@@ -579,7 +587,7 @@ lx_tok lx_lex_next(lx_lex *l) {
         scan_advance(l, 1);
     }
 
-    TOK_END(l, &tok, LX_TOK_TEXT);
+    TOK_END(l, &tok, tok.kind);
     return tok;
 }
 

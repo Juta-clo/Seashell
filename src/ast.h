@@ -27,8 +27,6 @@ typedef struct ps_word ps_word;
 typedef struct ps_segment ps_segment;
 typedef struct ps_atom ps_atom;
 typedef struct ps_var ps_var;
-typedef struct ps_text ps_text;
-typedef struct ps_esc ps_esc;
 
 LINC_ARRAY_TYPE(da_tok_info, ps_tok_info);
 LINC_ARRAY_TYPE(da_src, ps_src);
@@ -116,14 +114,6 @@ struct ps_chain {
     int i;
 };
 
-struct ps_text {
-    const char *start, *end;
-};
-
-struct ps_esc {
-    const char *start, *end;
-};
-
 struct ps_var {
     const char *name;
 };
@@ -132,8 +122,8 @@ struct ps_atom {
     ps_atom_type type;
 
     union {
-        ps_text text;
-        ps_esc esc;
+        const char *text;
+        const char *esc;
         ps_var var;
         ps_ast cmdsub;
         ps_ast procsub;
@@ -146,7 +136,6 @@ struct ps_segment {
     bool no_term;
     char *raw;
 
-    const char *start, *end;
     da_atom atoms;
 };
 

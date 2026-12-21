@@ -7,6 +7,25 @@ about the accuracy or up to date-ness of the information.
 
 ---
 
+## 2026-12-21
+
+Two main places I believe `peek_char()` will be necessary. Between the name of
+the variable and the opening `[` and an io-number `123` and a redirection `>`.
+It seems to be where there is a lexical boundary that combines more then 1
+element.
+
+The `$` and the name of the variable on the other hand should be one lexical
+unit becuase it's non ambiguous. Either it's `$[text]*` or for more complicated
+parameter expansion it would be `${`, delimited as normal. But arrays are the
+annoying one. They combine 2, the `$[text]*` token as well as the opening `[`.
+
+With the io number case, the lexer can't tell if it has already lexed a part
+making the number invalid anyways so that should be a parser concern. For
+example in `"foo"123>` 123 should not even be considered as an io number but
+only the parser knows that.
+
+---
+
 ## 2026-12-20
 
 Going to remove the end offset tracking from the parser. This is becuause when
@@ -83,6 +102,41 @@ terms.
 
 I think the solution might be related to the requirement of adding b and c, two
 separate varaibles, in order to create two x + y terms in the product.
+
+*Next day*
+
+I think I came up with a good idea. We can represent any arbitary variable as a
+power of `a`. So `abc^2` can just be written as `aaa^2c`. We can prove that
+this holds and does not erroneously simplify terms by making an inequality for
+the powers of any two monomials. As long as the inequality is not true then
+they don't simplify.
+
+Each variable in a monomial raised to the nth power contributes a variable with
+`n` as the coefficient to the sum of powers, and `a` contributes a constant. This
+means that in order for the inequality to be false all variables have to be
+included in both sides and the constant has to be the same. i.e., the two
+monomials are simplifiable.
+
+So, if we can show that there are 2 monomials in each polynomial that have the
+largest sum of powers, and that after summing them together their largest-ness
+is preserved among all product monomials, we will have done it.
+
+I think the ordering can be defind like this. Start by choosing any variable as
+the largest among all other variables. Among all the sum terms that have it the
+one with the largest coefficient wins. If they all tie, then choose another
+variable among the tie breakers (There has to be at least one tie breaker
+becuase if not it would have simplified) and repeat the process. This gives you
+one definitive largest of any polynomial.
+
+For example with `b > c > d`.
+
+```
+  (b+2c+3d) <  (b+3c+2d)
++ (b+3c+4d) +  (b+3c+4d)
+ (2b+5c+7d) < (2b+6c+6d)
+```
+
+This seems like it should hold for any monomial you add.
 
 ---
 

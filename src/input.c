@@ -622,15 +622,13 @@ void node_higlight(ast_node_info node, void *ctx) {
 }
 
 void input_highlight(input_buf *ibuf, char *line, size_t n) {
+    assert(ibuf && line);
+
     if (n == 0)
         return;
 
-    ps_opt popts = {
-        .cont_on_err = true,
-        .parse_all = true,
-    };
-
     ps_ast *ast;
+    ps_opt popts = { .cont_on_err = true, .parse_all = true, };
     ps_parse p = ps_create(line, n, popts);
 
     if (ps_next(&p, &ast) != PS_OK)
@@ -996,7 +994,6 @@ static void insert_mode_feed_key(PrinttyInputKey key) {
 static void input_complete(void) {
     ps_word *word = input.comp.word;
     da_charp *hits = &input.comp.hits;
-    int word_type;
 
     if (!input.comp.saved) {
         ps_opt popts = { .cont_on_err = true, .parse_all = true, };
@@ -1005,7 +1002,7 @@ static void input_complete(void) {
         if (ps_next(&p, &input.comp.ast) == PS_NONE)
             return;
 
-        word_type = ast_ind_word(input.off, input.comp.ast, &word);
+        int word_type = ast_ind_word(input.off, input.comp.ast, &word);
         if (!word)
             goto reset;
 

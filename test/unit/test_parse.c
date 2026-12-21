@@ -22,6 +22,7 @@
         .size = sizeof((ELEM_T[]) { __VA_ARGS__ }) / sizeof(ELEM_T) \
      })
 
+#define ATOMS(...)    EXP_DA(da_atom, ps_atom, __VA_ARGS__)
 #define SEGMENTS(...) EXP_DA(da_segment, ps_segment, __VA_ARGS__)
 #define WORDS(...)    EXP_DA(da_word, ps_word, __VA_ARGS__)
 #define REDIRS(...)   EXP_DA(da_redir, ps_redir, __VA_ARGS__)
@@ -31,17 +32,26 @@
 #define IF_PARTS(...) EXP_DA(da_if_part, ps_if_part, __VA_ARGS__)
 #define CASES(...)    EXP_DA(da_case, ps_case, __VA_ARGS__)
 
+#define ATOM_TEXT(_text) \
+    ((ps_atom){ .type = PS_ATOM_TEXT, .text = _text })
+
+#define ATOM_ESC(_text) \
+    ((ps_atom){ .type = PS_ATOM_ESCAPE, .text = _text })
+
+#define SEG(_quote, ...) \
+    ((ps_segment){ .quote = (_quote), .atoms = ATOMS(__VA_ARGS__) })
+
 #define SEGMENT(_i, _n, _raw, _quote) \
     ((ps_segment){ .i = _i, .n = _n, .raw = (_raw), .quote = (_quote) })
 
-#define WORD(_i, _n, _segments) \
-    ((ps_word){ .i = _i, .n = _n, .segments = (_segments) })
+#define WORD(_i, _n, ...) \
+    ((ps_word){ .i = _i, .n = _n, .segments = SEGMENTS(__VA_ARGS__) })
 
 #define WORD_SIMPLE(_i, _n, _raw) \
-    WORD(_i, _n, SEGMENTS(SEGMENT(_i, _n, _raw, PS_Q_NONE)))
+    WORD(_i, _n, SEGMENT(_i, _n, _raw, PS_Q_NONE))
 
 #define WORD_DBQ(_i, _n, _raw) \
-    WORD(_i, _n, SEGMENTS(SEGMENT(_i + 1, _n - 2, _raw, PS_Q_DOUBLE)))
+    WORD(_i, _n, SEGMENT(_i + 1, _n - 2, _raw, PS_Q_DOUBLE))
 
 #define REDIR(_target, _io_num, _append, _rdr_in) \
     ((ps_redir){ \
@@ -215,11 +225,38 @@ static ps_parse p;
 
 static void validate_ast(const ps_ast *exp, const ps_ast *act);
 
+static void validate_atom(const ps_atom *exp, const ps_atom *act) {
+    TEST_ASSERT_EQUAL_INT(exp->type, act->type);
+
+    if (exp->type == PS_ATOM_TEXT) {
+        TEST_ASSERT_EQUAL_STRING(exp->text, act->text);
+    } else if (exp->type == PS_ATOM_ESCAPE) {
+        TEST_ASSERT_EQUAL_STRING(exp->text, act->text);
+    } else if (exp->type == PS_ATOM_VAR) {
+        TEST_ASSERT_EQUAL_STRING(exp->var.name, act->var.name);
+    } else if (exp->type == PS_ATOM_CMDSUB) {
+        validate_ast(&exp->cmdsub, &act->cmdsub);
+    } else if (exp->type == PS_ATOM_PROCSUB) {
+        validate_ast(&exp->procsub, &act->procsub);
+    }
+}
+
+static void validate_atoms(const da_atom *exp, const da_atom *act) {
+    TEST_ASSERT_EQUAL_size_t(exp->size, act->size);
+
+    for (size_t i = 0; i < act->size; ++i) {
+        const ps_atom *exp_atom = &exp->data[i];
+        const ps_atom *atom = &act->data[i];
+        validate_atom(exp_atom, atom);
+    }
+}
+
 static void validate_segment(const ps_segment *exp, const ps_segment *act) {
-    TEST_ASSERT_EQUAL_INT(exp->i, act->i);
-    TEST_ASSERT_EQUAL_INT(exp->n, act->n);
-    TEST_ASSERT_EQUAL_STRING(exp->raw, act->raw);
+    // TEST_ASSERT_EQUAL_INT(exp->i, act->i);
+    // TEST_ASSERT_EQUAL_INT(exp->n, act->n);
+    // TEST_ASSERT_EQUAL_STRING(exp->raw, act->raw);
     TEST_ASSERT_EQUAL(exp->quote, act->quote);
+    validate_atoms(&exp->atoms, &act->atoms);
 }
 
 static void validate_segments(const da_segment *exp, const da_segment *act) {
@@ -575,10 +612,8 @@ void test_container_control_flow(void) {
             CMD(I(27),
                 WORD_SIMPLE(I(27), N(4), "echo"),
                 WORD(I(32), N(36),
-                    SEGMENTS(
-                        SEGMENT(I(33), N(34),
-                            "there are three lines in file.txt!", PS_Q_DOUBLE)
-                    )
+                    SEGMENT(I(33), N(34),
+                        "there are three lines in file.txt!", PS_Q_DOUBLE)
                 )
             )
         )

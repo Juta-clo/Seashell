@@ -939,16 +939,23 @@ static sh_status run_type_builtin(int argc, char **argv, shell_env *env) {
     sh_status status = STATUS_SUCCESS;
 
     for (int i = optind; i < argc; ++i) {
+        size_t len = strlen(argv[i]);
+
+        if (len == 0) {
+            printf("'' is unknown\n");
+            continue;
+        }
+
         if (!opts[TYPE_ONLY].found)
             printf("%s is", argv[i]);
 
-        if (mp_lookup(&env->aliases, argv[i], strlen(argv[i]), &p)) {
+        if (mp_lookup(&env->aliases, argv[i], len, &p)) {
             if (!opts[TYPE_ONLY].found) {
                 printf(" an alias to %s\n", (char *)p);
             } else {
                 printf("alias\n");
             }
-        } else if (lx_is_spec(argv[i])) {
+        } else if (lx_get_spec(argv[i], len) != LX_SP_NONE) {
             printf((opts[TYPE_ONLY].found) ? "" : " a ");
             printf("keyword\n");
         } else if (get_builtin(argv[i])) {
