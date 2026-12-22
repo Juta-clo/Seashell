@@ -187,12 +187,7 @@ static int end_cmd(ps_parse *p) {
 
 [[nodiscard]]
 static int tok_expect(lx_kind kind, ps_parse *p) {
-    if (kind == LX_TOK_TEXT) {
-        if (!lx_is_word(p->tok.kind)) {
-            err_tok(p);
-            return -1;
-        }
-    } else if (p->tok.kind != kind) {
+    if (p->tok.kind != kind) {
         err_tok(p);
         return -1;
     }
@@ -242,6 +237,17 @@ static int push_source(const char *src, ps_parse *p) {
         return -1;
 
     return 0;
+}
+
+[[nodiscard]]
+static lx_special get_special(ps_parse *p) {
+    if (p->tok.kind != LX_TOK_TEXT)
+        return LX_SP_NONE;
+
+    if (p->tok.parts.size != 1 || p->tok.parts.data[0].quote != LX_M_NOQ)
+        return LX_SP_NONE;
+
+    return lx_get_spec(p->tok.start, SPANLEN(&p->tok));
 }
 
 [[nodiscard, maybe_unused]]
@@ -599,17 +605,17 @@ static int parse_if_part(ps_if_part *part, ps_parse *p) {
         .body.chains.allo = p->ast->allo
     };
 
-    if (!lx_is_word(p->tok.kind) || (p->tok.spec != LX_SP_IF &&
-            p->tok.spec != LX_SP_ELSE)) {
+    if (!lx_is_word(p->tok.kind) || (get_special(p) != LX_SP_IF &&
+            get_special(p) != LX_SP_ELSE)) {
         err_tok(p);
         return -1;
     }
 
-    if (p->tok.spec == LX_SP_ELSE)
+    if (get_special(p) == LX_SP_ELSE)
         if (tok_advance(p) == -1)
             return -1;
 
-    if (lx_is_word(p->tok.kind) && p->tok.spec == LX_SP_IF) {
+    if (lx_is_word(p->tok.kind) && get_special(p) == LX_SP_IF) {
         if (tok_advance(p) == -1)
             return -1;
         part->has_cond = true;
@@ -626,7 +632,7 @@ static int parse_if_part(ps_if_part *part, ps_parse *p) {
 
 [[nodiscard]]
 static int parse_if(ps_cmd *cmd, ps_parse *p) {
-    if (!lx_is_word(p->tok.kind) || p->tok.spec != LX_SP_IF) {
+    if (!lx_is_word(p->tok.kind) || get_special(p) != LX_SP_IF) {
         err_tok(p);
         return -1;
     }
@@ -639,14 +645,14 @@ static int parse_if(ps_cmd *cmd, ps_parse *p) {
     bool on_first = true;
     bool found_final = false;
 
-    while (lx_is_word(p->tok.kind) && (p->tok.spec == LX_SP_IF ||
-                p->tok.spec == LX_SP_ELSE)) {
+    while (lx_is_word(p->tok.kind) && (get_special(p) == LX_SP_IF ||
+                get_special(p) == LX_SP_ELSE)) {
         if (found_final) {
             err_tok(p);
             return -1;
         }
 
-        if (!on_first && p->tok.spec == LX_SP_IF) {
+        if (!on_first && get_special(p) == LX_SP_IF) {
             err_tok(p);
             return -1;
         }
@@ -664,7 +670,7 @@ static int parse_if(ps_cmd *cmd, ps_parse *p) {
 
 [[nodiscard]]
 static int parse_while(ps_cmd *cmd, ps_parse *p) {
-    if (!lx_is_word(p->tok.kind) || p->tok.spec != LX_SP_WHILE) {
+    if (!lx_is_word(p->tok.kind) || get_special(p) != LX_SP_WHILE) {
         err_tok(p);
         return -1;
     }
@@ -696,12 +702,12 @@ static int parse_while(ps_cmd *cmd, ps_parse *p) {
 
 [[nodiscard]]
 static int parse_for(ps_cmd *cmd, ps_parse *p) {
-    if (p->tok.spec != LX_SP_FOR) {
+    if (get_special(p) != LX_SP_FOR) {
         err_tok(p);
         return -1;
     }
 
-    if (tok_expect(LX_TOK_TEXT, p) == -1)
+    if (tok_advance(p) == -1)
         return -1;
 
     cmd->kind = PS_CMD_FOR;
@@ -725,7 +731,7 @@ static int parse_for(ps_cmd *cmd, ps_parse *p) {
     if (invalid_ind)
         return -1;
 
-    if (p->tok.spec != LX_SP_IN) {
+    if (get_special(p) != LX_SP_IN) {
         err_tok(p);
         return -1;
     }
@@ -750,11 +756,6 @@ static int parse_for(ps_cmd *cmd, ps_parse *p) {
 
 [[nodiscard]]
 static int parse_func(ps_cmd *cmd, ps_parse *p) {
-    if (p->tok.spec != LX_SP_SIMPLE) {
-        err_tok(p);
-        return -1;
-    }
-
     lx_part *part = &p->tok.parts.data[0];
 
     cmd->kind = PS_CMD_FUNC;
@@ -764,7 +765,12 @@ static int parse_func(ps_cmd *cmd, ps_parse *p) {
         .body = { .allo = p->ast->allo, .chains.allo = p->ast->allo },
     };
 
-    if (tok_expect(LX_TOK_TEXT, p) == -1)
+    if (!lx_is_word(p->tok.kind)) {
+        err_tok(p);
+        return -1;
+    }
+
+    if (tok_advance(p) == -1)
         return -1;
 
     if (tok_expect(LX_TOK_LPAREN, p) == -1)
@@ -791,7 +797,7 @@ static int parse_case(ps_switch *switch_st, ps_parse *p) {
         .patterns.allo = p->ast->allo,
     };
 
-    if (p->tok.spec != LX_SP_CASE) {
+    if (get_special(p) != LX_SP_CASE) {
         err_tok(p);
         return -1;
     }
@@ -820,17 +826,17 @@ static int parse_case(ps_switch *switch_st, ps_parse *p) {
 
 [[nodiscard]]
 static int parse_switch(ps_cmd *cmd, ps_parse *p) {
-    if (p->tok.spec != LX_SP_SWITCH) {
-        err_tok(p);
-        return -1;
-    }
-
     cmd->kind = PS_CMD_SWITCH;
     cmd->switch_st = (ps_switch){
         .cases.allo = p->ast->allo,
     };
 
-    if (tok_expect(LX_TOK_TEXT, p) == -1)
+    if (get_special(p) != LX_SP_SWITCH) {
+        err_tok(p);
+        return -1;
+    }
+
+    if (tok_advance(p) == -1)
         return -1;
 
     if (parse_word(&cmd->switch_st.expr, p) == -1)
@@ -842,7 +848,7 @@ static int parse_switch(ps_cmd *cmd, ps_parse *p) {
     if (eat_newlines(p) == -1)
         return -1;
 
-    while (p->tok.spec == LX_SP_CASE)
+    while (get_special(p) == LX_SP_CASE)
         if (parse_case(&cmd->switch_st, p) == -1)
             return -1;
 
@@ -879,22 +885,13 @@ static int parse_simple(ps_cmd *cmd, ps_parse *p) {
 }
 
 [[nodiscard]]
-static bool is_special(ps_parse *p) {
-    return (lx_is_word(p->tok.kind) && p->tok.spec != LX_SP_NONE
-                                    && p->tok.spec != LX_SP_SIMPLE);
-
-    // return (p->tok.kind == LX_TOK_TEXT &&
-    //         lx_get_spec(p->tok.start, SPANLEN(&p->tok)) != LX_SP_NONE);
-}
-
-[[nodiscard]]
 static int parse_special(ps_cmd *cmd, ps_parse *p) {
-    if (!is_special(p)) {
+    if (get_special(p) == LX_SP_NONE) {
         err_tok(p);
         return -1;
     }
 
-    switch (p->tok.spec) {
+    switch (get_special(p)) {
     case LX_SP_IF:     return parse_if(cmd, p);
     case LX_SP_WHILE:  return parse_while(cmd, p);
     case LX_SP_FOR:    return parse_for(cmd, p);
@@ -935,7 +932,7 @@ static int parse_cmd(ps_cmd *cmd, ps_parse *p) {
     } else if (is_func(p)) {
         if (parse_func(cmd, p) == -1)
             return -1;
-    } else if (is_special(p)) {
+    } else if (get_special(p) != LX_SP_NONE) {
         if (parse_special(cmd, p) == -1)
             return -1;
     } else if (is_simple(p)) {
@@ -962,7 +959,7 @@ static int parse_pline(ps_andor *andor, ps_parse *p) {
     andor->i = p->tok.i;
     andor->pline.i = p->tok.i;
 
-    while (p->tok.kind == LX_TOK_TEXT && p->tok.spec == LX_SP_NEGATE) {
+    while (p->tok.kind == LX_TOK_TEXT && get_special(p) == LX_SP_NEGATE) {
         negate_index = true;
         andor->pline.negated = !andor->pline.negated;
         if (tok_advance(p) == -1)
@@ -1042,7 +1039,7 @@ static int parse_chain(ps_chain *chain, ps_parse *p) {
 static bool found_delim(int delims[], ps_parse *p) {
     for (int *delim = delims; *delim != -1; ++delim) {
         if (*delim >= LX_SP_FIRST && *delim <= LX_SP_LAST) {
-            if (*delim == (int)p->tok.spec)
+            if (*delim == (int)get_special(p))
                 return true;
         } else {
             if (*delim == (int)p->tok.kind)

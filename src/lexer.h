@@ -165,11 +165,7 @@ struct lx_tok {
     int i, n;
 
     union {
-        struct {
-            lx_special spec;
-            da_part parts;
-        };
-
+        da_part parts;
         int io_num;
     };
 };

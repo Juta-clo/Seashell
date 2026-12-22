@@ -57,7 +57,7 @@ bool lx_is_syn(lx_kind kind) {
 lx_special lx_get_spec(const char *s, size_t n) {
 #define X(_kind, _str) \
     if (_kind != LX_SP_NONE && _kind != LX_SP_SIMPLE && \
-            strncmp(s, _str, n) == 0) \
+        n == strlen(_str)   && strncmp(s, _str, n) == 0) \
         return _kind;
     SP_DATA
 #undef X
@@ -185,31 +185,8 @@ static const tok_ent *get_tok_ent(lx_lex *l) {
     return &toks[LX_TOK_TEXT];
 }
 
-static void classify_word(lx_tok *word) {
-    assert(word && word->kind == LX_TOK_TEXT);
-
-    lx_part *part = &word->parts.data[0];
-
-    if (word->parts.size > 1 || part->quote != LX_M_NOQ) {
-        word->spec = LX_SP_NONE;
-        return;
-    }
-
-#define X(_kind, _str) \
-    if (_kind != LX_SP_NONE && _kind != LX_SP_SIMPLE) { \
-        if (STREQN(_str, part->start, SPANLEN(part))) { \
-            word->spec = _kind; \
-            return; \
-        } \
-    }
-    SP_DATA
-#undef X
-
-    word->spec = LX_SP_SIMPLE;
-}
-
 static int lex_io_num(lx_tok *tok) {
-    if (tok->spec != LX_SP_SIMPLE)
+    if (tok->parts.size != 1 || tok->parts.data[0].quote != LX_M_NOQ)
         return -1;
 
     int io_num;
@@ -433,8 +410,6 @@ static int lex_word(lx_lex *l, lx_tok *word) {
 
     word->end = l->cur_ch;
     word->n = l->cur_ch - word->start;
-
-    classify_word(word);
 
     if (!lx_is_redir(ent->kind) || status != LX_OK)
         return status;

@@ -1,8 +1,8 @@
 #ifndef AST_H
 #define AST_H
 
-#include "lexer.h"
 #include "linc/array.h"
+#include "lexer.h"
 
 /* structure */
 typedef struct ps_tok_info ps_tok_info;

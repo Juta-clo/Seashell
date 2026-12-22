@@ -39,65 +39,22 @@
         .io_num = _io_num \
     })
 
-#define WORD_SP(_i, _n, _spec, _start) \
-    ((lx_tok){ \
-        .kind = LX_TOK_TEXT, \
-        .spec = _spec, \
-        .i = _i, \
-        .n = _n, \
-        .parts = PARTS(PART(_start, LX_M_NOQ, _i, _n)), \
-    })
-
-#define WORD_SP_SIMPLE(_i, _n, _start) \
-    ((lx_tok){ \
-        .kind = LX_TOK_TEXT, \
-        .spec = LX_SP_SIMPLE, \
-        .i = _i, \
-        .n = _n, \
-        .parts = PARTS(PART(_start, LX_M_NOQ, _i, _n)), \
-    })
-
 #define WORD(_i, _n, ...) \
     ((lx_tok){ \
         .kind = LX_TOK_TEXT, \
-        .spec = LX_SP_NONE, \
         .i = _i, \
         .n = _n, \
         .parts = PARTS(__VA_ARGS__), \
     })
 
 #define WORD_SIMPLE(_start, _i, _n) \
-    WORD_SP_SIMPLE(_i, _n, _start)
+    WORD(_i, _n, PART(_start, LX_M_NOQ, _i, _n))
 
 #define WORD_DOUBLE(_start, _i, _n) \
     WORD(_i, _n, PART(_start, LX_M_DBLQ, _i + 1, _n - 1))
 
 #define WORD_SINGLE(_start, _i, _n) \
     WORD(_i, _n, PART(_start, LX_M_SGLQ, _i + 1, _n - 1))
-
-#define SPEC_IF(_i, _n) \
-    WORD_SP(_i, _n, LX_SP_IF, "if")
-
-#define SPEC_ELSE(_i, _n) \
-    WORD_SP(_i, _n, LX_SP_ELSE, "else")
-
-#define SPEC_WHILE(_i, _n) \
-    WORD_SP(_i, _n, LX_SP_WHILE, "while")
-
-#define SPEC_FOR(_i, _n) \
-    WORD_SP(_i, _n, LX_SP_FOR, "for")
-
-#define SPEC_NEGATE(_i, _n) \
-    WORD_SP(_i, _n, LX_SP_NEGATE, "!")
-
-#define SPEC_SWITCH(_i, _n) \
-    WORD_SP(_i, _n, LX_SP_SWITCH, "switch")
-
-#define SPEC_CASE(_i, _n) \
-    WORD_SP(_i, _n, LX_SP_CASE, "case")
-
-#define SPEC_IN(_i, _n) \
-    WORD_SP(_i, _n, LX_SP_IN, "in")
 
 #define TOKS(...) \
     EXP_DA(da_tok, lx_tok, __VA_ARGS__)
@@ -120,7 +77,6 @@ static void validate_tok(const lx_tok *exp, const lx_tok *act) {
 
     if (exp->kind == LX_TOK_TEXT) {
         TEST_ASSERT_EQUAL_size_t(exp->parts.size, act->parts.size);
-        TEST_ASSERT_EQUAL(exp->spec, act->spec);
 
         for (size_t i = 0; i < exp->parts.size; ++i) {
             const lx_part *exp_part = &exp->parts.data[i];
@@ -933,21 +889,6 @@ void test_left_and_right_brace_operators(void) {
     validate_ok("{a}{>{}>>}", &exp);
 }
 
-void test_special_words_are_is_classified(void) {
-    da_tok exp = TOKS(
-        SPEC_IF(I(0), N(2)),
-        SPEC_WHILE(I(3), N(5)),
-        SPEC_FOR(I(9), N(3)),
-        SPEC_ELSE(I(13), N(4)),
-        SPEC_NEGATE(I(18), N(1)),
-        SPEC_CASE(I(20), N(4)),
-        SPEC_SWITCH(I(25), N(6)),
-        SPEC_IN(I(32), N(2)),
-    );
-
-    validate_ok("if while for else ! case switch in", &exp);
-}
-
 void test_special_word_not_classified_if_multiple_parts(void) {
     da_tok exp = TOKS(
         WORD(I(0), N(4),
@@ -1097,7 +1038,6 @@ int main(void) {
     RUN_TEST(test_process_substitution_and_command_substitution);
     RUN_TEST(test_semi_colon_operator);
     RUN_TEST(test_left_and_right_brace_operators);
-    RUN_TEST(test_special_words_are_is_classified);
     RUN_TEST(test_special_word_not_classified_if_multiple_parts);
     RUN_TEST(test_newline_ending_comment_is_preserved);
     RUN_TEST(test_leading_and_trailing_newlines_are_preserved);

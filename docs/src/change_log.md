@@ -8,8 +8,6 @@ eventaully.
 
 ### Scratch
 
-- Move special keyword stuff into the parser
-
 - Make parse_cmd() consistent
 - Remove allocations from ps_init()
 - Figure out who needs allo, ps_chains or ps_ast

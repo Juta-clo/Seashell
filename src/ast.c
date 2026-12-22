@@ -1,9 +1,10 @@
 #include <assert.h>
 
+#include "ast.h"
 #include "linc/string.h"
 #include "linc/xsys.h"
 #include "arena.h"
-#include "ast.h"
+#include "lexer.h"
 
 /*************** Reference counting ***************/
 
@@ -478,7 +479,7 @@ void ast_visitor(ps_ast *ast, ast_node_cb *cb, void *ctx) {
 
         if (tok->tok.kind == LX_TOK_TEXT) {
             node.word_type = ast_ind_word(tok->tok.i, ast, &node.word);
-            node.tok_spec = tok->tok.spec;
+            node.tok_spec = lx_get_spec(tok->tok.start, SPANLEN(&tok->tok));
         }
 
         cb(node, ctx);
