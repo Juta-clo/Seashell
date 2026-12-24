@@ -16,7 +16,7 @@
     (int[]){ __VA_ARGS__, -1 }
 
 #define TOKIN(_kind, ...) \
-    tok_kind_in((_kind), \
+    lx_tok_kind_in((_kind), \
         (lx_kind[]){ __VA_ARGS__ }, \
         sizeof((lx_kind[]){ __VA_ARGS__ }) / sizeof(lx_kind) \
     )
@@ -141,36 +141,11 @@ typedef enum {
     LX_M_COUNT,
 } lx_mode;
 
-typedef enum {
-    LX_OK,
-    LX_ERRNOENDQUOTE,
-    LX_ERREMPTYESC,
-    LX_ERRMISSINGDLIM
-} lx_status;
-
-struct lx_part {
-    lx_mode quote;
-    bool no_end_quote;
-    bool empty_escape;
-    const char *start, *end;
-    int i, n;
-};
-
-typedef struct lx_part lx_part;
-LINC_ARRAY_TYPE(da_part, lx_part);
-
-struct lx_tok {
+typedef struct {
     lx_kind kind;
     const char *start, *end;
-    int i, n;
-
-    union {
-        da_part parts;
-        int io_num;
-    };
-};
-
-typedef struct lx_tok lx_tok;
+    size_t i, n;
+} lx_tok;
 LINC_ARRAY_TYPE(da_tok, lx_tok);
 
 typedef struct {
@@ -179,30 +154,25 @@ typedef struct {
     const char *cur_ch;
     lx_mode mode;
 } lx_lex;
-
 LINC_ARRAY_TYPE(da_lex, lx_lex);
 
 void lx_init(void);
 lx_lex lx_create(const char *src, size_t n);
 
+lx_tok lx_next(lx_lex *l);
 void lx_set_mode(lx_lex *l, lx_mode quote);
-lx_tok lx_lex_next(lx_lex *l);
-
-int lx_next(lx_lex *l, lx_tok *tok);
-int lx_peek_tok(lx_lex *l, size_t n, lx_kind *kind);
+lx_kind lx_peek_tok(const lx_lex *l, size_t n);
 int lx_peek_char(lx_lex *l);
-int lx_delim_pair(const char *src, size_t n);
-char *lx_err_str(lx_status stat);
-
-void lx_tok_copy(lx_tok *dest, lx_tok *src, linc_allo *allo);
-void lx_tok_free(lx_tok *tok);
 
 uint64_t lx_tok_modes(lx_kind kind);
+bool lx_tok_kind_in(lx_kind kind, lx_kind *vals, size_t n);
 const char *lx_tok_str(lx_kind kind);
+
 bool lx_is_word(lx_kind kind);
 bool lx_is_redir(lx_kind kind);
+size_t lx_get_i(lx_lex *l);
 lx_special lx_get_spec(const char *s, size_t n);
-int lx_default_redir_fd(lx_kind kind);
-bool tok_kind_in(lx_kind kind, lx_kind *vals, size_t n);
+int lx_get_default_redir_fd(lx_kind kind);
+
 
 #endif

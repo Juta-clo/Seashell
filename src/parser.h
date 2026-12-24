@@ -24,6 +24,7 @@ typedef struct {
     ps_opt opts;
     int line_n;
     lx_tok tok;
+    lx_tok last_tok;
     bool need_tok;
     bool in_nested_src;
     ps_ast *ast;

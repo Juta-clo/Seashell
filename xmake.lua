@@ -71,24 +71,6 @@ target("pty_test")
     add_includedirs("test/pty", "deps/unity")
     add_files("test/pty/*.c", "deps/unity/*.c")
 
-target("unit_lexer")
-    set_kind("binary")
-    set_targetdir(".")
-    add_deps(linc_targets)
-    add_includedirs("test/unit", "deps/unity")
-    add_cflags("-iquotesrc")
-    add_defines("UNITY_OUTPUT_COLOR")
-    add_files(
-        "src/lexer.c",
-        "src/utils.c",
-        "test/unit/test_lexer.c",
-        "deps/unity/unity.c"
-    )
-    on_run(function(target)
-        os.runv(target:targetfile(), {})
-        print("UNIT TEST LEXER\n\27[42mOK\27[0m")
-    end)
-
 target("unit_test_lexer")
     set_kind("binary")
     set_targetdir(".")
@@ -99,7 +81,7 @@ target("unit_test_lexer")
     add_files(
         "src/lexer.c",
         "src/utils.c",
-        "test/unit/test_lex.c",
+        "test/unit/test_lexer.c",
         "deps/unity/unity.c"
     )
     on_run(function(target)
@@ -121,7 +103,7 @@ target("unit_test_parser")
         "src/map.c",
         "src/ast.c",
         "src/lexer.c",
-        "test/unit/test_parse.c",
+        "test/unit/test_parser.c",
         "deps/unity/unity.c"
     )
     on_run(function(target)

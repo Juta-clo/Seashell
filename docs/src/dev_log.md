@@ -7,6 +7,19 @@ about the accuracy or up to date-ness of the information.
 
 ---
 
+## 2026-12-23
+
+The new architecture is going to make containing parse errors inside a given
+delimited construct much easier. Now that word construction is in the parser,
+if the parser finds that there is a syntax error in a given construct it can
+simply parse tokens until it finds the token then start parsing after it.
+
+Basically the idea is to support error recovery at each recursive parsing
+boundary. So now with the addition of words this is a new boundary we will
+have to consider.
+
+---
+
 ## 2026-12-21
 
 Two main places I believe `peek_char()` will be necessary. Between the name of
@@ -137,6 +150,52 @@ For example with `b > c > d`.
 ```
 
 This seems like it should hold for any monomial you add.
+
+*Next day*
+
+For problem 98. "Is it possible that the product of two polynomials contains
+fewer monomials than each of the factors?", there's an elegant solution. If you
+take the difference of squares you can model `b` as a binomial to get the
+following.
+
+```
+(a + (b + c))(a - (b + c))
+a^2 - (b + c)^2
+a^2 - b^2 - 2bc -c^2
+```
+
+So now, if you can find any combination of coefficients and powers for `a`,
+`b`, and `c` that makes `a^2 - 2bc = 0`, you will have found a solution.
+
+For example:
+
+```
+a = 2x^2
+b = 2x^3
+c = x
+
+(2x^2 + (2x^3 + x))(2x^2 - (2x^3 + x))
+(2x^2)^2 - (2x^3 + x)^2
+4x^4 - 4x^6 - 4x^4 - x^2
+-4x^6 - x^2
+```
+
+For problem 97: "Is it possible when multiplying two polynomials
+that after the collection of similar terms all terms vanish (have zero
+coefficients) except one? (Do not count the case when each of the polynomials
+has only one monomial.)" The first thing I want to try and prove is that if
+there is only one variable, it is impossible.
+
+Intuitively, I think it's not possible because of how the power offsets of the
+product seem to operate. If you imagine the powers of one of the polynomials as
+a static set of intervals, then every monomial you multiply it by creates an
+identical set, offset by the power of the monomial. Additionally, each offset
+you create can only be created once.
+
+This seems to always create at least two powers because it seems impossible to
+cancel out a power at each of the far edges. Additionally, I think adding
+variables doesn't change this or requires little adaptation, but I'll have to
+think about it more.
 
 ---
 

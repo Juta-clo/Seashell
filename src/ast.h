@@ -132,11 +132,11 @@ struct ps_atom {
 
 struct ps_segment {
     int i, n;
-    ps_quote quote;
-    bool no_term;
-    char *raw;
-
     da_atom atoms;
+    ps_quote quote;
+
+    char *raw;
+    bool no_term;
 };
 
 struct ps_word {

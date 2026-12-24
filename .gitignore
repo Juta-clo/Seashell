@@ -5,6 +5,7 @@ build/
 compile_commands.json
 sea
 test_*
+!test_common.h
 !test_all.mk
 !test_*.c
 !test_*.old

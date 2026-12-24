@@ -8,24 +8,11 @@ eventaully.
 
 ### Scratch
 
-- Make parse_cmd() consistent
-- Remove allocations from ps_init()
+- Track delim nesting depth during error recovery
 - Figure out who needs allo, ps_chains or ps_ast
-- Do we need to validate initial parse token?
-- REMOVE ALL USE OF i and n from WORDS. JUST USE start and end
-- Lexer should return parts not words, removes the need for `da_part`
-- Should lex errors not immediately terminating parsing be the default?
-  Currently, the lexer can only error on the last token, and theres no real
-  difference in continuing after the lexer error or terminating early besides
-  extra control flow. The parser could have an internal status flag that it
-  just sets on lex error, so that based on if `cont_on_err` is not set it can
-  still return an error.
-- Parser callbacks/Ast node visitor, for syntax highlighting would remove the
-  need to store construct spans directly in the ast.
 - Move newline counting onto the lexer cursor
-- API to support automated completion sources?
-- Remove self sending SIGCHLD, bad for builtins in a hot loop
-- Should probably call job_hangup() in the termsig path in process_signals)
+
+- Should probably call job_hangup() in the term_sig path in process_signals
 - Make test harness script mode by default?
 - Use non private range fd, instead of just 0,1,2 for main shell redirects?
 - Xmake completion integration
@@ -68,6 +55,7 @@ eventaully.
 - [ ] Syntax highlighting and completion for cmd/proc substitution
 - [ ] Many more Vim features and `bind` builtin
 - [ ] Shift-Tab for reverse history cycling
+- [ ] API to support automated completion sources
 
 ### 0.4.0 - Builtins
 
@@ -92,6 +80,7 @@ eventaully.
 - [ ] Each trie node stores 256 indexes into a static node array which can be
       constructed at compile time.
 - [ ] Only redraw after the point of a insertion/deletion; full redraw otherwise
+- [ ] Remove self sending SIGCHLD, bad for builtins in a hot loop
 
 ### 0.2.0 Language
 
