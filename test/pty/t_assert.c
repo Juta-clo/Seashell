@@ -43,7 +43,7 @@ char *assert_fail_msg(bool hl) {
             char *act = test->vt_act.lines.data[ind];
 
             size_t n = strlen(act);
-            while (n > 0 && act[n - 1] == ' ')
+            while (n > 0 && act[n - 1] == '`')
                 --n;
 
             linc_string_appendf(&out, "  %d -%s\n", ind, exp);

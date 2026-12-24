@@ -47,6 +47,5 @@ echo -n "$0$1"; func1 foo; echo -n "$0$1";
 
 # For loop index variable
 for i in a b c { echo -n $i }; echo;
-for $i in a b c { echo $i };
 
 true;

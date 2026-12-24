@@ -9,21 +9,6 @@
 #define EXPAND_CMD     2
 #define EXPAND_COMP    3
 
-typedef enum {
-    EXT_REGULAR,
-    EXT_VARIABLE,
-    EXT_CMD_SUB,
-    EXT_PROC_SUB,
-    EXT_ESCAPED,
-    EXT_ERROR,
-} ex_tok_type;
-
-typedef struct {
-    ex_tok_type type;
-    const char *str;
-    size_t str_len;
-} ex_tok;
-
 typedef struct {
     int io_num;
     int append;
@@ -45,7 +30,6 @@ typedef struct {
 } ex_case;
 
 LINC_ARRAY_TYPE(da_word_part, word_part);
-LINC_ARRAY_TYPE(da_ex_tok, ex_tok);
 LINC_ARRAY_TYPE(da_ex_redir, ex_redir);
 LINC_ARRAY_TYPE(da_ex_case, ex_case);
 

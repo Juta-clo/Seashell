@@ -281,6 +281,11 @@ lx_tok lx_next(lx_lex *l) {
         if (ent->kind != LX_TOK_TEXT)
             break;
 
+        if (tok.kind == LX_TOK_VAR)
+            if (*l->cur_ch == '/' || *l->cur_ch == ' ' ||
+                *l->cur_ch == '.' || *l->cur_ch == '*')
+                break;
+
         scan_advance(l, 1);
     }
 

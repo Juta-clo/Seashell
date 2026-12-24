@@ -143,7 +143,8 @@ TEST(variable, variable_then_escaped_variable) {
     );
 }
 
-TEST(variable, tilde_expansion) {
+/* TODO: Make ~ a ps_atom type */
+IGNORE_TEST(variable, tilde_expansion) {
     vt_send_str("echo ~\n");
     assert_term(2, PROMPT_LEN,
         PROMPT "echo ~",

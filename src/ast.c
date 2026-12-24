@@ -248,14 +248,7 @@ char *ast_word_str(ps_word *word) {
 
     for (size_t seg_i = 0; seg_i < word->segments.size; ++seg_i) {
         ps_segment *seg = &word->segments.data[seg_i];
-
-        if (seg->quote == PS_Q_NONE) {
-            linc_string_append(&out, seg->raw);
-        } else if (seg->quote == PS_Q_DOUBLE) {
-            linc_string_appendf(&out, "\"%s\"", seg->raw);
-        } else if (seg->quote == PS_Q_SINGLE) {
-            linc_string_appendf(&out, "'%s'", seg->raw);
-        }
+        linc_string_append_n(&out, seg->start, seg->n);
     }
 
     char *word_str = xstrdup(out.cstr);

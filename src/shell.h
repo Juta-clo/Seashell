@@ -126,8 +126,7 @@ sh_status shell_run_chain(ps_chain *chain);
 sh_status shell_run_ast(const ps_ast *ast);
 sh_status shell_run(const char *cmd, size_t n, ps_opt popts);
 sh_status shell_run_file(const char *path, ps_opt popts, bool silent);
-sh_status shell_capture_internal(const char *src, size_t n, int *rfd,
-        ps_opt popts);
-sh_status shell_run_capture(const char *src, size_t n, int *rfd, ps_opt popts);
+sh_status shell_capture_internal(ps_ast *ast, int *rfd);
+sh_status shell_run_capture(ps_ast *ast, int *rfd);
 
 #endif

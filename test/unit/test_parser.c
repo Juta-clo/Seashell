@@ -2047,6 +2047,18 @@ void test_escaping_atom_types(void) {
     validate_ok("\\$foo\\\"\\ \\\\bar", &exp);
 }
 
+void test_quote_followed_by_semicolon(void) {
+    ps_ast exp = AST_SIMPLE(I(0), SYNC,
+        CMD(I(0), WORD_SGLQ(I(0), N(6), "foo "))
+    );
+
+    ps_ast exp2 = AST_SIMPLE(I(8), SYNC,
+        CMD_SIMPLE(I(8), N(3), "bar")
+    );
+
+    validate_list("'foo '; bar", (ps_ast*[]){ &exp, &exp2 }, 2);
+}
+
 int main(void) {
     UNITY_BEGIN();
 
@@ -2156,6 +2168,7 @@ int main(void) {
     RUN_TEST(test_parsing_after_nested_word_syntax_error);
     RUN_TEST(test_parsing_after_subshell_with_syntax_error);
     RUN_TEST(test_escaping_atom_types);
+    RUN_TEST(test_quote_followed_by_semicolon);
 
     return UNITY_END();
 }

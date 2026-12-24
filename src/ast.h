@@ -134,9 +134,7 @@ struct ps_segment {
     int i, n;
     da_atom atoms;
     ps_quote quote;
-
-    char *raw;
-    bool no_term;
+    const char *start;
 };
 
 struct ps_word {

@@ -4,7 +4,6 @@
 #include "shell.h"
 #include "builtins.h"
 #include "expander.h"
-#include "input.h"
 #include "jobs.h"
 #include "linc/xsys.h"
 #include "linc/array.h"
@@ -13,6 +12,7 @@
 #include "utils.h"
 #include "variable.h"
 #include "state.h"
+#include "input.h"
 
 #define STATUS_SIG_BASE 128
 #define STATUS_NO_CMD 127
@@ -163,31 +163,34 @@ int shell_open_sea_file(const char *file, int flags, mode_t mode) {
 }
 
 void shell_get_prompt(linc_string *prompt) {
-    if (!mp_lookup(&env.funcs, PFUNC, PFUNC_LEN, nullptr)) {
-        linc_string_append(prompt, "> ");
-        return;
-    }
+    linc_string_append(prompt, "> ");
 
+    if (!mp_lookup(&env.funcs, PFUNC, PFUNC_LEN, nullptr))
+        return;
+
+    int saved_status =  var_status_get();
     int saved_log_fd = env.log_fd;
     env.log_fd = -1;
 
-    int rfd;
-    int saved_status =  var_status_get();
-    ps_opt opts = { .print_err = true };
-    sh_status status = shell_capture_internal(PFUNC, PFUNC_LEN, &rfd, opts);
+    ps_ast *ast = nullptr;
+    ps_parse p = ps_create(PFUNC, PFUNC_LEN, (ps_opt){ .print_err = true });
 
-    if (status.intr)
+    if (ps_next(&p, &ast) == PS_ERROR)
+        goto cleanup;
+
+    int rfd;
+
+    if (shell_capture_internal(ast, &rfd).intr)
         printf("\n");
 
-    if (read_to_eof(rfd, prompt) == -1) {
-        linc_string_append(prompt, "> ");
+    linc_string_free(prompt);
+
+    if (read_to_eof(rfd, prompt) == -1)
         goto cleanup;
-    }
 
     trim_newlines(prompt);
 
 cleanup:
-    xclose(rfd);
     var_status_update(saved_status);
     env.log_fd = saved_log_fd;
 }
@@ -288,7 +291,7 @@ void print_job_event(const job_event *jev, bool verbose) {
             printf("%d ", pview->pid);
 
         input_buf ibuf = input_get_cells(pview->cmd, 0);
-        input_highlight(&ibuf, pview->cmd, strlen(pview->cmd));
+        // input_highlight(&ibuf, pview->cmd, strlen(pview->cmd));
 
         for (size_t i = 0; i < ibuf.cells.size; ++i)
             input_draw_cell(&ibuf.cells.data[i], nullptr, true);
@@ -299,7 +302,7 @@ void print_job_event(const job_event *jev, bool verbose) {
             printf (" ");
 
             input_buf ibuf = input_get_cells("|", 0);
-            input_highlight_tok(0, 0, LX_TOK_PIPE, &ibuf);
+            // input_highlight_tok(0, 0, LX_TOK_PIPE, &ibuf);
 
             for (size_t i = 0; i < ibuf.cells.size; ++i)
                 input_draw_cell(&ibuf.cells.data[i], nullptr, true);
@@ -887,7 +890,7 @@ static int run_pline(ps_pline *pline, bool bg, int jid, bool *intr) {
     job_add(jid, &pld);
 
     char *pline_str = ast_pline_str(pline);
-    LOG_INFO("started '%s' %d", pline_str, pld.pgid);
+    LOG_INFO("started [ %s ] %d", pline_str, pld.pgid);
     free(pline_str);
 
     rv = 0;
@@ -1217,23 +1220,9 @@ sh_status shell_run_file(const char *path, ps_opt popts, bool silent) {
     return out;
 }
 
-sh_status shell_run_capture(const char *src, size_t n, int *rfd, ps_opt popts) {
-    ps_parse p = ps_create(src, n, popts);
-    ps_ast *ast = nullptr;
-    int ps_rv = ps_next(&p, &ast);
-
-    if (ps_rv == PS_ERROR)
-        return STATUS_ERROR;
-
+sh_status shell_run_capture(ps_ast *ast, int *rfd) {
     int pipe_fd[2];
     xpipe(pipe_fd);
-
-    if (ps_rv == PS_NONE) {
-        *rfd = pipe_fd[0];
-        xclose(pipe_fd[1]);
-        ast_release(ast);
-        return STATUS_SUCCESS;
-    }
 
     pipe_fd[0] = shell_fd_move(pipe_fd[0], STATE_FD_PRIVATE_BASE, 0);
     pid_t cpid = xfork();
@@ -1251,13 +1240,11 @@ sh_status shell_run_capture(const char *src, size_t n, int *rfd, ps_opt popts) {
 
     *rfd = pipe_fd[0];
     xclose(pipe_fd[1]);
-    ast_release(ast);
 
     return STATUS_SUCCESS;
 }
 
-sh_status shell_capture_internal(const char *src, size_t n, int *rfd,
-        ps_opt popts) {
+sh_status shell_capture_internal(ps_ast *ast, int *rfd) {
     char template[] = "/tmp/sea-capture-XXXXXX";
 
     int tempfd = mkstemp(template);
@@ -1278,7 +1265,7 @@ sh_status shell_capture_internal(const char *src, size_t n, int *rfd,
     sig_handler *ttin = sig_set_handler(SIGTTIN, SIG_IGN);
     sig_handler *tstp = sig_set_handler(SIGTSTP, SIG_IGN);
 
-    sh_status status = shell_run(src, n, popts);
+    sh_status status = shell_run_ast(ast);
 
     sig_set_handler(SIGTTOU, ttou);
     sig_set_handler(SIGTTIN, ttin);
@@ -1290,12 +1277,6 @@ sh_status shell_capture_internal(const char *src, size_t n, int *rfd,
 
     if (lseek(saved_tempfd, 0, SEEK_SET) == (off_t)-1)
         err_exit("lseek");
-
-    if (status.err) {
-        LOG_INFO("cmdsub parsing failed");
-        xclose(saved_tempfd);
-        return status;
-    }
 
     *rfd = saved_tempfd;
     return status;

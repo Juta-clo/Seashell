@@ -2597,20 +2597,18 @@ TEST(shell, command_before_parse_error_executes) {
 
 TEST(shell, syntax_error_in_cmdsub_cancels_ast) {
     vt_send_str("echo $(echo bad; if)\n");
-    assert_term_clear(3, PROMPT_LEN,
+    assert_term_clear(2, PROMPT_LEN,
         PROMPT "echo $(echo bad; if)",
-        "sea: parse error near 'eof'",
-        "sea: parse error in command substitution",
+        "sea: parse error near ')'",
         PROMPT
     );
 }
 
 TEST(shell, syntax_error_in_procsub_cancels_ast) {
     vt_send_str("cat <(echo bad; if)\n");
-    assert_term_clear(3, PROMPT_LEN,
+    assert_term_clear(2, PROMPT_LEN,
         PROMPT "cat <(echo bad; if)",
-        "sea: parse error near 'eof'",
-        "sea: parse error in process substitution",
+        "sea: parse error near ')'",
         PROMPT
     );
 }

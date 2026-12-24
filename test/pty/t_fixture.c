@@ -89,7 +89,7 @@ static void get_diff_msg(void) {
             char *act = test->vt_act.lines.data[ind];
 
             int n = strlen(act);
-            while (n > 0 && act[n - 1] == ' ')
+            while (n > 0 && act[n - 1] == '`')
                 --n;
 
             linc_string_appendf(&test->diff_msg, "%d -%s\n", ind, exp);
@@ -456,7 +456,7 @@ void test_teardown(void) {
         for (size_t i = 0; i < snap->lines.size; ++i) {
             int n = strlen(snap->lines.data[i]);
 
-            while (n > 0 && snap->lines.data[i][n - 1] == ' ')
+            while (n > 0 && snap->lines.data[i][n - 1] == '`')
                 --n;
 
             if (n == 0)

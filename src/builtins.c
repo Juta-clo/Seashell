@@ -782,8 +782,8 @@ static sh_status run_history_builtin(int argc, char **argv, shell_env *_) {
 
         for (size_t i = 0; i < linc_hda_size(hist); ++i) {
             input_buf ibuf = input_get_cells(hist[i], 0);
-            if (!opts[NOHL].found)
-                input_highlight(&ibuf, hist[i], strlen(hist[i]));
+            // if (!opts[NOHL].found)
+                // input_highlight(&ibuf, hist[i], strlen(hist[i]));
 
             for (size_t y = 0; y < ibuf.cells.size; ++y)
                 input_draw_cell(&ibuf.cells.data[y], nullptr, true);

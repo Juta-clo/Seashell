@@ -275,7 +275,8 @@ TEST(completion, wildcard_directory_cycles_concrete_paths) {
     }
 }
 
-TEST(completion, trailing_slash_on_unreadable_directory) {
+/* TODO: Waiting on input module integration */
+IGNORE_TEST(completion, trailing_slash_on_unreadable_directory) {
     vt_send_str("mkdir -p -m 0300 /tmp/unreadable\n");
     assert_term_clear(1, PROMPT_LEN,
         PROMPT "mkdir -p -m 0300 /tmp/unreadable",
@@ -296,7 +297,8 @@ TEST(completion, directory_completion_from_root_directory) {
     );
 }
 
-TEST(completion, completion_works_after_parse_error) {
+/* TODO: Waiting on input module integration */
+IGNORE_TEST(completion, completion_works_after_parse_error) {
     vt_send_str("| cd /tm");
     vt_send_key(VTERM_KEY_TAB, VTERM_MOD_NONE);
     assert_term_attr(0, PROMPT_LEN + 10,

@@ -13,7 +13,8 @@
     (&ARRLAST(&(_p)->ast->srcs)->l)
 
 static int parse_ast(ps_ast *ast, int delims[], ps_parse *p);
-static int parse_astd(ps_ast *ast, lx_kind a, lx_kind b, ps_parse *p);
+static int parse_astd(ps_ast *ast, lx_kind a, lx_kind b, bool skip_ws,
+        ps_parse *p);
 static int parse_chain(ps_chain *chain, ps_parse *p);
 
 static void err_tok(ps_parse *p) {
@@ -230,7 +231,7 @@ static int parse_cmdsub(ps_atom *atom, ps_parse *p) {
         .type = PS_ATOM_CMDSUB,
     };
 
-    if (parse_astd(&atom->cmdsub, LX_TOK_CMDSUB, LX_TOK_RPAREN, p) == -1)
+    if (parse_astd(&atom->cmdsub, LX_TOK_CMDSUB, LX_TOK_RPAREN, false, p) == -1)
         return -1;
 
     return 0;
@@ -244,7 +245,7 @@ static int parse_procsub(ps_atom *atom, ps_parse *p) {
         .type = PS_ATOM_PROCSUB,
     };
 
-    if (parse_astd(&atom->procsub, LX_TOK_PROCSUB, LX_TOK_RPAREN, p) == -1)
+    if (parse_astd(&atom->procsub, LX_TOK_PROCSUB, LX_TOK_RPAREN, false, p) == -1)
         return -1;
 
     return 0;
@@ -258,7 +259,8 @@ static int parse_dblq(ps_segment *seg, ps_parse *p) {
         .atoms.allo = p->ast->allo,
         .quote = PS_Q_DOUBLE,
         .i = p->tok.i,
-        .n = CUR_LEX(p)->src_n - p->tok.i
+        .n = CUR_LEX(p)->src_n - p->tok.i,
+        .start = &CUR_LEX(p)->src[p->tok.i],
     };
 
     if (p->tok.kind != LX_TOK_DBLQ) {
@@ -333,6 +335,7 @@ static int parse_sglq(ps_segment *seg, ps_parse *p) {
         .atoms.allo = p->ast->allo,
         .quote = PS_Q_SINGLE,
         .i = p->tok.i,
+        .start = &CUR_LEX(p)->src[p->tok.i],
     };
 
     if (p->tok.kind != LX_TOK_SGLQ) {
@@ -378,6 +381,7 @@ static int parse_noq(ps_segment *seg, ps_parse *p) {
         .atoms.allo = p->ast->allo,
         .quote = PS_Q_NONE,
         .i = p->tok.i,
+        .start = &CUR_LEX(p)->src[p->tok.i],
     };
 
     int status = -1;
@@ -552,7 +556,7 @@ static int parse_bgroup(ps_cmd *cmd, ps_parse *p) {
         .chains.allo = p->ast->allo,
     };
 
-    if (parse_astd(&cmd->bgroup, LX_TOK_LBRACE, LX_TOK_RBRACE, p) == -1)
+    if (parse_astd(&cmd->bgroup, LX_TOK_LBRACE, LX_TOK_RBRACE, true, p) == -1)
         return -1;
 
     return 0;
@@ -566,7 +570,7 @@ static int parse_subsh(ps_cmd *cmd, ps_parse *p) {
         .chains.allo = p->ast->allo,
     };
 
-    if (parse_astd(&cmd->subsh, LX_TOK_LPAREN, LX_TOK_RPAREN, p) == -1)
+    if (parse_astd(&cmd->subsh, LX_TOK_LPAREN, LX_TOK_RPAREN, true, p) == -1)
         return -1;
 
     return 0;
@@ -598,7 +602,7 @@ static int parse_if_part(ps_if_part *part, ps_parse *p) {
             return -1;
     }
 
-    if (parse_astd(&part->body, LX_TOK_LBRACE, LX_TOK_RBRACE, p) == -1)
+    if (parse_astd(&part->body, LX_TOK_LBRACE, LX_TOK_RBRACE, true, p) == -1)
         return -1;
 
     return 0;
@@ -667,7 +671,8 @@ static int parse_while(ps_cmd *cmd, ps_parse *p) {
     if (parse_ast(&cmd->while_st.cond, LXSET(LX_TOK_LBRACE), p) == -1)
         return -1;
 
-    if (parse_astd(&cmd->while_st.body, LX_TOK_LBRACE, LX_TOK_RBRACE, p) == -1)
+    if (parse_astd(&cmd->while_st.body, LX_TOK_LBRACE, LX_TOK_RBRACE,
+                true, p) == -1)
         return -1;
 
     return 0;
@@ -718,7 +723,8 @@ static int parse_for(ps_cmd *cmd, ps_parse *p) {
 
     eat_newlines(p);
 
-    if (parse_astd(&cmd->for_st.body, LX_TOK_LBRACE, LX_TOK_RBRACE, p) == -1)
+    if (parse_astd(&cmd->for_st.body, LX_TOK_LBRACE, LX_TOK_RBRACE,
+                true, p) == -1)
         return -1;
 
     return 0;
@@ -753,7 +759,8 @@ static int parse_func(ps_cmd *cmd, ps_parse *p) {
 
     eat_newlines(p);
 
-    if (parse_astd(&cmd->func.body, LX_TOK_LBRACE, LX_TOK_RBRACE, p) == -1)
+    if (parse_astd(&cmd->func.body, LX_TOK_LBRACE, LX_TOK_RBRACE,
+                true, p) == -1)
         return -1;
 
     return 0;
@@ -1045,15 +1052,21 @@ static int parse_ast(ps_ast *ast, int delims[], ps_parse *p) {
 }
 
 [[nodiscard]]
-static int parse_astd(ps_ast *ast, lx_kind a, lx_kind b, ps_parse *p) {
+static int parse_astd(ps_ast *ast, lx_kind a, lx_kind b, bool skip_ws,
+        ps_parse *p) {
     if (tok_expect(a, p) == -1)
         return -1;
 
     if (parse_ast(ast, LXSET(b), p) == -1)
         goto fail;
 
-    if (tok_expect(b, p) == -1)
+    if (p->tok.kind != b)
         goto fail;
+
+    tok_advance_ws(p);
+
+    if (skip_ws && p->tok.kind == LX_TOK_SPACE)
+        tok_advance_ws(p);
 
     return 0;
 

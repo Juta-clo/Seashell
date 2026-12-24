@@ -8,7 +8,6 @@
 #include <linc/string.h>
 #include <linc/xsys.h>
 
-#include "parser.h"
 #include "expander.h"
 #include "glob.h"
 #include "utils.h"
@@ -16,103 +15,6 @@
 #include "state.h"
 #include "utils.h"
 #include "shell.h"
-
-static bool try_push_tok(da_ex_tok *toks, const char *start, const char *c,
-        ex_tok_type type) {
-    if (c == start)
-        return false;
-
-    ex_tok *tok = linc_array_push(toks);
-    tok->type = type;
-    tok->str = start;
-    tok->str_len = c - start;
-
-    return true;
-}
-
-static void push_key(da_ex_tok *toks, const char *start, size_t n) {
-    ex_tok *tok = linc_array_push(toks);
-    tok->type = EXT_VARIABLE;
-    tok->str = start;
-    tok->str_len = n;
-}
-
-int ex_tokenize(const char *s, da_ex_tok *toks, bool perr) {
-    *toks = (da_ex_tok){0};
-
-    ex_tok_type type = EXT_REGULAR;
-    const char *c = s;
-    const char *start = s;
-
-    for (size_t i = 0; *c != '\0'; ++c, ++i) {
-        if (*c == '\\') {
-            try_push_tok(toks, start, c, type);
-
-            ++c;
-            ++i;
-
-            if (*c == '\0')
-                break;
-
-            type = EXT_ESCAPED;
-            start = c;
-
-            try_push_tok(toks, start, &c[1], type);
-            start = c + 1;
-            type = EXT_REGULAR;
-
-            continue;
-        }
-
-        if (*c == '~') {
-            try_push_tok(toks, start, c, type);
-            push_key(toks, "HOME", sizeof("HOME") - 1);
-            type = EXT_REGULAR;
-            start = c + 1;
-        }
-
-        if (*c == ' ' || *c == '/' || *c == '.' || *c == '*') {
-            if (type != EXT_VARIABLE)
-                continue;
-
-            try_push_tok(toks, start, c, type);
-            type = EXT_REGULAR;
-            start = c;
-        }
-
-        if (*c == '<' || *c == '$') {
-            if (c[1] == '(') {
-                try_push_tok(toks, start, c, type);
-
-                start = c;
-
-                int rp = lx_delim_pair(&c[1], strlen(&c[1]));
-                if (rp == -1) {
-                    if (perr)
-                        err_msg("expand error finding matching ')'");
-
-                    c = &s[strlen(s) - 1];
-                    try_push_tok(toks, start, c, EXT_ERROR);
-                    return -1;
-                }
-
-                type = (*c == '<') ? EXT_PROC_SUB : EXT_CMD_SUB;
-                c += rp + 1;
-
-                try_push_tok(toks, start, c, type);
-                type = EXT_REGULAR;
-                start = c + 1;
-            } else if (*c == '$') {
-                try_push_tok(toks, start, c, type);
-                type = EXT_VARIABLE;
-                start = c + 1;
-            }
-        }
-    }
-
-    try_push_tok(toks, start, c, type);
-    return 0;
-}
 
 static void split_words(const char *data, size_t n, da_charp *result) {
     linc_string word = LINC_STRING_INIT;
@@ -136,28 +38,26 @@ static void split_words(const char *data, size_t n, da_charp *result) {
 }
 
 static void expand_seg_input(ps_segment *seg, linc_string *out) {
-    da_ex_tok toks = {0};
+    for (size_t i = 0; i < seg->atoms.size; ++i) {
+        ps_atom *atom = &seg->atoms.data[i];
 
-    ex_tokenize(seg->raw, &toks, false);
-
-    for (size_t i = 0; i < toks.size; ++i) {
-        ex_tok *tok = &toks.data[i];
-        if (tok->type == EXT_ERROR) {
-            linc_string_append_n(out, tok->str, tok->str_len);
-        } else if (tok->type == EXT_VARIABLE) {
-            sh_var *var = var_lookup_n(&env.vars, tok->str, tok->str_len);
+        switch (atom->type) {
+        case PS_ATOM_TEXT:
+            linc_string_append(out, atom->text);
+            break;
+        case PS_ATOM_ESCAPE:
+            linc_string_append(out, atom->esc);
+            break;
+        case PS_ATOM_VAR:
+            sh_var *var = var_lookup(&env.vars, atom->var.name);
             if (var)
                 linc_string_append(out, var->value);
-        } else if (tok->type == EXT_REGULAR) {
-            linc_string_append_n(out, tok->str, tok->str_len);
-        } else if (tok->type == EXT_ESCAPED) {
-            linc_string_append_n(out, tok->str, tok->str_len);
-        } else {
-            linc_string_append_n(out, tok->str, tok->str_len);
+            break;
+        case PS_ATOM_CMDSUB:
+        case PS_ATOM_PROCSUB:
+            break;
         }
     }
-
-    linc_array_free(&toks);
 }
 
 char *expand_word_input(ps_word *word) {
@@ -173,7 +73,8 @@ char *expand_word_input(ps_word *word) {
         ps_segment *seg = &word->segments.data[i];
 
         if (seg->quote == PS_Q_SINGLE) {
-            linc_string_append(&arg, seg->raw);
+            if (seg->atoms.size == 1)
+                linc_string_append(&arg, seg->atoms.data[0].text);
         } else {
             expand_seg_input(seg, &exp_seg);
             linc_string_append(&arg, exp_seg.cstr);
@@ -233,55 +134,37 @@ static void add_part(da_word_part *parts, const char *new, size_t n,
 }
 
 static int expand_seg(ps_segment *seg, da_word_part *parts, ex_res *res) {
-    int status = -1;
-    da_ex_tok toks = {0};
     linc_string data = LINC_STRING_INIT;
+    int rfd;
 
     if (parts->size == 0)
         add_part(parts, "", 0, false, (seg->quote == PS_Q_NONE));
 
-    if (ex_tokenize(seg->raw, &toks, true) == -1)
-        goto cleanup;
+    for (size_t i = 0; i < seg->atoms.size; ++i) {
+        ps_atom *atom = &seg->atoms.data[i];
 
-    for (size_t i = 0; i < toks.size; ++i) {
-        ex_tok *tok = &toks.data[i];
-        if (tok->type == EXT_VARIABLE) {
-            sh_var *var = var_lookup_n(&env.vars, tok->str, tok->str_len);
-            if (var) {
+        switch (atom->type) {
+        case PS_ATOM_TEXT:
+            add_part(parts, atom->text, strlen(atom->text), true,
+                    (seg->quote == PS_Q_NONE));
+            break;
+        case PS_ATOM_ESCAPE:
+            add_part(parts, atom->esc, strlen(atom->esc), true, false);
+            break;
+        case PS_ATOM_VAR:
+            sh_var *var = var_lookup(&env.vars, atom->var.name);
+            if (var)
                 add_part(parts, var->value, strlen(var->value), true,
                         (seg->quote == PS_Q_NONE));
-            }
-        } else if (tok->type == EXT_REGULAR) {
-            add_part(parts, tok->str, tok->str_len, true,
-                    (seg->quote == PS_Q_NONE));
-        } else if (tok->type == EXT_CMD_SUB) {
-            int rfd;
-            sh_status status = shell_capture_internal(
-                &tok->str[2],
-                tok->str_len - 2,
-                &rfd,
-                (ps_opt){
-                    .print_err = true,
-                    .aliases = &env.aliases,
-                    .parse_all = true,
-                }
-            );
-
-            if (status.err) {
-                err_msg("parse error in command substitution");
-                goto cleanup;
-            }
-
-            if (status.intr) {
+            break;
+        case PS_ATOM_CMDSUB:
+            if (shell_capture_internal(&atom->cmdsub, &rfd).intr) {
                 res->interrupted = true;
-                goto cleanup;
+                return -1;
             }
 
             read_to_eof(rfd, &data);
             trim_newlines(&data);
-
-            LOG_INFO("$(%.*s)=%s", (int)tok->str_len - 2, &tok->str[2],
-                    data.cstr);
 
             if (seg->quote == PS_Q_NONE) {
                 da_charp split_res = {0};
@@ -306,23 +189,10 @@ static int expand_seg(ps_segment *seg, da_word_part *parts, ex_res *res) {
 
             linc_string_free(&data);
             xclose(rfd);
-        } else if (tok->type == EXT_PROC_SUB) {
-            int rfd;
-            sh_status status = shell_run_capture(
-                &tok->str[2],
-                tok->str_len - 2,
-                &rfd,
-                (ps_opt){
-                    .print_err = true,
-                    .aliases = &env.aliases,
-                    .parse_all = true,
-                }
-            );
 
-            if (status.err) {
-                err_msg("parse error in process substitution");
-                goto cleanup;
-            }
+            break;
+        case PS_ATOM_PROCSUB:
+            shell_run_capture(&atom->procsub, &rfd);
 
             linc_string path = LINC_STRING_INIT;
             linc_string_appendf(&path, "/dev/fd/%d", rfd);
@@ -331,18 +201,12 @@ static int expand_seg(ps_segment *seg, da_word_part *parts, ex_res *res) {
             linc_string_free(&path);
 
             *linc_array_push(&res->proc_sub_fds) = rfd;
-        } else if (tok->type == EXT_ESCAPED) {
-            add_part(parts, tok->str, tok->str_len, true, false);
-        } else {
-            fatal("unexpected ex_tok type");
+
+            break;
         }
     }
 
-    status = 0;
-
-cleanup:
-    linc_array_free(&toks);
-    return status;
+    return 0;
 }
 
 static void free_word_parts(da_word_part *parts) {
@@ -366,8 +230,11 @@ static int get_word_parts(ps_word *word, da_word_part *parts, ex_res *res) {
         ps_segment *seg = &word->segments.data[i];
 
         if (seg->quote == PS_Q_SINGLE) {
-            add_part(parts, seg->raw, strlen(seg->raw), true,
-                    (seg->quote == PS_Q_NONE));
+            if (seg->atoms.size == 1)
+                add_part(parts, seg->atoms.data[0].text,
+                        strlen(seg->atoms.data[0].text), true, false);
+            else
+                add_part(parts, "", 0, true, false);
         } else if (seg->quote == PS_Q_DOUBLE) {
             if (expand_seg(seg, parts, res) == -1)
                 goto fail;
@@ -477,7 +344,8 @@ int expand_cmd(ps_cmd *cmd, ex_res *res) {
         *linc_array_push(&res->argv) = nullptr;
         res->argc = res->argv.size - 1;
     } else if (cmd->kind == PS_CMD_FOR) {
-        res->ind = xstrdup(cmd->for_st.ind.segments.data[0].raw);
+        ps_atom *index_atom = &cmd->for_st.ind.segments.data[0].atoms.data[0];
+        res->ind = xstrdup(index_atom->text);
 
         for (size_t i = 0; i < cmd->for_st.vals.size; ++i)
             if (expand_word(&cmd->for_st.vals.data[i], &res->vals, res) == -1)

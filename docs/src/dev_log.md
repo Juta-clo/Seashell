@@ -9,14 +9,37 @@ about the accuracy or up to date-ness of the information.
 
 ## 2026-12-23
 
-The new architecture is going to make containing parse errors inside a given
-delimited construct much easier. Now that word construction is in the parser,
-if the parser finds that there is a syntax error in a given construct it can
-simply parse tokens until it finds the token then start parsing after it.
+The refactor is going well! A good sign of the refactor being the right
+direction architecturally happend too. When I was reintegrating the shell, and
+fixing the failing pty_tests, one of the test failures was actually exersizing
+the correct behaviour without even having to think about it!
+
+For a command substitution that ended erroneously on the closing parenthesis
+the previous behaviour was this:
+
+```
+$ echo $(echo bad; if)
+sea: parse error near 'eof',
+sea: parse error in command substitution,
+```
+
+So when the test failed, but the output was this, I was definitely not annoyed.
+
+```
+$ echo $(echo bad; if)
+sea: parse error near ')'
+```
+
+The new architecture is also going to make containing parse errors inside a
+given delimited construct much easier. Now that word construction is in the
+parser, if the parser finds that there is a syntax error in a given construct
+it can simply parse tokens until it finds the token then start parsing after
+it.
 
 Basically the idea is to support error recovery at each recursive parsing
-boundary. So now with the addition of words this is a new boundary we will
-have to consider.
+boundary. So now with the addition of words this is a new boundary we will have
+to consider.
+
 
 ---
 

@@ -120,7 +120,7 @@ static bool handle_test_spec_ch(char *c, linc_string *out, int *ind) {
         linc_string_push(out, '%');
         return false;
     case 's':
-        linc_string_append(out, "[`]+");
+        linc_string_append(out, "[ ]+");
         return true;
     case '[':
         handle_vt_color(&c[2], ind);
@@ -158,7 +158,7 @@ static linc_string expand_test_specifiers(char *line, vt_snap *snap,
                     linc_string_push(&out, '\\');
             }
 
-            linc_string_push(&out, line[i] == ' ' ? '`' : line[i]);
+            linc_string_push(&out, line[i]);
         }
 
         *linc_array_push(&snap->cells) = (vt_cell){
@@ -175,11 +175,11 @@ static linc_string expand_test_specifiers(char *line, vt_snap *snap,
         *linc_array_push(&snap->cells) = (vt_cell){ .fg = -1, .bg = -1, };
 
         if (render)
-            linc_string_push(&out, ' ');
+            linc_string_push(&out, '`');
     }
 
     if (!render)
-        linc_string_append(&out, "[ ]*$");
+        linc_string_append(&out, "[`]*$");
 
     return out;
 }
@@ -383,10 +383,8 @@ vt_snap vt_get_snap(void) {
             if (cell.chars[0] > 127)
                 PTY_TEST_FAIL("TEST", "non ascii in vterm");
 
-            if (cell.chars[0] == ' ')
-                cell.chars[0] = '`';
             else if (cell.chars[0] == 0)
-                cell.chars[0] = ' ';
+                cell.chars[0] = '`';
 
             if (!VTERM_COLOR_IS_DEFAULT_FG(&cell.fg))
                 if (!VTERM_COLOR_IS_INDEXED(&cell.fg))

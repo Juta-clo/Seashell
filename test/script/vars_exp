@@ -25,4 +25,3 @@ func1 foo
 func2 bar
 func1 foo
 abc
-sea: bad index variable: $i

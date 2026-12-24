@@ -10,7 +10,6 @@ int main(int argc, char *const *argv) {
 
     ps_opt popts = {
         .print_err = true,
-        .parse_all = true,
         .aliases = &env.aliases,
     };
 
