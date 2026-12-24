@@ -48,13 +48,11 @@
     X(LX_TOK_VAR     ,false,"$" ,1,-1,BITFL(LX_M_NOQ) | BITFL(LX_M_DBLQ)) \
     X(LX_TOK_EOF     ,true ,NULL,0,-1,0)                                  \
     X(LX_TOK_TEXT    ,false,NULL,0,-1,0)                                  \
-    X(LX_TOK_IO_NUM  ,false,NULL,0,-1,0)                                  \
     X(LX_TOK_SPACE   ,true ,NULL,0,-1,BITFL(LX_M_NOQ))
 
 /* _kind, _str */
 #define SP_DATA \
     X(LX_SP_NONE  ,""      ) \
-    X(LX_SP_SIMPLE,""      ) \
     X(LX_SP_IF    ,"if"    ) \
     X(LX_SP_ELSE  ,"else"  ) \
     X(LX_SP_WHILE ,"while" ) \
@@ -106,7 +104,6 @@ typedef enum {
     LX_TOK_SYN_FIRST,
     LX_TOK_EOF = LX_TOK_SYN_FIRST,
     LX_TOK_TEXT,
-    LX_TOK_IO_NUM,
     LX_TOK_SPACE,
     LX_TOK_SYN_LAST = LX_TOK_SPACE,
 
@@ -117,7 +114,6 @@ typedef enum {
 typedef enum {
     LX_SP_FIRST = LX_TOK_COUNT,
     LX_SP_NONE = LX_SP_FIRST,
-    LX_SP_SIMPLE,
     LX_SP_IF,
     LX_SP_ELSE,
     LX_SP_WHILE,
@@ -170,9 +166,9 @@ const char *lx_tok_str(lx_kind kind);
 
 bool lx_is_word(lx_kind kind);
 bool lx_is_redir(lx_kind kind);
+const char *lx_tok_kind_str(lx_kind kind);
 size_t lx_get_i(lx_lex *l);
 lx_special lx_get_spec(const char *s, size_t n);
 int lx_get_default_redir_fd(lx_kind kind);
-
 
 #endif

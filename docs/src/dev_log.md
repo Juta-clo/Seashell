@@ -7,6 +7,24 @@ about the accuracy or up to date-ness of the information.
 
 ---
 
+## 2026-12-24
+
+I think what we are going to need is an abstraction over parsing delimited
+things, in a specific quote mode. Such that there is one place where error
+recovery, lexer mode restoration, diagnostics, etc, can live.
+
+Basically I think we can just extend `parse_astd()`. But, instead of only using
+it when we have 2 delims, we can use it whenever we need to parse until a given
+delim. That lets error recovery and mode restoration happen for any delimited
+parse.
+
+I'm also thinking, do I even need to store the mode on the lexers cursor? Each
+parse construct knows what mode it needs to be in so couldn't the mode just be
+local and applied by each consumer? Then I wouldn't need to worry about a stale
+mode, switching at the right time, etc.
+
+---
+
 ## 2026-12-23
 
 The refactor is going well! A good sign of the refactor being the right
@@ -40,6 +58,20 @@ Basically the idea is to support error recovery at each recursive parsing
 boundary. So now with the addition of words this is a new boundary we will have
 to consider.
 
+In fact, that subshell syntax error containment test passed without doing
+anything too! What I'm going to do is go over every parse construct and ensure
+that at every failure point that makes sense, parsing can try and finish the
+construct. then return. That will give much more intuitive highlighting.
+
+Also highlighting within words works now! Now that we have much more granular
+word tokens, we basically get highlighting for free. All we have to do is
+define more token types in the visitor callback. There's definitely ways to
+make it more efficient but I'm pretty stoked how easily it came together after
+the architecture changed.
+
+The one thing we still need to add before getting full nested syntax
+highlighting is descension into words in `ast_ind_word()`. Currently quoted
+text does not get highlighting.
 
 ---
 

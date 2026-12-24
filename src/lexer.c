@@ -53,10 +53,19 @@ size_t lx_get_i(lx_lex *l) {
     return SRC_I(l);
 }
 
+const char *lx_tok_kind_str(lx_kind kind) {
+    switch (kind) {
+#define X(_kind, ...) case _kind: return #_kind;
+        TOK_DATA
+#undef X
+        default: return "UNKNOWN";
+    }
+}
+
 lx_special lx_get_spec(const char *s, size_t n) {
 #define X(_kind, _str) \
-    if (_kind != LX_SP_NONE && _kind != LX_SP_SIMPLE && \
-        n == strlen(_str)   && strncmp(s, _str, n) == 0) \
+    if (_kind != LX_SP_NONE && n == strlen(_str) \
+            && strncmp(s, _str, n) == 0) \
         return _kind;
     SP_DATA
 #undef X

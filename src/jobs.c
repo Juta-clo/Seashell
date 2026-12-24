@@ -6,7 +6,6 @@
 #include "jobs.h"
 #include "shell.h"
 #include "state.h"
-#include "utils.h"
 
 #include <linc/xsys.h>
 #include <linc/array.h>
@@ -308,7 +307,7 @@ int job_update(wait_event wev) {
 
     if (job->stat == JOB_RUN && stat == JOB_STOP) {
         jev.type = JSTOPPED;
-        jev.intr_sig = job_inter_stopped(job);;
+        jev.intr_sig = job_inter_stopped(job);
     } else if (job->stat == JOB_STOP && stat == JOB_RUN) {
         jev.type = JCONTINUED;
     } else if (stat == JOB_EXIT) {

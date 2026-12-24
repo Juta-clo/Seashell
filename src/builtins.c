@@ -19,6 +19,7 @@
 #include "jobs.h"
 #include "builtins.h"
 #include "utils.h"
+#include "highlight.h"
 
 #define use_err(...) \
     do { \

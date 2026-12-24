@@ -4,6 +4,7 @@
 #include "shell.h"
 #include "builtins.h"
 #include "expander.h"
+#include "highlight.h"
 #include "jobs.h"
 #include "linc/xsys.h"
 #include "linc/array.h"
@@ -291,7 +292,7 @@ void print_job_event(const job_event *jev, bool verbose) {
             printf("%d ", pview->pid);
 
         input_buf ibuf = input_get_cells(pview->cmd, 0);
-        // input_highlight(&ibuf, pview->cmd, strlen(pview->cmd));
+        input_highlight(&ibuf, pview->cmd, strlen(pview->cmd));
 
         for (size_t i = 0; i < ibuf.cells.size; ++i)
             input_draw_cell(&ibuf.cells.data[i], nullptr, true);
@@ -302,7 +303,7 @@ void print_job_event(const job_event *jev, bool verbose) {
             printf (" ");
 
             input_buf ibuf = input_get_cells("|", 0);
-            // input_highlight_tok(0, 0, LX_TOK_PIPE, &ibuf);
+            input_highlight_tok(0, 0, LX_TOK_PIPE, &ibuf);
 
             for (size_t i = 0; i < ibuf.cells.size; ++i)
                 input_draw_cell(&ibuf.cells.data[i], nullptr, true);

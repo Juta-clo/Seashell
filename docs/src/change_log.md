@@ -8,6 +8,14 @@ eventaully.
 
 ### Scratch
 
+- AST VISITOR CUSTOMERS: Completion, Highlighting, debug dump, string creation
+
+- Use the `ast_visitor()` function for ast string construction and debug dump
+
+- Change ps_segment() to ps_part() now that its free
+- add_highlight() definitely needs to not expect the inclusive end...
+- Add length info to text and variable atoms
+- Add span information to atoms
 - Track delim nesting depth during error recovery
 - Figure out who needs allo, ps_chains or ps_ast
 - Move newline counting onto the lexer cursor

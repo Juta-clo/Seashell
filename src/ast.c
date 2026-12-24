@@ -28,6 +28,7 @@ ps_ast *ast_create(void) {
     ast->chains.allo = allo;
     ast->srcs.allo = allo;
     ast->toks.allo = allo;
+    ast->delim_toks.allo = allo;
 
     ast->refs = 1;
     ast->prev = ast_nd.prev;
@@ -246,9 +247,9 @@ static void str_append_free(char *s, linc_string *base) {
 char *ast_word_str(ps_word *word) {
     linc_string out = LINC_STRING_INIT;
 
-    for (size_t seg_i = 0; seg_i < word->segments.size; ++seg_i) {
-        ps_segment *seg = &word->segments.data[seg_i];
-        linc_string_append_n(&out, seg->start, seg->n);
+    for (size_t i = 0; i < word->segments.size; ++i) {
+        ps_segment *seg = &word->segments.data[i];
+        linc_string_append_n(&out, seg->raw, seg->n);
     }
 
     char *word_str = xstrdup(out.cstr);
@@ -458,7 +459,16 @@ char *ast_ast_str(ps_ast *ast) {
 
 /*************** Node visitor ***************/
 
-void ast_visitor(ps_ast *ast, ast_node_cb *cb, void *ctx) {
+/*
+REQUIREMENTS
+- When parsing a segment: how many segments in the enclosing word?
+- Return a traversal directive. When highlighting a word, we just highlight
+  the entire thing red when its not a command. So no need to highlight every
+  sub construct.
+
+*/
+
+void ast_visitor_old(ps_ast *ast, ast_node_cb *cb, void *ctx) {
     for (size_t i = 0; i < ast->toks.size; ++i) {
         ps_tok_info *tok = &ast->toks.data[i];
         ast_node_info node = {
@@ -468,9 +478,10 @@ void ast_visitor(ps_ast *ast, ast_node_cb *cb, void *ctx) {
             .err_tok = tok->err_tok,
             .mode = tok->mode,
             .word_type = PS_WORD_NONE,
+            .tok_spec = LX_SP_NONE,
         };
 
-        if (tok->tok.kind == LX_TOK_TEXT) {
+        if (TOKIN(tok->tok.kind, LX_TOK_DBLQ, LX_TOK_SGLQ, LX_TOK_TEXT)) {
             node.word_type = ast_ind_word(tok->tok.i, ast, &node.word);
             node.tok_spec = lx_get_spec(tok->tok.start, SPANLEN(&tok->tok));
         }

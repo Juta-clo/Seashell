@@ -20,7 +20,7 @@
 #include "utils.h"
 #include "printty.h"
 #include "glob.h"
-// #include "highlight.h"
+#include "highlight.h"
 
 #define DELETE_CURSOR 1
 #define DELETE_WORD   2
@@ -478,7 +478,7 @@ static void input_update(bool add_shadow) {
     int crow, ccol;
     int rows = input.rows;
     input_buf ibuf = input_get_cells(input.line, input.start_i);
-    // input_highlight(&ibuf, lstart(), line_len());
+    input_highlight(&ibuf, lstart(), line_len());
 
     if (add_shadow) {
         char *shadow = history_get_shadow();

@@ -2059,6 +2059,25 @@ void test_quote_followed_by_semicolon(void) {
     validate_list("'foo '; bar", (ps_ast*[]){ &exp, &exp2 }, 2);
 }
 
+void test_delim_after_cmdsub_syntax_error(void) {
+    ps_ast exp = AST_SIMPLE(I(0), SYNC,
+        CMD(I(0),
+            WORD(I(0), N(14),
+                SEGMENT(I(0), N(14), PS_Q_DOUBLE,
+                    ATOM_CMDSUB(
+                        AST_SIMPLE(I(3), SYNC,
+                            CMD_SIMPLE(I(3), N(3), "pwd")
+                        )
+                    ),
+                    ATOM_TEXT("|hello")
+                )
+            )
+        )
+    );
+
+    validate_ok("\"$(pwd)|hello\"", &exp);
+}
+
 int main(void) {
     UNITY_BEGIN();
 
@@ -2169,6 +2188,7 @@ int main(void) {
     RUN_TEST(test_parsing_after_subshell_with_syntax_error);
     RUN_TEST(test_escaping_atom_types);
     RUN_TEST(test_quote_followed_by_semicolon);
+    RUN_TEST(test_delim_after_cmdsub_syntax_error);
 
     return UNITY_END();
 }

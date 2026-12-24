@@ -98,10 +98,13 @@ struct ps_simple {
 };
 
 struct ps_ast {
+    da_tok delim_toks;
+
     linc_allo allo;
     da_chain chains;
     da_src srcs;
     da_tok_info toks;
+    const char *src;
 
     int refs;
     ps_ast *next;
@@ -134,7 +137,7 @@ struct ps_segment {
     int i, n;
     da_atom atoms;
     ps_quote quote;
-    const char *start;
+    const char *raw;
 };
 
 struct ps_word {
@@ -245,6 +248,6 @@ ps_ast *ast_create(void);
 void ast_release(ps_ast *ast);
 
 int ast_ind_word(int curs, ps_ast *ast, ps_word **word);
-void ast_visitor(ps_ast *ast, ast_node_cb *cb, void *ctx);
+void ast_visitor_old(ps_ast *ast, ast_node_cb *cb, void *ctx);
 
 #endif

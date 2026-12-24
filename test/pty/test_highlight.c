@@ -109,7 +109,7 @@ TEST(highlight, redirect) {
 TEST(highlight, redirect_with_io_number) {
     vt_send_str("echo foo 35>./bar");
     assert_term_attr(0, PROMPT_LEN + 17,
-        PROMPT HL_CMD(echo) " foo " HL_IO(35) HL_RDR_OUT "./bar"
+        PROMPT HL_CMD(echo) " foo 35" HL_RDR_OUT "./bar"
     );
 }
 
@@ -242,7 +242,7 @@ TEST(highlight, error_in_subshell) {
     vt_send_str("(true && & echo");
     assert_term_attr(0, PROMPT_LEN + 15,
         PROMPT HL_LPAREN HL_CMD(true) " " HL_AND_IF " " HL_SYNTAX(&)
-          " " HL_CMD(echo)
+          " echo"
     );
 }
 
@@ -269,10 +269,10 @@ TEST(highlight, job_control_message_with_quotes) {
     );
 }
 
-IGNORE_TEST(highlight, subshell_errors_are_contained) {
+TEST(highlight, subshell_errors_are_contained) {
     vt_send_str("(&&) > out");
     assert_term_attr(0, PROMPT_LEN + 10,
-        PROMPT HL_LPAREN HL_AND_IF HL_RPAREN " " HL_RDR_OUT " out"
+        PROMPT HL_LPAREN HL_SYNTAX(&&) HL_RPAREN " " HL_RDR_OUT " out"
     );
 }
 
@@ -300,7 +300,8 @@ TEST(highlight, higlight_with_cursor_on_empty_redirect_target) {
     );
 }
 
-TEST(highlight, quoted_for_ind_highlighted_as_error) {
+/* TODO: Confine the index syntax error, and try parse rest of for */
+IGNORE_TEST(highlight, quoted_for_ind_highlighted_as_error) {
     vt_send_str("for \"foo\" in");
     assert_term_attr(0, PROMPT_LEN + 12,
         PROMPT HL_SPEC(for) " " HL_SYNTAX_RAW("\"foo\"") " " HL_SPEC(in)

@@ -260,7 +260,6 @@ static int parse_dblq(ps_segment *seg, ps_parse *p) {
         .quote = PS_Q_DOUBLE,
         .i = p->tok.i,
         .n = CUR_LEX(p)->src_n - p->tok.i,
-        .start = &CUR_LEX(p)->src[p->tok.i],
     };
 
     if (p->tok.kind != LX_TOK_DBLQ) {
@@ -278,16 +277,12 @@ static int parse_dblq(ps_segment *seg, ps_parse *p) {
     while (!done && lx_is_word(p->tok.kind)) {
         switch (p->tok.kind) {
         case LX_TOK_CMDSUB:
-            lx_set_mode(CUR_LEX(p), LX_M_NOQ);
             if (parse_cmdsub(linc_array_push(&seg->atoms), p) == -1)
                 goto done;
-            lx_set_mode(CUR_LEX(p), LX_M_DBLQ);
             break;
         case LX_TOK_PROCSUB:
-            lx_set_mode(CUR_LEX(p), LX_M_NOQ);
             if (parse_procsub(linc_array_push(&seg->atoms), p) == -1)
                 goto done;
-            lx_set_mode(CUR_LEX(p), LX_M_DBLQ);
             break;
         case LX_TOK_TEXT:
             if (parse_text(linc_array_push(&seg->atoms), p) == -1)
@@ -321,6 +316,8 @@ done:
             tok_advance(p);
 
     seg->n = (p->tok.i + p->tok.n) - seg->i;
+    seg->raw = strndup_alloc(&CUR_LEX(p)->src[seg->i], seg->n, &p->ast->allo);
+
     lx_set_mode(CUR_LEX(p), LX_M_NOQ);
     tok_advance_ws(p);
 
@@ -335,7 +332,6 @@ static int parse_sglq(ps_segment *seg, ps_parse *p) {
         .atoms.allo = p->ast->allo,
         .quote = PS_Q_SINGLE,
         .i = p->tok.i,
-        .start = &CUR_LEX(p)->src[p->tok.i],
     };
 
     if (p->tok.kind != LX_TOK_SGLQ) {
@@ -366,6 +362,8 @@ done:
             tok_advance(p);
 
     seg->n = (p->tok.i + p->tok.n) - seg->i;
+    seg->raw = strndup_alloc(&CUR_LEX(p)->src[seg->i], seg->n, &p->ast->allo);
+
     lx_set_mode(CUR_LEX(p), LX_M_NOQ);
     tok_advance_ws(p);
 
@@ -377,11 +375,15 @@ static int parse_noq(ps_segment *seg, ps_parse *p) {
     assert(seg && p);
     assert(CUR_LEX(p)->mode == LX_M_NOQ);
 
+    /* we need to save this becuase if an alias expanded then
+     * when we go to save raw later CUR_LEX() will not point
+     * to the start of the last segment */
+    const char *start = p->tok.start;
+
     *seg = (ps_segment){
         .atoms.allo = p->ast->allo,
         .quote = PS_Q_NONE,
         .i = p->tok.i,
-        .start = &CUR_LEX(p)->src[p->tok.i],
     };
 
     int status = -1;
@@ -419,6 +421,8 @@ static int parse_noq(ps_segment *seg, ps_parse *p) {
 
 done:
     seg->n = (p->last_tok.i + p->last_tok.n) - seg->i;
+    seg->raw = strndup_alloc(start, seg->n, &p->ast->allo);
+
     return status;
 }
 
@@ -467,7 +471,7 @@ static int parse_word(ps_word *word, ps_parse *p) {
 
 fail:
     while (lx_is_word(p->tok.kind))
-        tok_advance(p);
+        tok_advance_ws(p);
 
     word->n = (p->last_tok.i + p->last_tok.n) - word->i;
     return -1;
@@ -694,18 +698,13 @@ static int parse_for(ps_cmd *cmd, ps_parse *p) {
         .body = { .allo = p->ast->allo, .chains.allo = p->ast->allo, },
     };
 
-    bool invalid_ind = (
-        p->tok.kind != LX_TOK_TEXT ||
-        lx_is_word(lx_peek_tok(CUR_LEX(p), 1))
-    );
-
-    if (invalid_ind)
+    if (p->tok.kind != LX_TOK_TEXT ||
+            lx_peek_tok(CUR_LEX(p), 1) != LX_TOK_SPACE) {
         err_tok(p);
+        return -1;
+    }
 
     if (parse_word(&cmd->for_st.ind, p) == -1)
-        return -1;
-
-    if (invalid_ind)
         return -1;
 
     if (get_special(p) != LX_SP_IN) {
@@ -1030,6 +1029,7 @@ static int parse_ast(ps_ast *ast, int delims[], ps_parse *p) {
         bool found_sep = false;
 
         if (p->tok.kind == LX_TOK_SEMI) {
+            *linc_array_push(&ast->delim_toks) = p->tok;
             tok_advance(p);
             found_sep = true;
         }
@@ -1054,8 +1054,11 @@ static int parse_ast(ps_ast *ast, int delims[], ps_parse *p) {
 [[nodiscard]]
 static int parse_astd(ps_ast *ast, lx_kind a, lx_kind b, bool skip_ws,
         ps_parse *p) {
+    lx_mode saved = CUR_LEX(p)->mode;
+    lx_set_mode(CUR_LEX(p), LX_M_NOQ);
+
     if (tok_expect(a, p) == -1)
-        return -1;
+        goto fail;
 
     if (parse_ast(ast, LXSET(b), p) == -1)
         goto fail;
@@ -1063,6 +1066,7 @@ static int parse_astd(ps_ast *ast, lx_kind a, lx_kind b, bool skip_ws,
     if (p->tok.kind != b)
         goto fail;
 
+    lx_set_mode(CUR_LEX(p), saved);
     tok_advance_ws(p);
 
     if (skip_ws && p->tok.kind == LX_TOK_SPACE)
@@ -1073,6 +1077,8 @@ static int parse_astd(ps_ast *ast, lx_kind a, lx_kind b, bool skip_ws,
 fail:
     while (p->tok.kind != b && p->tok.kind != LX_TOK_EOF)
         tok_advance(p);
+
+    lx_set_mode(CUR_LEX(p), saved);
 
     if (p->tok.kind == b)
         tok_advance(p);
