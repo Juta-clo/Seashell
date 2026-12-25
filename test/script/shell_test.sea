@@ -16,7 +16,7 @@ set world over; (set world class; echo -n $world' '); echo $world
 echo god 0>/tmp/shtest; stat >/dev/null /tmp/shtest && echo found
 echo car 2>/tmp/shtest 1>&2; cat /tmp/shtest
 (echo coop 2>/tmp/shtest 1>&2); cat /tmp/shtest
-rm -f /tmp/shtest; cd . 10>/tmp/shtest; cat /tmp/shtest
+rm -f /tmp/shtest; cat /tmp/shtest
 echo -n foo; (echo bar;)
 >/tmp/shtest echo creek; cat /tmp/shtest
 echo a "" b

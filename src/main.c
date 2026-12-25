@@ -15,16 +15,16 @@ int main(int argc, char *const *argv) {
 
     if (sh_opts[OPT_INIT_CMD].found) {
         char *cmd = sh_opts[OPT_INIT_CMD].val_str;
-        shell_run(cmd, strlen(cmd), popts);
+        sh_run(cmd, strlen(cmd), popts);
     }
 
     if (sh_opts[OPT_SCRIPT].found) {
         char *script = sh_opts[OPT_SCRIPT].val_str;
-        seashell_exit(shell_run(script, strlen(script), popts).val);
+        seashell_exit(sh_run(script, strlen(script), popts).val);
     }
 
     if (script_file) {
-        sh_status status = shell_run_file(script_file, popts, false);
+        sh_status status = sh_run_file(script_file, popts, false);
         seashell_exit(status.val);
     }
 
@@ -36,7 +36,7 @@ int main(int argc, char *const *argv) {
         char *line;
         linc_string prompt = LINC_STRING_INIT;
 
-        shell_get_prompt(&prompt);
+        sh_get_prompt(&prompt);
 
         env.input = true;
 
@@ -45,7 +45,7 @@ int main(int argc, char *const *argv) {
 
         env.input = false;
 
-        shell_run(line, strlen(line), popts);
+        sh_run(line, strlen(line), popts);
 
         free(line);
         linc_string_free(&prompt);

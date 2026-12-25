@@ -16,7 +16,9 @@ typedef struct {
     bool fd_dup;
     bool no_clob;
     bool in_out;
+    bool is_hdoc;
     char *target;
+    const char *hdoc;
 } ex_redir;
 
 typedef struct {

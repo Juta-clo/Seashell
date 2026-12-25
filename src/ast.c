@@ -28,7 +28,6 @@ ps_ast *ast_create(void) {
     ast->chains.allo = allo;
     ast->srcs.allo = allo;
     ast->toks.allo = allo;
-    ast->delim_toks.allo = allo;
 
     ast->refs = 1;
     ast->prev = ast_nd.prev;
@@ -85,7 +84,7 @@ static ps_cmd *ind_cmd(int curs, ps_andor *andor) {
 }
 
 static bool in_word(int curs, ps_word *word) {
-    if (word->segments.size == 0)
+    if (word->parts.size == 0)
         return false;
 
     return (curs >= word->i && curs <= word->i + word->n);
@@ -247,9 +246,9 @@ static void str_append_free(char *s, linc_string *base) {
 char *ast_word_str(ps_word *word) {
     linc_string out = LINC_STRING_INIT;
 
-    for (size_t i = 0; i < word->segments.size; ++i) {
-        ps_segment *seg = &word->segments.data[i];
-        linc_string_append_n(&out, seg->raw, seg->n);
+    for (size_t i = 0; i < word->parts.size; ++i) {
+        ps_part *part = &word->parts.data[i];
+        linc_string_append_n(&out, part->raw, part->n);
     }
 
     char *word_str = xstrdup(out.cstr);
@@ -260,7 +259,8 @@ char *ast_word_str(ps_word *word) {
 char *ast_redir_str(ps_redir *redir) {
     linc_string out = LINC_STRING_INIT;
     char *rdr_op =
-        (redir->rdr_in)  ? "<" :
+        (redir->is_hdoc) ? "<<" :
+        (redir->rdr_in)  ? "<"  :
         (redir->append)  ? ">>" :
         (redir->no_clob) ? ">?" :
         (redir->in_out)  ? "<>" :
@@ -279,7 +279,12 @@ char *ast_redir_str(ps_redir *redir) {
         linc_string_appendf(&out, "%s ", rdr_op);
     }
 
-    str_append_free(ast_word_str(&redir->target), &out);
+    if (redir->is_hdoc) {
+        str_append_free(xstrdup("..."), &out);
+        str_append_free(ast_word_str(&redir->hdoc->delim), &out);
+    } else {
+        str_append_free(ast_word_str(&redir->target), &out);
+    }
 
     char *redir_str = xstrdup(out.cstr);
     linc_string_free(&out);
@@ -461,14 +466,14 @@ char *ast_ast_str(ps_ast *ast) {
 
 /*
 REQUIREMENTS
-- When parsing a segment: how many segments in the enclosing word?
+- When parsing a part: how many parts in the enclosing word?
 - Return a traversal directive. When highlighting a word, we just highlight
   the entire thing red when its not a command. So no need to highlight every
   sub construct.
 
 */
 
-void ast_visitor_old(ps_ast *ast, ast_node_cb *cb, void *ctx) {
+void ast_visitor(ps_ast *ast, ast_node_cb *cb, void *ctx) {
     for (size_t i = 0; i < ast->toks.size; ++i) {
         ps_tok_info *tok = &ast->toks.data[i];
         ast_node_info node = {

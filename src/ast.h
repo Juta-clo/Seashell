@@ -13,6 +13,7 @@ typedef struct ps_andor ps_andor;
 typedef struct ps_ast ps_ast;
 typedef struct ps_chain ps_chain;
 /* command parts */
+typedef struct ps_hdoc ps_hdoc;
 typedef struct ps_redir ps_redir;
 typedef struct ps_simple ps_simple;
 typedef struct ps_if ps_if;
@@ -24,14 +25,15 @@ typedef struct ps_switch ps_switch;
 typedef struct ps_case ps_case;
 /* word parts */
 typedef struct ps_word ps_word;
-typedef struct ps_segment ps_segment;
+typedef struct ps_part ps_part;
 typedef struct ps_atom ps_atom;
 typedef struct ps_var ps_var;
 
 LINC_ARRAY_TYPE(da_tok_info, ps_tok_info);
 LINC_ARRAY_TYPE(da_src, ps_src);
-LINC_ARRAY_TYPE(da_segment, ps_segment);
+LINC_ARRAY_TYPE(da_part, ps_part);
 LINC_ARRAY_TYPE(da_word, ps_word);
+LINC_ARRAY_TYPE(da_hdocp, ps_hdoc *);
 LINC_ARRAY_TYPE(da_redir, ps_redir);
 LINC_ARRAY_TYPE(da_cmd, ps_cmd);
 LINC_ARRAY_TYPE(da_andor, ps_andor);
@@ -93,13 +95,7 @@ struct ps_src {
     lx_lex l;
 };
 
-struct ps_simple {
-    da_word words;
-};
-
 struct ps_ast {
-    da_tok delim_toks;
-
     linc_allo allo;
     da_chain chains;
     da_src srcs;
@@ -133,7 +129,7 @@ struct ps_atom {
     };
 };
 
-struct ps_segment {
+struct ps_part {
     int i, n;
     da_atom atoms;
     ps_quote quote;
@@ -142,17 +138,28 @@ struct ps_segment {
 
 struct ps_word {
     int i, n;
-    da_segment segments;
+    da_part parts;
+};
+
+struct ps_hdoc {
+    ps_word delim;
+    const char *body;
 };
 
 struct ps_redir {
     int io_num;
-    int append;
+    bool append;
     bool rdr_in;
     bool fd_dup;
     bool no_clob;
     bool in_out;
+    bool is_hdoc;
     ps_word target;
+    ps_hdoc *hdoc;
+};
+
+struct ps_simple {
+    da_word words;
 };
 
 struct ps_if_part {
@@ -248,6 +255,6 @@ ps_ast *ast_create(void);
 void ast_release(ps_ast *ast);
 
 int ast_ind_word(int curs, ps_ast *ast, ps_word **word);
-void ast_visitor_old(ps_ast *ast, ast_node_cb *cb, void *ctx);
+void ast_visitor(ps_ast *ast, ast_node_cb *cb, void *ctx);
 
 #endif

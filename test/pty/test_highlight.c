@@ -154,7 +154,7 @@ TEST(highlight, partially_quoted_command) {
     );
 }
 
-TEST(highlight, multiple_quoted_segments) {
+TEST(highlight, multiple_quoted_parts) {
     vt_send_str("echo 'hello'beautiful\"world\"");
     assert_term_attr(0, PROMPT_LEN + 28,
         PROMPT HL_CMD(echo) " " HL_STR("'hello'")
@@ -327,7 +327,7 @@ TEST_GROUP_RUNNER(highlight) {
     RUN_TEST_CASE(highlight, subshell_redirect);
     RUN_TEST_CASE(highlight, command_not_found);
     RUN_TEST_CASE(highlight, partially_quoted_command);
-    RUN_TEST_CASE(highlight, multiple_quoted_segments);
+    RUN_TEST_CASE(highlight, multiple_quoted_parts);
     RUN_TEST_CASE(highlight, unterminated_quotes);
     RUN_TEST_CASE(highlight, alias_in_command_position);
     RUN_TEST_CASE(highlight, builtin_in_command_position);

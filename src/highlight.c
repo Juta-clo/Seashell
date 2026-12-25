@@ -98,22 +98,22 @@ static void highlight_arg(ps_word *word, input_buf *ibuf, bool hl_opt) {
     char *arg = expand_word_input(word);
     bool path_found = is_path(arg);
 
-    for (size_t i = 0; i < word->segments.size; ++i) {
-        ps_segment *seg = &word->segments.data[i];
+    for (size_t i = 0; i < word->parts.size; ++i) {
+        ps_part *part = &word->parts.data[i];
 
         int fg = -1;
         bool under = (path_found);
         bool bold = false;
 
-        int start = seg->i;
-        int end = seg->i + (seg->n - 1);
+        int start = part->i;
+        int end = part->i + (part->n - 1);
 
-        if (seg->quote == PS_Q_NONE) {
+        if (part->quote == PS_Q_NONE) {
             if (hl_opt) {
-                if (seg->raw[0] == '-' && seg->raw[1] != '-')
+                if (part->raw[0] == '-' && part->raw[1] != '-')
                     fg = PRINTTY_CYAN;
 
-                if (seg->raw[0] == '-' && seg->raw[1] == '-')
+                if (part->raw[0] == '-' && part->raw[1] == '-')
                     fg = PRINTTY_BLUE;
             }
         } else {
@@ -222,6 +222,6 @@ void input_highlight(input_buf *ibuf, char *line, size_t n) {
     if (ps_next(&p, &ast) != PS_OK)
         return;
 
-    ast_visitor_old(ast, node_higlight, ibuf);
+    ast_visitor(ast, node_higlight, ibuf);
     ast_release(ast);
 }

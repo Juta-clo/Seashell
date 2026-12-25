@@ -22,7 +22,20 @@
 #define PFUNC "sea_prompt"
 #define PFUNC_LEN (sizeof(PFUNC) - 1)
 
-int shell_fd_dup(int fd, bool cloexec) {
+int sh_unlinked_tmp(void) {
+    char template[] = "/tmp/sea-capture-XXXXXX";
+
+    int fd = mkstemp(template);
+    if (fd == -1)
+        err_exit("mkstemp");
+
+    fd = sh_fd_move(fd, STATE_FD_PRIVATE_BASE, 0);
+
+    xunlink(template);
+    return fd;
+}
+
+int sh_fd_dup(int fd, bool cloexec) {
     int type = (cloexec) ? F_DUPFD_CLOEXEC : F_DUPFD;
 
     int out = fcntl(fd, type, STATE_FD_PRIVATE_BASE);
@@ -32,7 +45,7 @@ int shell_fd_dup(int fd, bool cloexec) {
     return out;
 }
 
-int shell_fd_move(int fd1, int fd2, uint64_t flags) {
+int sh_fd_move(int fd1, int fd2, uint64_t flags) {
     if (fd1 == fd2) {
         int fd_flags = fcntl(fd1, F_GETFD);
         if (fd_flags == -1)
@@ -134,7 +147,7 @@ void err_msg(const char *fmt, ...) {
     va_end(va);
 }
 
-char *shell_make_sea_file(const char *file) {
+char *sh_make_sea_file(const char *file) {
     linc_string config = LINC_STRING_INIT;
     char *home = getenv("HOME");
 
@@ -150,10 +163,10 @@ char *shell_make_sea_file(const char *file) {
     return config.cstr;
 }
 
-int shell_open_sea_file(const char *file, int flags, mode_t mode) {
+int sh_open_sea_file(const char *file, int flags, mode_t mode) {
     int out;
 
-    char *sea_file = shell_make_sea_file(file);
+    char *sea_file = sh_make_sea_file(file);
     if ((out = open(sea_file, flags, mode)) == -1) {
         free(sea_file);
         return -1;
@@ -163,7 +176,10 @@ int shell_open_sea_file(const char *file, int flags, mode_t mode) {
     return out;
 }
 
-void shell_get_prompt(linc_string *prompt) {
+// void shell_get_hdoc_prompt(linc_string *prompt) {
+// }
+
+void sh_get_prompt(linc_string *prompt) {
     linc_string_append(prompt, "> ");
 
     if (!mp_lookup(&env.funcs, PFUNC, PFUNC_LEN, nullptr))
@@ -181,7 +197,7 @@ void shell_get_prompt(linc_string *prompt) {
 
     int rfd;
 
-    if (shell_capture_internal(ast, &rfd).intr)
+    if (sh_capture_internal(ast, &rfd).intr)
         printf("\n");
 
     linc_string_free(prompt);
@@ -196,7 +212,7 @@ cleanup:
     env.log_fd = saved_log_fd;
 }
 
-void shell_config_init(void) {
+void sh_config_init(void) {
     /* sourcing? */
     env.func_level += 1;
 
@@ -206,10 +222,10 @@ void shell_config_init(void) {
     };
 
     if (sh_opts[OPT_CONFIG].found) {
-        shell_run_file(sh_opts[OPT_CONFIG].val_str, popts, false);
+        sh_run_file(sh_opts[OPT_CONFIG].val_str, popts, false);
     } else {
-        char *config = shell_make_sea_file(".searc");
-        shell_run_file(config, popts, true);
+        char *config = sh_make_sea_file(".searc");
+        sh_run_file(config, popts, true);
         LOG_INFO("loaded config file: %s", config);
         free(config);
     }
@@ -292,8 +308,9 @@ void print_job_event(const job_event *jev, bool verbose) {
             printf("%d ", pview->pid);
 
         input_buf ibuf = input_get_cells(pview->cmd, 0);
-        input_highlight(&ibuf, pview->cmd, strlen(pview->cmd));
 
+        if (env.interactive)
+            input_highlight(&ibuf, pview->cmd, strlen(pview->cmd));
         for (size_t i = 0; i < ibuf.cells.size; ++i)
             input_draw_cell(&ibuf.cells.data[i], nullptr, true);
 
@@ -303,8 +320,9 @@ void print_job_event(const job_event *jev, bool verbose) {
             printf (" ");
 
             input_buf ibuf = input_get_cells("|", 0);
-            input_highlight_tok(0, 0, LX_TOK_PIPE, &ibuf);
 
+            if (env.interactive)
+                input_highlight_tok(0, 0, LX_TOK_PIPE, &ibuf);
             for (size_t i = 0; i < ibuf.cells.size; ++i)
                 input_draw_cell(&ibuf.cells.data[i], nullptr, true);
 
@@ -397,11 +415,13 @@ static int apply_redirs(da_ex_redir *redirs, bool main_shell) {
     for (size_t i = 0; i < redirs->size; ++i) {
         ex_redir *redir = &redirs->data[i];
 
-        if (main_shell && redir->io_num > 2)
-            continue;
+        if (main_shell && redir->io_num >= (int)(ARRLEN(env.frame->saved_fds))) {
+            err_msg("invalid main shell redirect fd number");
+            return -1;
+        }
 
         if (main_shell && env.frame->saved_fds[redir->io_num] == -1)
-            env.frame->saved_fds[redir->io_num] = shell_fd_dup( redir->io_num, true);
+            env.frame->saved_fds[redir->io_num] = sh_fd_dup(redir->io_num, true);
 
         if (redir->fd_dup) {
             int io_target;
@@ -425,14 +445,22 @@ static int apply_redirs(da_ex_redir *redirs, bool main_shell) {
                 (redir->in_out)  ? O_RDWR   | O_CREAT:
                                    O_WRONLY | O_CREAT | O_TRUNC;
 
-            int fd = open(arg, oflags, 0600);
+            int fd;
 
-            if (fd == -1) {
+            if (redir->is_hdoc) {
+                if (!redir->hdoc)
+                    fatal("unexpected hdoc state");
+                fd = sh_unlinked_tmp();
+                if (write(fd, redir->hdoc, strlen(redir->hdoc)) == -1)
+                    fatal("redirect failed: %m");
+                if (lseek(fd, SEEK_SET, 0) == -1)
+                    fatal("redirect failed: %m");
+            } else if ((fd = open(arg, oflags, 0600)) == -1) {
                 err_msg("redirect failed: %m");
                 return -1;
             }
 
-            shell_fd_move(fd, redir->io_num, FD_MOVE_EXACT);
+            sh_fd_move(fd, redir->io_num, FD_MOVE_EXACT);
         }
     }
 
@@ -445,7 +473,7 @@ static sh_status run_if(ps_if *if_st) {
         sh_status status = {0};
 
         if (part->has_cond)
-            status = shell_run_ast(&part->cond);
+            status = sh_run_ast(&part->cond);
 
         if (status.intr)
             return status;
@@ -454,7 +482,7 @@ static sh_status run_if(ps_if *if_st) {
             return status;
 
         if (status.val == EXIT_SUCCESS)
-            return shell_run_ast(&part->body);
+            return sh_run_ast(&part->body);
     }
 
     return (sh_status){0};
@@ -466,7 +494,7 @@ static sh_status run_while(ps_while *while_st) {
     env.loop_level += 1;
 
     while (true) {
-        sh_status cond_status = shell_run_ast(&while_st->cond);
+        sh_status cond_status = sh_run_ast(&while_st->cond);
 
         if (cond_status.intr) {
             status.intr = true;
@@ -491,7 +519,7 @@ static sh_status run_while(ps_while *while_st) {
         if (cond_status.val != EXIT_SUCCESS)
             break;
 
-        status = shell_run_ast(&while_st->body);
+        status = sh_run_ast(&while_st->body);
 
         if (status.intr)
             break;
@@ -530,7 +558,7 @@ static sh_status run_for(ex_res *res, ps_for *for_st) {
             break;
         }
 
-        status = shell_run_ast(&for_st->body);
+        status = sh_run_ast(&for_st->body);
 
         if (status.intr)
             break;
@@ -573,7 +601,7 @@ static sh_status run_switch(ex_res *res) {
                     err_msg("fnmatch: fatal error");
                     status = STATUS_FAIL;
                 } else {
-                    status = shell_run_ast(case_st->body);
+                    status = sh_run_ast(case_st->body);
                 }
 
                 goto done;
@@ -640,7 +668,7 @@ static sh_status run_func(ps_cmd *cmd, const ex_res *res, bool main_shell) {
         goto cleanup;
 
     env.func_level += 1;
-    status = shell_run_ast(&cmd->func.body);
+    status = sh_run_ast(&cmd->func.body);
     env.returning = false;
     env.func_level -= 1;
 
@@ -754,7 +782,7 @@ static int run_pline(ps_pline *pline, bool bg, int jid, bool *intr) {
                     status.val = register_func(cmd);
                     break;
                 case PS_CMD_BGROUP:
-                    status = shell_run_ast(&cmd->bgroup);
+                    status = sh_run_ast(&cmd->bgroup);
                     break;
                 case PS_CMD_SWITCH:
                     status = run_switch(&res);
@@ -783,7 +811,7 @@ static int run_pline(ps_pline *pline, bool bg, int jid, bool *intr) {
             int *fd = &env.frame->saved_fds[i];
 
             if (*fd != -1)
-                shell_fd_move(*fd, i, FD_MOVE_EXACT);
+                sh_fd_move(*fd, i, FD_MOVE_EXACT);
         }
 
         rv = 0;
@@ -815,10 +843,10 @@ static int run_pline(ps_pline *pline, bool bg, int jid, bool *intr) {
                 xtcsetpgrp(env.tty_fd, getpgrp());
 
             if (!first)
-                shell_fd_move(prev_rfd, STDIN_FILENO, FD_MOVE_EXACT);
+                sh_fd_move(prev_rfd, STDIN_FILENO, FD_MOVE_EXACT);
 
             if (!last) {
-                shell_fd_move(next_pipe[1], STDOUT_FILENO, FD_MOVE_EXACT);
+                sh_fd_move(next_pipe[1], STDOUT_FILENO, FD_MOVE_EXACT);
                 xclose(next_pipe[0]);
             }
 
@@ -849,10 +877,10 @@ static int run_pline(ps_pline *pline, bool bg, int jid, bool *intr) {
                 status = run_for(&res, &cmd->for_st);
                 break;
             case PS_CMD_SUBSH:
-                status = shell_run_ast(&cmd->subsh);
+                status = sh_run_ast(&cmd->subsh);
                 break;
             case PS_CMD_BGROUP:
-                status = shell_run_ast(&cmd->bgroup);
+                status = sh_run_ast(&cmd->bgroup);
                 break;
             case PS_CMD_SWITCH:
                 status = run_switch(&res);
@@ -901,7 +929,7 @@ cleanup:
     return rv;
 }
 
-sh_status shell_wait_pline(int jid, bool return_intr) {
+sh_status sh_wait_pline(int jid, bool return_intr) {
     job_event *jev = nullptr;
     sh_status status = {0};
 
@@ -962,7 +990,7 @@ cleanup:
     return status;
 }
 
-sh_status shell_run_chain(ps_chain *chain) {
+sh_status sh_run_chain(ps_chain *chain) {
     sh_status status = {0};
     bool caller = true;
 
@@ -1033,7 +1061,7 @@ sh_status shell_run_chain(ps_chain *chain) {
                 break;
             }
 
-            status = shell_wait_pline(env.frame->fg_jid, false);
+            status = sh_wait_pline(env.frame->fg_jid, false);
         }
 
         pop_frame();
@@ -1069,7 +1097,7 @@ void try_run_trap(int trap) {
     char *trap_str = xstrdup(sh_traps[trap].trap.cstr);
     size_t trap_len = sh_traps[trap].trap.len;
 
-    shell_run(
+    sh_run(
         trap_str, trap_len,
         (ps_opt){ .print_err = true, .aliases = &env.aliases }
     );
@@ -1090,7 +1118,7 @@ void seashell_exit(int status) {
     if (!env.exiting && sh_traps[TRAP_EXIT].has_trap) {
         env.exiting = true;
 
-        shell_run(
+        sh_run(
             sh_traps[TRAP_EXIT].trap.cstr,
             sh_traps[TRAP_EXIT].trap.len,
             (ps_opt){ .print_err = true, .aliases = &env.aliases }
@@ -1153,7 +1181,7 @@ void on_input_sig(void) {
     run_sig_traps();
 }
 
-sh_status shell_run_ast(const ps_ast *ast) {
+sh_status sh_run_ast(const ps_ast *ast) {
     ASSERT(ast);
 
     sh_status status = {0};
@@ -1162,7 +1190,7 @@ sh_status shell_run_ast(const ps_ast *ast) {
         if (env.breaking || env.continuing || env.returning)
             break;
 
-        status = shell_run_chain(&ast->chains.data[i]);
+        status = sh_run_chain(&ast->chains.data[i]);
         if (status.intr)
             break;
     }
@@ -1170,9 +1198,34 @@ sh_status shell_run_ast(const ps_ast *ast) {
     return status;
 }
 
-sh_status shell_run(const char *src, size_t n, ps_opt popts) {
-    sh_status status = STATUS_SUCCESS;
+static char *on_hdoc_request(const char *delim, size_t n) {
+    linc_string hdoc_prompt = LINC_STRING_INIT;
 
+    env.input = true;
+    input_syntax_hl = false;
+
+    linc_string_appendf(&hdoc_prompt, "%.*s> ", (int)n, delim);
+    char *line = input_get_line(hdoc_prompt.cstr);
+    linc_string_free(&hdoc_prompt);
+
+    input_syntax_hl = true;
+    env.input = false;
+
+    if (!line)
+        return xstrdup("");
+
+    size_t len = strlen(line);
+    if (len > 0 && line[len - 1] == '\n')
+        line[len - 1] = '\0';
+
+    return line;
+}
+
+sh_status sh_run(const char *src, size_t n, ps_opt popts) {
+    if (env.interactive && !env.frame->sourcing)
+        popts.hdoc_cb = on_hdoc_request;
+
+    sh_status status = STATUS_SUCCESS;
     ps_parse p = ps_create(src, n, popts);
     ps_ast *ast = nullptr;
     int ps_rv;
@@ -1183,7 +1236,7 @@ sh_status shell_run(const char *src, size_t n, ps_opt popts) {
             break;
         }
 
-        status = shell_run_ast(ast);
+        status = sh_run_ast(ast);
         ast_release(ast);
 
         if (status.intr)
@@ -1193,7 +1246,7 @@ sh_status shell_run(const char *src, size_t n, ps_opt popts) {
     return status;
 }
 
-sh_status shell_run_file(const char *path, ps_opt popts, bool silent) {
+sh_status sh_run_file(const char *path, ps_opt popts, bool silent) {
     ASSERT(path);
 
     linc_string file_content = LINC_STRING_INIT;
@@ -1215,17 +1268,17 @@ sh_status shell_run_file(const char *path, ps_opt popts, bool silent) {
 
     popts.file = path;
 
-    sh_status out = shell_run(file_content.cstr, file_content.len, popts);
+    sh_status out = sh_run(file_content.cstr, file_content.len, popts);
     linc_string_free(&file_content);
 
     return out;
 }
 
-sh_status shell_run_capture(ps_ast *ast, int *rfd) {
+sh_status sh_run_capture(ps_ast *ast, int *rfd) {
     int pipe_fd[2];
     xpipe(pipe_fd);
 
-    pipe_fd[0] = shell_fd_move(pipe_fd[0], STATE_FD_PRIVATE_BASE, 0);
+    pipe_fd[0] = sh_fd_move(pipe_fd[0], STATE_FD_PRIVATE_BASE, 0);
     pid_t cpid = xfork();
 
     if (cpid == 0) {
@@ -1233,10 +1286,10 @@ sh_status shell_run_capture(ps_ast *ast, int *rfd) {
         ignore_job_ctrl_signals();
         env.job_ctrl = false;
 
-        shell_fd_move(pipe_fd[1], STDOUT_FILENO, FD_MOVE_EXACT);
+        sh_fd_move(pipe_fd[1], STDOUT_FILENO, FD_MOVE_EXACT);
         xclose(pipe_fd[0]);
 
-        _exit(shell_run_ast(ast).val);
+        _exit(sh_run_ast(ast).val);
     }
 
     *rfd = pipe_fd[0];
@@ -1245,19 +1298,13 @@ sh_status shell_run_capture(ps_ast *ast, int *rfd) {
     return STATUS_SUCCESS;
 }
 
-sh_status shell_capture_internal(ps_ast *ast, int *rfd) {
-    char template[] = "/tmp/sea-capture-XXXXXX";
+sh_status sh_capture_internal(ps_ast *ast, int *rfd) {
+    int tempfd = sh_unlinked_tmp();
 
-    int tempfd = mkstemp(template);
-    if (tempfd == -1)
-        err_exit("mkstemp");
+    int saved_tempfd = sh_fd_dup(tempfd, true);
+    int saved_out = sh_fd_dup(STDOUT_FILENO, true);
 
-    xunlink(template);
-
-    int saved_tempfd = shell_fd_dup(tempfd, true);
-    int saved_out = shell_fd_dup(STDOUT_FILENO, true);
-
-    shell_fd_move(tempfd, STDOUT_FILENO, FD_MOVE_EXACT);
+    sh_fd_move(tempfd, STDOUT_FILENO, FD_MOVE_EXACT);
 
     int job_ctrl = env.job_ctrl;
     env.job_ctrl = false;
@@ -1266,7 +1313,7 @@ sh_status shell_capture_internal(ps_ast *ast, int *rfd) {
     sig_handler *ttin = sig_set_handler(SIGTTIN, SIG_IGN);
     sig_handler *tstp = sig_set_handler(SIGTSTP, SIG_IGN);
 
-    sh_status status = shell_run_ast(ast);
+    sh_status status = sh_run_ast(ast);
 
     sig_set_handler(SIGTTOU, ttou);
     sig_set_handler(SIGTTIN, ttin);
@@ -1274,7 +1321,7 @@ sh_status shell_capture_internal(ps_ast *ast, int *rfd) {
 
     env.job_ctrl = job_ctrl;
 
-    shell_fd_move(saved_out, STDOUT_FILENO, FD_MOVE_EXACT);
+    sh_fd_move(saved_out, STDOUT_FILENO, FD_MOVE_EXACT);
 
     if (lseek(saved_tempfd, 0, SEEK_SET) == (off_t)-1)
         err_exit("lseek");

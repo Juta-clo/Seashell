@@ -119,7 +119,7 @@ TEST(variable, variable_with_space_expands) {
     );
 }
 
-TEST(variable, variable_with_quoted_and_unquoted_segments) {
+TEST(variable, variable_with_quoted_and_unquoted_parts) {
     vt_send_str("set FOO hello\" beautiful\"' world!'\n");
     assert_term_clear(1, PROMPT_LEN,
         PROMPT "set FOO hello\" beautiful\"' world!'",
@@ -263,7 +263,7 @@ TEST_GROUP_RUNNER(variable) {
     RUN_TEST_CASE(variable, escaped_variable_does_not_expand);
     RUN_TEST_CASE(variable, set_builtin_fails_on_bad_key);
     RUN_TEST_CASE(variable, variable_with_space_expands);
-    RUN_TEST_CASE(variable, variable_with_quoted_and_unquoted_segments);
+    RUN_TEST_CASE(variable, variable_with_quoted_and_unquoted_parts);
     RUN_TEST_CASE(variable, variable_then_escaped_variable);
     RUN_TEST_CASE(variable, tilde_expansion);
     RUN_TEST_CASE(variable, escaped_tilde);

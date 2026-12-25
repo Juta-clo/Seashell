@@ -74,6 +74,7 @@ typedef struct {
 } input_editor;
 
 static Printty *pt = nullptr;
+bool input_syntax_hl = true;
 
 static void default_sig_cb(void) {
     _exit(EXIT_FAILURE);
@@ -82,19 +83,6 @@ static void default_sig_cb(void) {
 void (*input_sig_cb)(void) = default_sig_cb;
 
 input_editor input = {0};
-
-static void log_cells(da_cell cells) {
-    return;
-
-    LOG_INFO("collected %zu cells {", cells.size);
-
-    for (size_t i = 0; i < cells.size; ++i) {
-        input_cell cell = cells.data[i];
-        LOG_INFO("    cell(n=%d) = %s", cell.n, cell.data);
-    }
-
-    LOG_INFO("}");
-}
 
 static int line_len(void) {
     int rv = (int)(linc_hda_size(input.line) - 1) - input.start_i;
@@ -348,7 +336,6 @@ input_buf input_get_cells(const char *line, int start_i) {
         }
     }
 
-    log_cells(ibuf.cells);
     return ibuf;
 }
 
@@ -478,7 +465,9 @@ static void input_update(bool add_shadow) {
     int crow, ccol;
     int rows = input.rows;
     input_buf ibuf = input_get_cells(input.line, input.start_i);
-    input_highlight(&ibuf, lstart(), line_len());
+
+    if (input_syntax_hl)
+        input_highlight(&ibuf, lstart(), line_len());
 
     if (add_shadow) {
         char *shadow = history_get_shadow();
@@ -669,7 +658,7 @@ static void enter_mode_insert() {
 }
 
 void history_save(const char *file) {
-    char *hfile = shell_make_sea_file(file);
+    char *hfile = sh_make_sea_file(file);
     int fd = open(hfile, O_CREAT | O_WRONLY | O_TRUNC, 0600);
     free(hfile);
 
@@ -1066,6 +1055,7 @@ char *input_get_line(const char *prompt) {
     if (printty_stop(pt) != PRINTTY_OK)
         return nullptr;
 
+    linc_hds_append(input.line, "\n");
     char *out = xstrdup(lstart());
 
     linc_hda_free(input.line);

@@ -101,12 +101,12 @@ struct sh_proc {
     char *cmd;
 };
 
-int shell_fd_dup(int fd, bool cloexec);
-int shell_fd_move(int fd1, int fd2, uint64_t flags);
-int shell_open_sea_file(const char *file, int flags, mode_t mode);
-char *shell_make_sea_file(const char *file);
-void shell_get_prompt(linc_string *prompt);
-void shell_config_init(void);
+int sh_fd_dup(int fd, bool cloexec);
+int sh_fd_move(int fd1, int fd2, uint64_t flags);
+int sh_open_sea_file(const char *file, int flags, mode_t mode);
+char *sh_make_sea_file(const char *file);
+void sh_get_prompt(linc_string *prompt);
+void sh_config_init(void);
 
 void run_sig_traps(void);
 void process_signals(void);
@@ -120,13 +120,13 @@ void set_param_list(da_charp *params);
 void unset_param_list(da_charp *params);
 da_charp create_param_list(int argc, char **argv);
 void destroy_param_list(da_charp *params);
-sh_status shell_wait_pline(int jid, bool return_intr);
 
-sh_status shell_run_chain(ps_chain *chain);
-sh_status shell_run_ast(const ps_ast *ast);
-sh_status shell_run(const char *cmd, size_t n, ps_opt popts);
-sh_status shell_run_file(const char *path, ps_opt popts, bool silent);
-sh_status shell_capture_internal(ps_ast *ast, int *rfd);
-sh_status shell_run_capture(ps_ast *ast, int *rfd);
+sh_status sh_wait_pline(int jid, bool return_intr);
+sh_status sh_run_chain(ps_chain *chain);
+sh_status sh_run_ast(const ps_ast *ast);
+sh_status sh_run(const char *cmd, size_t n, ps_opt popts);
+sh_status sh_run_file(const char *path, ps_opt popts, bool silent);
+sh_status sh_capture_internal(ps_ast *ast, int *rfd);
+sh_status sh_run_capture(ps_ast *ast, int *rfd);
 
 #endif

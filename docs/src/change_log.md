@@ -8,18 +8,30 @@ eventaully.
 
 ### Scratch
 
-- AST VISITOR CUSTOMERS: Completion, Highlighting, debug dump, string creation
+- Reuse parse_word function, with lexer mode that recognizes variables, escapes
+  and command substitutions, but don't treat word parsing as fatal in the
+  context of hdoc body parsing. This lets you build the hdoc, but then at
+  expansion, the expander can see that a cmdsub atom is an error token, and
+  then take the appropriate action. That lets the parse routine be the same
+  regardless.
+- Make dedicated hdoc line parser?
+- HDOC, unquoted delimiter, expand variables
+- alias expansion in hdoc word body parsing?
 
+- Sigint or other signal while in pending hdoc
+- tok_advance_from_to(from, to) ?
+- Make the lexer/parser life times not suck. Maybe just let ps_parse allocate
+
+- AST VISITOR CUSTOMERS: Completion, Highlighting, debug dump, string creation
 - Use the `ast_visitor()` function for ast string construction and debug dump
 
-- Change ps_segment() to ps_part() now that its free
-- add_highlight() definitely needs to not expect the inclusive end...
 - Add length info to text and variable atoms
 - Add span information to atoms
+
 - Track delim nesting depth during error recovery
 - Figure out who needs allo, ps_chains or ps_ast
-- Move newline counting onto the lexer cursor
 
+- Functions should not allow keyword name setting
 - Should probably call job_hangup() in the term_sig path in process_signals
 - Make test harness script mode by default?
 - Use non private range fd, instead of just 0,1,2 for main shell redirects?

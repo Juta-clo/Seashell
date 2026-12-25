@@ -23,7 +23,7 @@
 
 typedef struct {
     int fg_jid;
-    int saved_fds[3];
+    int saved_fds[5];
     bool sourcing;
 } sh_frame;
 

@@ -7,6 +7,8 @@
 typedef void (*input_cb)(void);
 extern void (*input_sig_cb)(void);
 
+extern bool input_syntax_hl;
+
 typedef struct {
     char *data;
     int i;

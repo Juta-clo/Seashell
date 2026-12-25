@@ -37,9 +37,9 @@ static void split_words(const char *data, size_t n, da_charp *result) {
     LOG_INFO("split '%s' into %zu parts", data, result->size);
 }
 
-static void expand_seg_input(ps_segment *seg, linc_string *out) {
-    for (size_t i = 0; i < seg->atoms.size; ++i) {
-        ps_atom *atom = &seg->atoms.data[i];
+static void expand_part_input(ps_part *part, linc_string *out) {
+    for (size_t i = 0; i < part->atoms.size; ++i) {
+        ps_atom *atom = &part->atoms.data[i];
 
         switch (atom->type) {
         case PS_ATOM_TEXT:
@@ -63,24 +63,24 @@ static void expand_seg_input(ps_segment *seg, linc_string *out) {
 char *expand_word_input(ps_word *word) {
     ASSERT(word);
 
-    linc_allo allo = word->segments.allo;
+    linc_allo allo = word->parts.allo;
     linc_string arg = { .cstr = "", .allo = allo };
 
     /* initial variable expansion and concatenation */
 
-    for (size_t i = 0; i < word->segments.size; ++i) {
-        linc_string exp_seg = LINC_STRING_INIT;
-        ps_segment *seg = &word->segments.data[i];
+    for (size_t i = 0; i < word->parts.size; ++i) {
+        linc_string exp_part = LINC_STRING_INIT;
+        ps_part *part = &word->parts.data[i];
 
-        if (seg->quote == PS_Q_SINGLE) {
-            if (seg->atoms.size == 1)
-                linc_string_append(&arg, seg->atoms.data[0].text);
+        if (part->quote == PS_Q_SINGLE) {
+            if (part->atoms.size == 1)
+                linc_string_append(&arg, part->atoms.data[0].text);
         } else {
-            expand_seg_input(seg, &exp_seg);
-            linc_string_append(&arg, exp_seg.cstr);
+            expand_part_input(part, &exp_part);
+            linc_string_append(&arg, exp_part.cstr);
         }
 
-        linc_string_free(&exp_seg);
+        linc_string_free(&exp_part);
     }
 
     return strdup_alloc(arg.cstr, &allo);
@@ -133,20 +133,20 @@ static void add_part(da_word_part *parts, const char *new, size_t n,
     }
 }
 
-static int expand_seg(ps_segment *seg, da_word_part *parts, ex_res *res) {
+static int expand_part(ps_part *part, da_word_part *parts, ex_res *res) {
     linc_string data = LINC_STRING_INIT;
     int rfd;
 
     if (parts->size == 0)
-        add_part(parts, "", 0, false, (seg->quote == PS_Q_NONE));
+        add_part(parts, "", 0, false, (part->quote == PS_Q_NONE));
 
-    for (size_t i = 0; i < seg->atoms.size; ++i) {
-        ps_atom *atom = &seg->atoms.data[i];
+    for (size_t i = 0; i < part->atoms.size; ++i) {
+        ps_atom *atom = &part->atoms.data[i];
 
         switch (atom->type) {
         case PS_ATOM_TEXT:
             add_part(parts, atom->text, strlen(atom->text), true,
-                    (seg->quote == PS_Q_NONE));
+                    (part->quote == PS_Q_NONE));
             break;
         case PS_ATOM_ESCAPE:
             add_part(parts, atom->esc, strlen(atom->esc), true, false);
@@ -155,10 +155,10 @@ static int expand_seg(ps_segment *seg, da_word_part *parts, ex_res *res) {
             sh_var *var = var_lookup(&env.vars, atom->var.name);
             if (var)
                 add_part(parts, var->value, strlen(var->value), true,
-                        (seg->quote == PS_Q_NONE));
+                        (part->quote == PS_Q_NONE));
             break;
         case PS_ATOM_CMDSUB:
-            if (shell_capture_internal(&atom->cmdsub, &rfd).intr) {
+            if (sh_capture_internal(&atom->cmdsub, &rfd).intr) {
                 res->interrupted = true;
                 return -1;
             }
@@ -166,7 +166,7 @@ static int expand_seg(ps_segment *seg, da_word_part *parts, ex_res *res) {
             read_to_eof(rfd, &data);
             trim_newlines(&data);
 
-            if (seg->quote == PS_Q_NONE) {
+            if (part->quote == PS_Q_NONE) {
                 da_charp split_res = {0};
 
                 split_words(data.cstr, data.len, &split_res);
@@ -177,14 +177,14 @@ static int expand_seg(ps_segment *seg, da_word_part *parts, ex_res *res) {
                         split_res.data[i],
                         strlen(split_res.data[i]),
                         (i == 0) ? true : false,
-                        (seg->quote == PS_Q_NONE)
+                        (part->quote == PS_Q_NONE)
                     );
                 }
 
                 argv_free_free(&split_res);
             } else {
                 add_part(parts, data.cstr, data.len, true,
-                        (seg->quote == PS_Q_NONE));
+                        (part->quote == PS_Q_NONE));
             }
 
             linc_string_free(&data);
@@ -192,12 +192,12 @@ static int expand_seg(ps_segment *seg, da_word_part *parts, ex_res *res) {
 
             break;
         case PS_ATOM_PROCSUB:
-            shell_run_capture(&atom->procsub, &rfd);
+            sh_run_capture(&atom->procsub, &rfd);
 
             linc_string path = LINC_STRING_INIT;
             linc_string_appendf(&path, "/dev/fd/%d", rfd);
             add_part(parts, path.cstr, path.len, true,
-                    (seg->quote == PS_Q_NONE));
+                    (part->quote == PS_Q_NONE));
             linc_string_free(&path);
 
             *linc_array_push(&res->proc_sub_fds) = rfd;
@@ -226,20 +226,20 @@ static int get_word_parts(ps_word *word, da_word_part *parts, ex_res *res) {
 
     /* initial variable expansion and concatenation */
 
-    for (size_t i = 0; i < word->segments.size; ++i) {
-        ps_segment *seg = &word->segments.data[i];
+    for (size_t i = 0; i < word->parts.size; ++i) {
+        ps_part *part = &word->parts.data[i];
 
-        if (seg->quote == PS_Q_SINGLE) {
-            if (seg->atoms.size == 1)
-                add_part(parts, seg->atoms.data[0].text,
-                        strlen(seg->atoms.data[0].text), true, false);
+        if (part->quote == PS_Q_SINGLE) {
+            if (part->atoms.size == 1)
+                add_part(parts, part->atoms.data[0].text,
+                        strlen(part->atoms.data[0].text), true, false);
             else
                 add_part(parts, "", 0, true, false);
-        } else if (seg->quote == PS_Q_DOUBLE) {
-            if (expand_seg(seg, parts, res) == -1)
+        } else if (part->quote == PS_Q_DOUBLE) {
+            if (expand_part(part, parts, res) == -1)
                 goto fail;
-        } else if (seg->quote == PS_Q_NONE) {
-            if (expand_seg(seg, parts, res) == -1)
+        } else if (part->quote == PS_Q_NONE) {
+            if (expand_part(part, parts, res) == -1)
                 goto fail;
         }
     }
@@ -259,8 +259,8 @@ int expand_word(ps_word *word, da_charp *args, ex_res *res) {
     if (get_word_parts(word, &parts, res) == -1)
         return -1;
 
-    if (word->segments.size == 1 &&
-        word->segments.data[0].quote == PS_Q_NONE &&
+    if (word->parts.size == 1 &&
+        word->parts.data[0].quote == PS_Q_NONE &&
         parts.size == 1 && STREQ(parts.data[0].pattern, ""))
     {
         free_word_parts(&parts);
@@ -294,11 +294,14 @@ int expand_target(ps_word *word, ex_redir *redir, ex_res *res) {
     da_word_part parts = {0};
     da_charp hits = {0};
 
+    if (redir->is_hdoc)
+        return 0;
+
     if (get_word_parts(word, &parts, res) == -1)
         return -1;
 
-    if (word->segments.size == 1 &&
-        word->segments.data[0].quote == PS_Q_NONE &&
+    if (word->parts.size == 1 &&
+        word->parts.data[0].quote == PS_Q_NONE &&
         parts.size == 1 && STREQ(parts.data[0].pattern, ""))
     {
         err_msg("ambiguous redirect");
@@ -344,7 +347,7 @@ int expand_cmd(ps_cmd *cmd, ex_res *res) {
         *linc_array_push(&res->argv) = nullptr;
         res->argc = res->argv.size - 1;
     } else if (cmd->kind == PS_CMD_FOR) {
-        ps_atom *index_atom = &cmd->for_st.ind.segments.data[0].atoms.data[0];
+        ps_atom *index_atom = &cmd->for_st.ind.parts.data[0].atoms.data[0];
         res->ind = xstrdup(index_atom->text);
 
         for (size_t i = 0; i < cmd->for_st.vals.size; ++i)
@@ -391,7 +394,11 @@ int expand_cmd(ps_cmd *cmd, ex_res *res) {
             .fd_dup  = spec->fd_dup,
             .no_clob = spec->no_clob,
             .in_out  = spec->in_out,
+            .is_hdoc = spec->is_hdoc,
         };
+
+        if (spec->is_hdoc)
+            redir->hdoc = spec->hdoc->body;
 
         if (expand_target(&spec->target, redir, res) == -1)
             goto fail;

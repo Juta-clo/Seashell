@@ -1,0 +1,55 @@
+# We don't strip quotes on hdoc delims
+set foo bar
+cat <<'EOF'$( a )
+a$foo
+\
+'
+'EOF'$( a )
+
+{
+    cat
+    cat <&2
+} <<EOF1 2<<EOF2
+first
+second
+EOF1
+third
+fourth
+EOF2
+
+cat <<EOF; echo good
+this | is $( hdoc ) text
+\
+'
+
+ anything works
+ EOF
+EOF 1
+EO\
+F
+EOF
+echo all done
+
+cat <<EOF|
+hdoc data!
+EOF
+cat
+
+cat <<EOF1 <<EOF2 <<EOF3
+hello
+EOF1
+beautiful
+EOF2
+world
+EOF3
+
+sleep 100 <<EOF &
+bee
+boo
+EOF
+jobs
+
+# End of file should delimit HDOC
+
+cat <<EOF1
+final test!

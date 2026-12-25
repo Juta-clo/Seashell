@@ -199,7 +199,12 @@ static bool scan_advance(lx_lex *l, size_t n) {
     if (AT_EOF(l))
         return false;
 
-    l->cur_ch += n;
+    for (size_t i = 0; i < n; ++i) {
+        if (*l->cur_ch == '\n')
+            ++l->line_n;
+
+        ++l->cur_ch;
+    }
 
     return !AT_EOF(l);
 }
@@ -251,8 +256,8 @@ int lx_peek_char(lx_lex *l) {
     return (unsigned char)l->cur_ch[1];
 }
 
-void lx_set_mode(lx_lex *l, lx_mode quote) {
-    l->mode = quote;
+void lx_set_mode(lx_lex *l, lx_mode mode) {
+    l->mode = mode;
 }
 
 lx_tok lx_next(lx_lex *l) {

@@ -7,9 +7,12 @@
 #include "lexer.h"
 #include "map.h"
 
+#define PS_ERROR -1
 #define PS_OK    0
 #define PS_NONE  1
-#define PS_ERROR -1
+
+LINC_ARRAY_TYPE(da_redirp, ps_redir *);
+typedef char *(ps_hdoc_cb)(const char *delim, size_t delim_n);
 
 typedef struct {
     bool print_err;
@@ -18,15 +21,15 @@ typedef struct {
     bool interactive;
     const char *file;
     map_t *aliases;
+    ps_hdoc_cb *hdoc_cb;
 } ps_opt;
 
 typedef struct {
     ps_opt opts;
-    int line_n;
     lx_tok tok;
     lx_tok last_tok;
-    bool need_tok;
     bool in_nested_src;
+    da_hdocp pend_hdocs;
     ps_ast *ast;
     lx_lex l;
 } ps_parse;

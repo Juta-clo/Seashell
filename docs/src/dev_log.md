@@ -7,6 +7,28 @@ about the accuracy or up to date-ness of the information.
 
 ---
 
+## 2026-12-25
+
+We've had our first nice showcase of the lexer modes being useful. For HDOC
+lexing all I had to do was define a mode that only recognzied newlines. So when
+I need to read an HDOC I simply switch to it and parse like normal. Bascially
+reading LX_TOK_NL then LX_TOK_TEXT then repeat.
+
+The lexer modes feels like they let you define an invariant on the type of
+tokens that should be possible to return, and sometimes even beyond that, what
+order those tokens will be in. That seems like a good responsibility for the
+lexer.
+
+I decided to do a callback system for HDOC parsing becuase it seems like it
+might be a one off kind of feature that requires this back and fourth between
+exectuion, input, and parsing. Most stuff will be linear in terms of the parser
+being involved.
+
+The callback system is simple and lets the parser not have to maintain state
+between parses of the *same* ast, rather then just the same source.
+
+---
+
 ## 2026-12-24
 
 I think what we are going to need is an abstraction over parsing delimited

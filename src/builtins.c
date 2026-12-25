@@ -358,7 +358,7 @@ static sh_status run_source_builtin(int argc, char **argv, shell_env *env) {
 
     env->frame->sourcing = true;
 
-    sh_status status = shell_run_file(argv[1], (ps_opt){
+    sh_status status = sh_run_file(argv[1], (ps_opt){
         .print_err = true, .aliases = &env->aliases,
         .parse_all = true, .file = argv[1],
     }, false);
@@ -443,7 +443,7 @@ static sh_status run_wait_builtin(int argc, char **argv, shell_env *_) {
     if (job->stat == JOB_STOP)
         use_err("Job is stopped.");
 
-    sh_status status = shell_wait_pline(job->jid, true);
+    sh_status status = sh_wait_pline(job->jid, true);
     if (status.intr)
         printf("\n");
 
@@ -783,8 +783,8 @@ static sh_status run_history_builtin(int argc, char **argv, shell_env *_) {
 
         for (size_t i = 0; i < linc_hda_size(hist); ++i) {
             input_buf ibuf = input_get_cells(hist[i], 0);
-            // if (!opts[NOHL].found)
-                // input_highlight(&ibuf, hist[i], strlen(hist[i]));
+            if (!opts[NOHL].found)
+                input_highlight(&ibuf, hist[i], strlen(hist[i]));
 
             for (size_t y = 0; y < ibuf.cells.size; ++y)
                 input_draw_cell(&ibuf.cells.data[y], nullptr, true);
@@ -984,12 +984,42 @@ static sh_status run_eval_builtin(int argc, char **argv, shell_env *_) {
 
     env.frame->sourcing = true;
 
-    sh_status status = shell_run(argv[1], strlen(argv[1]), (ps_opt){
+    sh_status status = sh_run(argv[1], strlen(argv[1]), (ps_opt){
         .aliases = &env.aliases, .print_err = true,
         .interactive = true, .parse_all = true,
     });
 
     return status;
+}
+
+static sh_status run_args_builtin(int argc, char **argv, shell_env *_) {
+    enum { READ_STDIN, OPT_MAX };
+
+    linc_args opts[] = {
+        [READ_STDIN] = OPTION(read, 'r', ARG_NONE),
+        [OPT_MAX]   = {0}
+    };
+
+    if (linc_args_parse(argc, argv, opts, 0) == -1)
+        return STATUS_FAIL;
+
+    for (int i = optind; i < argc; ++i)
+        printf("arg: %s\n", argv[i]);
+
+    printf("argc: %d\n", argc);
+
+    int n;
+    char buf[4096];
+
+    if (opts[READ_STDIN].found) {
+        if ((n = read(STDIN_FILENO, buf, 4096)) > 0) {
+            printf("STDIN: %.*s", n, buf);
+        } else {
+            printf("STDIN: Nothing!\n");
+        }
+    }
+
+    return STATUS_SUCCESS;
 }
 
 static sh_builtin builtins[BUILTIN_COUNT] = {

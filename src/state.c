@@ -90,7 +90,7 @@ static void log_init(void) {
 
     if (sh_opts[OPT_LOG_FD].found) {
         int logfd = sh_opts[OPT_LOG_FD].val_int;
-        env.log_fd = shell_fd_move(logfd, STATE_FD_LOG,
+        env.log_fd = sh_fd_move(logfd, STATE_FD_LOG,
                 FD_MOVE_CLOEXEC | FD_MOVE_EXACT);
     } else if (sh_opts[OPT_LOG_FILE].found) {
         int logfd = open(sh_opts[OPT_LOG_FILE].val_str, LOG_FILE_OPTS, 0666);
@@ -99,7 +99,7 @@ static void log_init(void) {
             exit(EXIT_FAILURE);
         }
 
-        env.log_fd = shell_fd_move(logfd, STATE_FD_LOG,
+        env.log_fd = sh_fd_move(logfd, STATE_FD_LOG,
                 FD_MOVE_CLOEXEC | FD_MOVE_EXACT);
     }
 
@@ -132,7 +132,7 @@ static void var_init(void) {
 sh_frame *push_frame(void) {
     env.frame = linc_array_push(&env.frames);
     *env.frame = (sh_frame){
-        .saved_fds = { -1, -1, -1 }
+        .saved_fds = { -1, -1, -1, -1, -1 }
     };
 
     if (env.frames.size > 1) {
@@ -170,13 +170,13 @@ void env_init(int argc, char *const *argv) {
 
     if (env.job_ctrl) {
         env.tty_fd = xopen("/dev/tty", O_RDWR | O_CLOEXEC);
-        env.tty_fd = shell_fd_move(env.tty_fd, STATE_FD_TTY,
+        env.tty_fd = sh_fd_move(env.tty_fd, STATE_FD_TTY,
                 FD_MOVE_CLOEXEC | FD_MOVE_EXACT);
 
         linc_string data = {0};
 
         if (!sh_opts[OPT_CLEAN].found) {
-            int fd = shell_open_sea_file(".sea_history", O_RDONLY, 0);
+            int fd = sh_open_sea_file(".sea_history", O_RDONLY, 0);
             if (fd != -1) {
                 read_to_eof(fd, &data);
                 xclose(fd);
@@ -190,7 +190,7 @@ void env_init(int argc, char *const *argv) {
     }
 
     if (!sh_opts[OPT_CLEAN].found)
-        shell_config_init();
+        sh_config_init();
 
     LOG_INFO("seashell PID(%d)", getpid());
 }

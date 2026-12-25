@@ -1,0 +1,22 @@
+a$foo
+\
+'
+first
+second
+third
+fourth
+this | is $( hdoc ) text
+\
+'
+
+ anything works
+ EOF
+EOF 1
+EO\
+F
+good
+all done
+hdoc data!
+world
+[1] running          sleep 100 << ...EOF
+final test!

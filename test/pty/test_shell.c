@@ -1195,8 +1195,9 @@ TEST(shell, main_shell_redirections_preserve_previous_fd_state) {
 
 TEST(shell, main_shell_redirections_above_two_are_rejected) {
     vt_send_str("cd . 10>/tmp/file\n");
-    assert_term_clear(1, PROMPT_LEN,
+    assert_term_clear(2, PROMPT_LEN,
         PROMPT "cd . 10>/tmp/file",
+        "sea: invalid main shell redirect fd number",
         PROMPT
     );
 
@@ -2576,20 +2577,19 @@ TEST(shell, interrupting_after_partial_ast_parsing) {
     );
 }
 
-TEST(shell, aliases_can_expand_on_same_line) {
+TEST(shell, aliases_can_not_expand_on_same_line) {
     vt_send_str("alias p 'echo foo'; p\n");
     assert_term_clear(2, PROMPT_LEN,
         PROMPT "alias p 'echo foo'; p",
-        "foo",
+        "sea: command not found: p",
         PROMPT
     );
 }
 
-TEST(shell, command_before_parse_error_executes) {
+TEST(shell, command_before_parse_error_does_not_execute) {
     vt_send_str("echo foo; if\n");
-    assert_term_clear(3, PROMPT_LEN,
+    assert_term_clear(2, PROMPT_LEN,
         PROMPT "echo foo; if",
-        "foo",
         "sea: parse error near 'eof'",
         PROMPT
     );
@@ -2683,19 +2683,6 @@ TEST(shell, invalid_trailing_tokens) {
     );
 }
 
-TEST(shell, alias_expansion_in_malformed_command) {
-    char *str = PROMPT
-        "alias p 'if;echo BAD;echo BAD;'; { echo OK; p }";
-
-    vt_send_str(&str[2]);
-    vt_send_str("\n");
-    assert_term_clear(2, PROMPT_LEN,
-        str,
-        "sea: parse error near ';'",
-        PROMPT
-    );
-}
-
 TEST(shell, nested_commands_with_missing_separators) {
     char *str = PROMPT
         "{ echo A (echo B) }";
@@ -2730,6 +2717,21 @@ TEST(shell, last_letter_in_double_quotes_is_escaped) {
     vt_send_str("\n");
     assert_term_clear(2, PROMPT_LEN,
         str,
+        "foo",
+        PROMPT
+    );
+}
+
+TEST(shell, hdoc_in_interactive_source_does_not_request_lines) {
+    vt_send_str("printf 'cat <<EOF1\\nfoo\\nEOF1\\n' >/tmp/shtest\n");
+    assert_term_clear(1, PROMPT_LEN,
+        PROMPT "printf 'cat <<EOF1\\nfoo\\nEOF1\\n' >/tmp/shtest",
+        PROMPT
+    );
+
+    vt_send_str("source /tmp/shtest\n");
+    assert_term_clear(2, PROMPT_LEN,
+        PROMPT "source /tmp/shtest",
         "foo",
         PROMPT
     );
@@ -2898,8 +2900,8 @@ TEST_GROUP_RUNNER(shell) {
     RUN_TEST_CASE(shell, pass_custom_name_to_exec_then_fail);
     RUN_TEST_CASE(shell, nested_source_builtins);
     RUN_TEST_CASE(shell, interrupting_after_partial_ast_parsing);
-    RUN_TEST_CASE(shell, aliases_can_expand_on_same_line);
-    RUN_TEST_CASE(shell, command_before_parse_error_executes);
+    RUN_TEST_CASE(shell, aliases_can_not_expand_on_same_line);
+    RUN_TEST_CASE(shell, command_before_parse_error_does_not_execute);
     RUN_TEST_CASE(shell, syntax_error_in_cmdsub_cancels_ast);
     RUN_TEST_CASE(shell, syntax_error_in_procsub_cancels_ast);
     RUN_TEST_CASE(shell, interrupt_prompt_function);
@@ -2907,8 +2909,8 @@ TEST_GROUP_RUNNER(shell) {
     RUN_TEST_CASE(shell, bad_tokens_after_semicolon);
     RUN_TEST_CASE(shell, semi_colon_after_condition);
     RUN_TEST_CASE(shell, invalid_trailing_tokens);
-    RUN_TEST_CASE(shell, alias_expansion_in_malformed_command);
     RUN_TEST_CASE(shell, nested_commands_with_missing_separators);
     RUN_TEST_CASE(shell, contiguous_semi_colons_are_rejected);
     RUN_TEST_CASE(shell, last_letter_in_double_quotes_is_escaped);
+    RUN_TEST_CASE(shell, hdoc_in_interactive_source_does_not_request_lines);
 }

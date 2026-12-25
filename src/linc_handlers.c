@@ -19,7 +19,8 @@ void shell_fatal_handler(const linc_fatal_ctx *ctx, void *_) {
             snprintf(
                 err_buf + n,
                 BUFSIZ - n,
-                ": %s",
+                ":%d: %s",
+                ctx->site.line,
                 strerror(ctx->saved_errno)
             );
         }
