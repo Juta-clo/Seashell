@@ -23,28 +23,79 @@ static int tok_expect(lx_kind kind, ps_parse *p);
 
 static void err_tok(ps_parse *p) {
     if (p->opts.print_err) {
-        linc_string err_msg = LINC_STRING_INIT;
+        linc_string msg = LINC_STRING_INIT;
 
         if (!p->opts.interactive && p->opts.file) {
-            linc_string_appendf(&err_msg, "%s:%zu ",
+            linc_string_appendf(&msg, "%s:%zu ",
                     p->opts.file, CUR_LEX(p)->line_n + 1);
         } else {
-            linc_string_appendf(&err_msg, "sea: ");
+            linc_string_appendf(&msg, "sea: ");
         }
 
-        linc_string_append(&err_msg, "parse error near ");
+        linc_string_append(&msg, "parse error near ");
 
         if (p->tok.kind == LX_TOK_EOF) {
-            linc_string_append(&err_msg, "'eof'");
+            linc_string_append(&msg, "'eof'");
         } else if (p->tok.kind == LX_TOK_NL) {
-            linc_string_append(&err_msg, "'\\n'");
+            linc_string_append(&msg, "'\\n'");
         } else {
-            linc_string_appendf(&err_msg, "'%.*s'",
+            linc_string_appendf(&msg, "'%.*s'",
                 (int)SPANLEN(&p->tok), p->tok.start);
         }
 
-        fprintf(stderr, "%s\n", err_msg.cstr);
-        linc_string_free(&err_msg);
+        fprintf(stderr, "%s\n", msg.cstr);
+        linc_string_free(&msg);
+
+        if (p->opts.err_cb) {
+            int lines = CUR_LEX(p)->line_n + 1;
+            lx_lex l = lx_create(CUR_LEX(p)->src, CUR_LEX(p)->src_n);
+            lx_tok tp = {0};
+
+            lx_set_mode(&l, LX_M_LINES);
+
+            while (lines != 0) {
+                lx_tok t = lx_next(&l);
+
+                if (t.kind == LX_TOK_EOF)
+                    break;
+
+                if (t.kind == LX_TOK_NL)
+                    --lines;
+
+                if (t.start <= p->tok.start && t.end >= p->tok.end) {
+                    if (t.kind == LX_TOK_NL && tp.kind == LX_TOK_TEXT)
+                        t = tp;
+
+                    linc_string_appendf(&msg, "%.*s", (int)t.n, t.start);
+
+                    size_t msg_n = msg.len;
+
+                    if (t.kind != LX_TOK_NL)
+                        linc_string_append(&msg, "\n");
+
+                    linc_string_appendf(&msg, "%*s",
+                        (int)MIN((size_t)(p->tok.start - t.start), t.n), "");
+
+                    int marker_n = MAX((int)p->tok.n, 1);
+
+                    for (int i = 0; i < marker_n; ++i) {
+                        if (i == 0 || i == marker_n - 1) {
+                            linc_string_appendf(&msg, "^");
+                        } else {
+                            linc_string_appendf(&msg, "~");
+                        }
+                    }
+
+                    p->opts.err_cb(msg.cstr, msg_n);
+
+                    break;
+                }
+
+                tp = t;
+            }
+        }
+
+        linc_string_free(&msg);
     }
 
     ARRLAST(&p->ast->toks)->err_tok = true;
@@ -66,7 +117,7 @@ static void read_hdoc_script(ps_parse *p) {
     linc_string out = LINC_STRING_INIT;
 
     out.allo = p->ast->allo;
-    lx_set_mode(CUR_LEX(p), LX_M_HDOC);
+    lx_set_mode(CUR_LEX(p), LX_M_LINES);
     tok_advance(p);
 
     while (TOKIN(p->tok.kind, LX_TOK_TEXT, LX_TOK_NL, LX_TOK_EOF)) {
@@ -126,7 +177,7 @@ static void read_hdoc_input(ps_parse *p) {
 }
 
 static void tok_advance_ws(ps_parse *p) {
-    if (p->tok.kind == LX_TOK_NL && CUR_LEX(p)->mode != LX_M_HDOC) {
+    if (p->tok.kind == LX_TOK_NL && CUR_LEX(p)->mode != LX_M_LINES) {
         while (p->pend_hdocs.size > 0) {
             if (p->opts.hdoc_cb) {
                 read_hdoc_input(p);
@@ -1282,6 +1333,11 @@ int ps_next(ps_parse *p, ps_ast **ast) {
     }
 
     p->l = *CUR_LEX(p);
+
+    for (size_t i = 0; i < p->tok.n; ++i)
+        if (p->tok.start[i] == '\n')
+            --p->l.line_n;
+
     p->l.cur_ch = p->tok.start;
     *ast = p->ast;
     return PS_OK;

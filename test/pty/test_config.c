@@ -267,9 +267,11 @@ TEST(config, alias_with_non_first_word) {
     );
 
     vt_send_str("p\n");
-    assert_term(2, PROMPT_LEN,
+    assert_term(4, PROMPT_LEN,
         PROMPT "p",
         "sea: parse error near '&&'",
+        "&& echo hi",
+        "^^",
         PROMPT
     );
 }
@@ -282,9 +284,11 @@ TEST(config, alias_with_no_value) {
     );
 
     vt_send_str("p\n");
-    assert_term(2, PROMPT_LEN,
+    assert_term(4, PROMPT_LEN,
         PROMPT "p",
         "sea: parse error near '\\n'",
+        "p",
+        " ^",
         PROMPT
     );
 }
@@ -297,9 +301,11 @@ TEST(config, alias_with_recursive_expansion) {
     );
 
     vt_send_str("p\n");
-    assert_term(2, PROMPT_LEN,
+    assert_term(4, PROMPT_LEN,
         PROMPT "p",
         "sea: parse error near 'p'",
+        "p",
+        "^",
         PROMPT
     );
 }

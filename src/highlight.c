@@ -94,6 +94,7 @@ static void add_highlight(int start, int end, int fg, int bg, bool bold,
     };
 }
 
+[[maybe_unused]]
 static void highlight_arg(ps_word *word, input_buf *ibuf, bool hl_opt) {
     char *arg = expand_word_input(word);
     bool path_found = is_path(arg);
@@ -124,6 +125,32 @@ static void highlight_arg(ps_word *word, input_buf *ibuf, bool hl_opt) {
     }
 }
 
+[[maybe_unused]]
+static void highlight_command(ps_word *word, input_buf *ibuf) {
+    ASSERT(word && ibuf);
+
+    char *arg = expand_word_input(word);
+    bool name_found = is_name(arg);
+    bool path_found = is_path(arg);
+
+    int start = word->i;
+    int end = word->i + (word->n - 1);
+    int fg = -1;
+    bool bold = false;
+    bool under = false;
+
+    if (name_found) {
+        fg = PRINTTY_GREEN;
+    } else if (path_found) {
+        under = true;
+    } else {
+        // highlight_err(start, end, ibuf);
+        // return;
+    }
+
+    add_highlight(start, end, fg, -1, bold, under, ibuf);
+}
+
 void input_highlight_tok(int start, int end, lx_kind kind, input_buf *ibuf) {
     int fg = -1;
     int bg = -1;
@@ -149,6 +176,8 @@ void input_highlight_tok(int start, int end, lx_kind kind, input_buf *ibuf) {
         fg = PRINTTY_CYAN;
     } else if (kind == LX_TOK_BACKSL) {
         fg = PRINTTY_YELLOW;
+    } else if (TOKIN(kind, LX_TOK_DBLQ, LX_TOK_SGLQ)) {
+        fg = PRINTTY_GREEN + 8;
     }
 
     add_highlight(start, end, fg, bg, bold, under, ibuf);
@@ -163,31 +192,6 @@ static void highlight_err(int start, int end, input_buf *ibuf) {
     add_highlight(start, end, fg, bg, bold, under, ibuf);
 }
 
-static void highlight_command(ps_word *word, input_buf *ibuf) {
-    ASSERT(word && ibuf);
-
-    char *arg = expand_word_input(word);
-    bool name_found = is_name(arg);
-    bool path_found = is_path(arg);
-
-    int start = word->i;
-    int end = word->i + (word->n - 1);
-    int fg = -1;
-    bool bold = false;
-    bool under = false;
-
-    if (name_found) {
-        fg = PRINTTY_GREEN;
-    } else if (path_found) {
-        under = true;
-    } else {
-        highlight_err(start, end, ibuf);
-        return;
-    }
-
-    add_highlight(start, end, fg, -1, bold, under, ibuf);
-}
-
 void node_higlight(ast_node_info node, void *ctx) {
     input_buf *ibuf = ctx;
 
@@ -196,20 +200,21 @@ void node_higlight(ast_node_info node, void *ctx) {
 
     if (node.err_tok) {
         highlight_err(node.i, node.i + (node.n - 1), ibuf);
-    } else if (node.word && node.word_type == PS_WORD_NAME) {
-        highlight_command(node.word, ibuf);
-    } else if (node.word) {
-        highlight_arg(node.word, ibuf, node.word_type == PS_WORD_ARG);
     } else if (node.tok_spec != LX_SP_NONE) {
         add_highlight(node.i, node.i + (node.n - 1),
             PRINTTY_YELLOW, -1, false, false, ibuf);
     } else {
-        input_highlight_tok(node.i, node.i + (node.n - 1),
-            node.tok_kind, ibuf);
+        if (node.tok_kind == LX_TOK_TEXT && node.mode != LX_M_NOQ) {
+            add_highlight(node.i, node.i + (node.n - 1), PRINTTY_GREEN + 8,
+                    -1, false, false, ibuf);
+        } else {
+            input_highlight_tok(node.i, node.i + (node.n - 1),
+                node.tok_kind, ibuf);
+        }
     }
 }
 
-void input_highlight(input_buf *ibuf, char *line, size_t n) {
+void input_highlight(input_buf *ibuf, const char *line, size_t n) {
     ASSERT(ibuf && line);
 
     if (n == 0)

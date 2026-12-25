@@ -21,13 +21,13 @@ DECLARE_GROUP(variable);
 DECLARE_GROUP(glob);
 DECLARE_GROUP(termios);
 DECLARE_GROUP(input);
-DECLARE_GROUP(highlight);
 DECLARE_GROUP(completion);
-DECLARE_GROUP(shadow);
 DECLARE_GROUP(resize);
 DECLARE_GROUP(config);
 DECLARE_GROUP(ulimit);
 DECLARE_GROUP(umask);
+DECLARE_GROUP(shadow);
+DECLARE_GROUP(highlight);
 
 struct {
     const char *name;
@@ -39,13 +39,13 @@ struct {
     GROUP_ENTRY(glob),
     GROUP_ENTRY(termios),
     GROUP_ENTRY(input),
-    GROUP_ENTRY(highlight),
     GROUP_ENTRY(completion),
-    GROUP_ENTRY(shadow),
     GROUP_ENTRY(resize),
     GROUP_ENTRY(config),
     GROUP_ENTRY(ulimit),
-    GROUP_ENTRY(umask)
+    GROUP_ENTRY(umask),
+    // GROUP_ENTRY(highlight),
+    // GROUP_ENTRY(shadow),
 };
 
 static bool mute_unity = false;

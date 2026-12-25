@@ -40,7 +40,7 @@
     X(LX_TOK_LBRACE  ,true ,"{" ,1,-1,BITFL(LX_M_NOQ))                    \
     X(LX_TOK_RBRACE  ,true ,"}" ,1,-1,BITFL(LX_M_NOQ))                    \
     X(LX_TOK_SEMI    ,true ,";" ,1,-1,BITFL(LX_M_NOQ))                    \
-    X(LX_TOK_NL      ,true ,"\n",1,-1,BITFL(LX_M_NOQ) | BITFL(LX_M_HDOC)) \
+    X(LX_TOK_NL      ,true ,"\n",1,-1,BITFL(LX_M_NOQ) | BITFL(LX_M_LINES))\
     X(LX_TOK_CMDSUB  ,false,"$(",2,-1,BITFL(LX_M_NOQ) | BITFL(LX_M_DBLQ)) \
     X(LX_TOK_PROCSUB ,false,"<(",2,-1,BITFL(LX_M_NOQ) | BITFL(LX_M_DBLQ)) \
     X(LX_TOK_DBLQ    ,false,"\"",1,-1,BITFL(LX_M_NOQ) | BITFL(LX_M_DBLQ)) \
@@ -134,8 +134,8 @@ typedef enum {
     LX_M_NOQ = LX_M_FIRST,
     LX_M_SGLQ,
     LX_M_DBLQ,
-    LX_M_HDOC,
-    LX_M_LAST = LX_M_HDOC,
+    LX_M_LINES,
+    LX_M_LAST = LX_M_LINES,
 
     LX_M_COUNT,
 } lx_mode;

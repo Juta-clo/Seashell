@@ -787,7 +787,7 @@ static sh_status run_history_builtin(int argc, char **argv, shell_env *_) {
                 input_highlight(&ibuf, hist[i], strlen(hist[i]));
 
             for (size_t y = 0; y < ibuf.cells.size; ++y)
-                input_draw_cell(&ibuf.cells.data[y], nullptr, true);
+                input_draw_cell(&ibuf.cells.data[y], nullptr, false, true);
 
             input_free_cells(&ibuf);
             printf("\n");

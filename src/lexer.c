@@ -14,7 +14,7 @@
     (size_t)((_l)->cur_ch - (_l)->src)
 
 #define SRC_LEFT(_l) \
-    (size_t)(l->src_n - SRC_I(l))
+    (size_t)(_l->src_n - SRC_I(_l))
 
 #define AT_EOF(_l) \
     (SRC_I(_l) == (_l)->src_n)
@@ -227,6 +227,9 @@ static bool skip_whitespace(lx_lex *l) {
 
 static bool skip_comment(lx_lex *l) {
     assert(l);
+
+    if (AT_EOF(l))
+        return false;
 
     if (*l->cur_ch != '#')
         return (!AT_EOF(l));

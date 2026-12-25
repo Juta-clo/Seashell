@@ -1702,18 +1702,22 @@ TEST(shell, interrupting_else_if_chain) {
 
 TEST(shell, if_immediately_after_if_body_is_not_consumed) {
     vt_send_str("if (false) { true; } if (true) { echo bad; }\n");
-    assert_term(2, PROMPT_LEN,
+    assert_term(4, PROMPT_LEN,
         PROMPT "if (false) { true; } if (true) { echo bad; }",
         "sea: parse error near 'if'",
+        "if (false) { true; } if (true) { echo bad; }",
+        "                     ^^",
         PROMPT
     );
 }
 
 TEST(shell, multiple_else_only_blocks_are_rejected) {
     vt_send_str("if (false) { true; } else { echo good; } else { echo bad }\n");
-    assert_term(2, PROMPT_LEN,
+    assert_term(4, PROMPT_LEN,
         PROMPT "if (false) { true; } else { echo good; } else { echo bad }",
         "sea: parse error near 'else'",
+        "if (false) { true; } else { echo good; } else { echo bad }",
+        "                                         ^~~^",
         PROMPT
     );
 }
@@ -2298,9 +2302,11 @@ TEST(shell, negating_pipeline) {
 
 TEST(shell, negation_after_first_command) {
     vt_send_str("echo | ! echo\n");
-    assert_term(2, PROMPT_LEN,
+    assert_term(4, PROMPT_LEN,
         PROMPT "echo | ! echo",
         "sea: parse error near '!'",
+        "echo | ! echo",
+        "       ^",
         PROMPT
     );
 }
@@ -2588,27 +2594,33 @@ TEST(shell, aliases_can_not_expand_on_same_line) {
 
 TEST(shell, command_before_parse_error_does_not_execute) {
     vt_send_str("echo foo; if\n");
-    assert_term_clear(2, PROMPT_LEN,
+    assert_term_clear(4, PROMPT_LEN,
         PROMPT "echo foo; if",
         "sea: parse error near 'eof'",
+        "echo foo; if",
+        "            ^",
         PROMPT
     );
 }
 
 TEST(shell, syntax_error_in_cmdsub_cancels_ast) {
     vt_send_str("echo $(echo bad; if)\n");
-    assert_term_clear(2, PROMPT_LEN,
+    assert_term_clear(4, PROMPT_LEN,
         PROMPT "echo $(echo bad; if)",
         "sea: parse error near ')'",
+        "echo $(echo bad; if)",
+        "                   ^",
         PROMPT
     );
 }
 
 TEST(shell, syntax_error_in_procsub_cancels_ast) {
     vt_send_str("cat <(echo bad; if)\n");
-    assert_term_clear(2, PROMPT_LEN,
+    assert_term_clear(4, PROMPT_LEN,
         PROMPT "cat <(echo bad; if)",
         "sea: parse error near ')'",
+        "cat <(echo bad; if)",
+        "                  ^",
         PROMPT
     );
 }
@@ -2650,9 +2662,11 @@ TEST(shell, bad_tokens_after_semicolon) {
 
     vt_send_str(&str[2]);
     vt_send_str("\n");
-    assert_term_clear(2, PROMPT_LEN,
+    assert_term_clear(4, PROMPT_LEN,
         str,
         "sea: parse error near '}'",
+        "{ echo x; if }",
+        "             ^",
         PROMPT
     );
 }
@@ -2676,9 +2690,11 @@ TEST(shell, invalid_trailing_tokens) {
 
     vt_send_str(&str[2]);
     vt_send_str("\n");
-    assert_term_clear(2, PROMPT_LEN,
+    assert_term_clear(4, PROMPT_LEN,
         str,
         "sea: parse error near ')'",
+        "echo hi )",
+        "        ^",
         PROMPT
     );
 }
@@ -2689,9 +2705,11 @@ TEST(shell, nested_commands_with_missing_separators) {
 
     vt_send_str(&str[2]);
     vt_send_str("\n");
-    assert_term_clear(2, PROMPT_LEN,
+    assert_term_clear(4, PROMPT_LEN,
         str,
         "sea: parse error near '('",
+        "{ echo A (echo B) }",
+        "         ^",
         PROMPT
     );
 }
@@ -2702,9 +2720,11 @@ TEST(shell, contiguous_semi_colons_are_rejected) {
 
     vt_send_str(&str[2]);
     vt_send_str("\n");
-    assert_term_clear(2, PROMPT_LEN,
+    assert_term_clear(4, PROMPT_LEN,
         str,
         "sea: parse error near ';'",
+        "{ echo foo;;echo bar }",
+        "           ^",
         PROMPT
     );
 }

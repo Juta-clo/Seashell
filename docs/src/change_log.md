@@ -8,6 +8,12 @@ eventaully.
 
 ### Scratch
 
+- Tackle ignored tests
+
+- Write a syntax diagnostic script test
+- Test for diagnostic from error in alias, and error out of alias containing alias
+- Highlighting should expand aliases, to ascribe error tokens accurately
+- Decouple syntax highlighting and `ibuf` from the input module?
 - Reuse parse_word function, with lexer mode that recognizes variables, escapes
   and command substitutions, but don't treat word parsing as fatal in the
   context of hdoc body parsing. This lets you build the hdoc, but then at
@@ -17,6 +23,7 @@ eventaully.
 - Make dedicated hdoc line parser?
 - HDOC, unquoted delimiter, expand variables
 - alias expansion in hdoc word body parsing?
+- General "line_request" callbacks?
 
 - Sigint or other signal while in pending hdoc
 - tok_advance_from_to(from, to) ?
@@ -110,7 +117,6 @@ highlighting and persistent history.
 
 **WIP**
 
-- [ ] Here document support `<<`
 - [ ] Proper Arrays
 - [ ] Expressions; expansion token type; separate RD expression parser
 
@@ -137,6 +143,7 @@ highlighting and persistent history.
 - [x] Pipeline negation (`!`)
 - [x] Compound statements executing in the main shell
 - [x] Contexual newline parsing
+- [x] Here document support `<<`
 
 **Expansion**
 

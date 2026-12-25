@@ -44,6 +44,27 @@ LINC_ARRAY_TYPE(da_case, ps_case);
 LINC_ARRAY_TYPE(da_atom, ps_atom);
 
 typedef enum {
+    PS_WORD_NAME,
+    PS_WORD_ARG,
+    PS_WORD_REDIR,
+    PS_WORD_FOR_IND,
+    PS_WORD_FOR_VAL,
+    PS_WORD_SWITCH_EXPR,
+    PS_WORD_SWITCH_PATTERN,
+    PS_WORD_NONE,
+} ps_word_type;
+
+struct ps_tok_info {
+    lx_tok tok;
+    lx_mode mode;
+    bool err_tok;
+};
+
+struct ps_src {
+    lx_lex l;
+};
+
+typedef enum {
     PS_NO_IF,
     PS_AND_IF,
     PS_OR_IF,
@@ -67,33 +88,12 @@ typedef enum {
 } ps_cmd_kind;
 
 typedef enum {
-    PS_WORD_NAME,
-    PS_WORD_ARG,
-    PS_WORD_REDIR,
-    PS_WORD_FOR_IND,
-    PS_WORD_FOR_VAL,
-    PS_WORD_SWITCH_EXPR,
-    PS_WORD_SWITCH_PATTERN,
-    PS_WORD_NONE,
-} ps_word_type;
-
-typedef enum {
     PS_ATOM_TEXT,
     PS_ATOM_CMDSUB,
     PS_ATOM_PROCSUB,
     PS_ATOM_ESCAPE,
     PS_ATOM_VAR,
 } ps_atom_type;
-
-struct ps_tok_info {
-    lx_tok tok;
-    lx_mode mode;
-    bool err_tok;
-};
-
-struct ps_src {
-    lx_lex l;
-};
 
 struct ps_ast {
     linc_allo allo;
@@ -105,12 +105,6 @@ struct ps_ast {
     int refs;
     ps_ast *next;
     ps_ast *prev;
-};
-
-struct ps_chain {
-    da_andor andors;
-    int bg;
-    int i;
 };
 
 struct ps_var {
@@ -228,6 +222,12 @@ struct ps_pline {
 struct ps_andor {
     ps_pline pline;
     ps_andor_op op;
+    int i;
+};
+
+struct ps_chain {
+    da_andor andors;
+    int bg;
     int i;
 };
 

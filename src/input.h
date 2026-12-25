@@ -33,7 +33,7 @@ void input_init(int input_fd, char *hist);
 void input_deinit(void);
 
 input_buf input_get_cells(const char *line, int start_i);
-void input_draw_cell(input_cell *cell, input_cell *hl, bool multiline);
+void input_draw_cell(input_cell *cell, input_cell *hl, bool err, bool mline);
 void input_free_cells(input_buf *ibuf);
 
 void input_set_suspend_mask(sigset_t suspend_mask);

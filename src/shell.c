@@ -312,7 +312,7 @@ void print_job_event(const job_event *jev, bool verbose) {
         if (env.interactive)
             input_highlight(&ibuf, pview->cmd, strlen(pview->cmd));
         for (size_t i = 0; i < ibuf.cells.size; ++i)
-            input_draw_cell(&ibuf.cells.data[i], nullptr, true);
+            input_draw_cell(&ibuf.cells.data[i], nullptr, false, true);
 
         input_free_cells(&ibuf);
 
@@ -324,7 +324,7 @@ void print_job_event(const job_event *jev, bool verbose) {
             if (env.interactive)
                 input_highlight_tok(0, 0, LX_TOK_PIPE, &ibuf);
             for (size_t i = 0; i < ibuf.cells.size; ++i)
-                input_draw_cell(&ibuf.cells.data[i], nullptr, true);
+                input_draw_cell(&ibuf.cells.data[i], nullptr, false, true);
 
             input_free_cells(&ibuf);
 
@@ -1212,7 +1212,7 @@ static char *on_hdoc_request(const char *delim, size_t n) {
     env.input = false;
 
     if (!line)
-        return xstrdup("");
+        return nullptr;
 
     size_t len = strlen(line);
     if (len > 0 && line[len - 1] == '\n')
@@ -1221,9 +1221,23 @@ static char *on_hdoc_request(const char *delim, size_t n) {
     return line;
 }
 
+void on_parse_err(const char *msg, size_t src_n) {
+    input_buf ibuf = input_get_cells(msg, 0);
+
+    if (env.interactive)
+        input_highlight(&ibuf, msg, src_n);
+    for (size_t i = 0; i < ibuf.cells.size; ++i)
+        input_draw_cell(&ibuf.cells.data[i], nullptr, true, true);
+
+    input_free_cells(&ibuf);
+    fprintf(stderr, "\n");
+}
+
 sh_status sh_run(const char *src, size_t n, ps_opt popts) {
     if (env.interactive && !env.frame->sourcing)
         popts.hdoc_cb = on_hdoc_request;
+    if (popts.print_err == true)
+        popts.err_cb = on_parse_err;
 
     sh_status status = STATUS_SUCCESS;
     ps_parse p = ps_create(src, n, popts);

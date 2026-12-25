@@ -13,6 +13,7 @@
 
 LINC_ARRAY_TYPE(da_redirp, ps_redir *);
 typedef char *(ps_hdoc_cb)(const char *delim, size_t delim_n);
+typedef void (ps_err_cb)(const char *msg, size_t src_n);
 
 typedef struct {
     bool print_err;
@@ -22,6 +23,7 @@ typedef struct {
     const char *file;
     map_t *aliases;
     ps_hdoc_cb *hdoc_cb;
+    ps_err_cb *err_cb;
 } ps_opt;
 
 typedef struct {

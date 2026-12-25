@@ -255,25 +255,26 @@ void input_draw_hl(input_cell *cell) {
     }
 }
 
-void input_draw_cell(input_cell *cell, input_cell *hl, bool multiline) {
+void input_draw_cell(input_cell *cell, input_cell *hl, bool err, bool mlines) {
     if (cell->hl) {
         input_draw_hl(cell);
     } else if (cell->n > 1) {
-        printf("%s", cell->data);
+        fprintf((err) ? stderr : stdout, "%s", cell->data);
     } else if (*cell->data >= 32 && *cell->data < 127) {
-        printf("%c", *cell->data);
+        fprintf((err) ? stderr : stdout, "%c", *cell->data);
     } else {
-        if (*cell->data == '\n' && multiline) {
-            printf("\n");
+        if (*cell->data == '\n' && mlines) {
+            fprintf((err) ? stderr : stdout, "\n");
         } else {
-            xprintty_write(pt, unibi_exit_attribute_mode);
+            if (pt) {
+                xprintty_write(pt, unibi_exit_attribute_mode);
 
-            xprintty_set_color(pt, PRINTTY_BLACK, PRINTTY_RED);
-            xprintty_write(pt, unibi_enter_bold_mode);
-            printf("%c", '?');
-            xprintty_write(pt, unibi_exit_attribute_mode);
-
-            input_draw_hl(hl);
+                xprintty_set_color(pt, PRINTTY_BLACK, PRINTTY_RED);
+                xprintty_write(pt, unibi_enter_bold_mode);
+                fprintf((err) ? stderr : stdout, "%c", '?');
+                xprintty_write(pt, unibi_exit_attribute_mode);
+                input_draw_hl(hl);
+            }
         }
     }
 }
@@ -352,11 +353,11 @@ static void draw(int rows, int start_row, da_cell cells) {
             if (cell.hl)
                 last_hl = &cells.data[i];
 
-            input_draw_cell(&cell, last_hl, false);
+            input_draw_cell(&cell, last_hl, false, false);
             ++cell_content_start_i;
         } else if (i >= cell_content_start_i && scr_i < input.cols * rows) {
             ncol_cell(&crow, &ccol, input.start_row, scr_i++);
-            input_draw_cell(&cell, last_hl, false);
+            input_draw_cell(&cell, last_hl, false, false);
 
             /* We print a manual space to ensure the cursor participates
              * in reflow correctly. If the last character in the line would
