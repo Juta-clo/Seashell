@@ -9,7 +9,13 @@ eventaully.
 ### Scratch
 
 - Tackle ignored tests
+- Peek tok in a *specific* mode. based
+- fix: echo ~// -> /home/name/ (expect /home/name//)
+- add: ~user -> that users directory
 
+- More callbacks to request more input? switch foo {\n -> request case
+  statement, use a "prebuffer" abstraction for stuff before the request for
+  highlighting
 - Write a syntax diagnostic script test
 - Test for diagnostic from error in alias, and error out of alias containing alias
 - Highlighting should expand aliases, to ascribe error tokens accurately

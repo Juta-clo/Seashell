@@ -1,0 +1,16 @@
+set HOME /home/dir
+
+echo ~
+echo ~/
+echo "foo"~/
+echo 'foo'~/
+echo foo~/
+echo ~foo
+echo ~"foo"
+echo ~"/"
+echo "~"/
+echo abc~def
+echo ~/"foo"
+echo ~/'foo'
+echo ~/..
+echo ~/.

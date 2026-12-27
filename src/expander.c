@@ -49,7 +49,11 @@ static void expand_part_input(ps_part *part, linc_string *out) {
             linc_string_append(out, atom->esc);
             break;
         case PS_ATOM_VAR:
-            sh_var *var = var_lookup(&env.vars, atom->var.name);
+        case PS_ATOM_HOME:
+            sh_var *var = var_lookup(&env.vars, (atom->type == PS_ATOM_HOME)
+                ? "HOME"
+                : atom->var.name
+            );
             if (var)
                 linc_string_append(out, var->value);
             break;
@@ -152,7 +156,13 @@ static int expand_part(ps_part *part, da_word_part *parts, ex_res *res) {
             add_part(parts, atom->esc, strlen(atom->esc), true, false);
             break;
         case PS_ATOM_VAR:
-            sh_var *var = var_lookup(&env.vars, atom->var.name);
+        case PS_ATOM_HOME:
+            if (PS_ATOM_HOME)
+                LOG_INFO("attempting tilde expansion!");
+            sh_var *var = var_lookup(
+                &env.vars,
+                (atom->type == PS_ATOM_HOME) ? "HOME" : atom->var.name
+            );
             if (var)
                 add_part(parts, var->value, strlen(var->value), true,
                         (part->quote == PS_Q_NONE));

@@ -36,6 +36,9 @@
 #define ATOM_VAR(_name) \
     ((ps_atom){ .type = PS_ATOM_VAR, .var.name = _name })
 
+#define ATOM_HOME() \
+    ((ps_atom){ .type = PS_ATOM_HOME })
+
 #define ATOM_CMDSUB(_ast) \
     ((ps_atom){ .type = PS_ATOM_CMDSUB, .cmdsub = _ast })
 
@@ -2213,6 +2216,18 @@ void test_continue_parsing_line_after_hdoc(void) {
     validate_all(str, &exp);
 }
 
+void test_parsing_home_atom(void) {
+    ps_ast exp = AST_SMPL(I(0), SYNC,
+        CMD(I(0), WORD(I(0), N(1),
+            PART(I(0), N(1), PS_Q_NONE,
+                ATOM_HOME()
+            )
+        ))
+    );
+
+    validate_all("~", &exp);
+}
+
 int main(void) {
     UNITY_BEGIN();
 
@@ -2330,6 +2345,7 @@ int main(void) {
     RUN_TEST(test_hdoc_delim_with_quoted_whitespace);
     RUN_TEST(test_hdoc_delim_with_cmdsub);
     RUN_TEST(test_continue_parsing_line_after_hdoc);
+    RUN_TEST(test_parsing_home_atom);
 
     return UNITY_END();
 }

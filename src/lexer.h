@@ -47,6 +47,7 @@
     X(LX_TOK_SGLQ    ,false,"'" ,1,-1,BITFL(LX_M_NOQ) | BITFL(LX_M_SGLQ)) \
     X(LX_TOK_BACKSL  ,false,"\\",1,-1,BITFL(LX_M_NOQ) | BITFL(LX_M_DBLQ)) \
     X(LX_TOK_VAR     ,false,"$" ,1,-1,BITFL(LX_M_NOQ) | BITFL(LX_M_DBLQ)) \
+    X(LX_TOK_TILDE   ,false,"~" ,1,-1,BITFL(LX_M_NOQ))                    \
     X(LX_TOK_EOF     ,true ,NULL,0,-1,0)                                  \
     X(LX_TOK_TEXT    ,false,NULL,0,-1,0)                                  \
     X(LX_TOK_SPACE   ,true ,NULL,0,-1,BITFL(LX_M_NOQ))
@@ -100,7 +101,8 @@ typedef enum {
     LX_TOK_SGLQ,
     LX_TOK_BACKSL,
     LX_TOK_VAR,
-    LX_TOK_WORD_LAST = LX_TOK_VAR,
+    LX_TOK_TILDE,
+    LX_TOK_WORD_LAST = LX_TOK_TILDE,
 
     /* Synthetic */
     LX_TOK_SYN_FIRST,
@@ -161,8 +163,8 @@ lx_lex lx_create(const char *src, size_t n);
 
 lx_tok lx_next(lx_lex *l);
 void lx_set_mode(lx_lex *l, lx_mode quote);
-lx_kind lx_peek_tok(const lx_lex *l, size_t n);
-int lx_peek_char(lx_lex *l);
+lx_tok lx_peek_tok(const lx_lex *l, size_t n);
+int lx_peek_char(lx_lex *l, size_t n);
 
 uint64_t lx_tok_modes(lx_kind kind);
 bool lx_tok_kind_in(lx_kind kind, lx_kind *vals, size_t n);

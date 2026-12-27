@@ -240,7 +240,7 @@ static bool skip_comment(lx_lex *l) {
     return (!AT_EOF(l));
 }
 
-lx_kind lx_peek_tok(const lx_lex *l, size_t n) {
+lx_tok lx_peek_tok(const lx_lex *l, size_t n) {
     assert(l && n <= 2 && n != 0);
 
     lx_tok tok = {0};
@@ -249,14 +249,14 @@ lx_kind lx_peek_tok(const lx_lex *l, size_t n) {
     for (size_t i = 0; i < n; ++i)
         tok = lx_next(&l2);
 
-    return tok.kind;
+    return tok;
 }
 
-int lx_peek_char(lx_lex *l) {
+int lx_peek_char(lx_lex *l, size_t n) {
     if (SRC_LEFT(l) <= 1)
         return -1;
 
-    return (unsigned char)l->cur_ch[1];
+    return (unsigned char)l->cur_ch[n];
 }
 
 void lx_set_mode(lx_lex *l, lx_mode mode) {

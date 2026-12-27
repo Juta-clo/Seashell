@@ -7,14 +7,8 @@ TEST_GROUP(variable);
 
 /************ Fixture ************/
 
-char *home;
-
 TEST_SETUP(variable) {
     test_setup("./sea", "--clean");
-
-    home = getenv("HOME");
-    if (!home)
-        PTY_TEST_FAIL("TEST", "could not find HOME env variable\n");
 
     vt_send_str("set FOO bar\n");
 
@@ -143,12 +137,11 @@ TEST(variable, variable_then_escaped_variable) {
     );
 }
 
-/* TODO: Make ~ a ps_atom type */
-IGNORE_TEST(variable, tilde_expansion) {
-    vt_send_str("echo ~\n");
+TEST(variable, tilde_expansion) {
+    vt_send_str("set HOME /home/dir; echo ~\n");
     assert_term(2, PROMPT_LEN,
-        PROMPT "echo ~",
-        home,
+        PROMPT "set HOME /home/dir; echo ~",
+        "/home/dir",
         PROMPT
     );
 }

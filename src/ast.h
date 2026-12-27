@@ -93,6 +93,7 @@ typedef enum {
     PS_ATOM_PROCSUB,
     PS_ATOM_ESCAPE,
     PS_ATOM_VAR,
+    PS_ATOM_HOME,
 } ps_atom_type;
 
 struct ps_ast {

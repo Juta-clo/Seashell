@@ -103,9 +103,9 @@ static void err_tok(ps_parse *p) {
 
 [[nodiscard]]
 static bool is_func(ps_parse *p) {
-    if (lx_peek_tok(CUR_LEX(p), 1) != LX_TOK_LPAREN)
+    if (lx_peek_tok(CUR_LEX(p), 1).kind != LX_TOK_LPAREN)
         return false;
-    if (lx_peek_tok(CUR_LEX(p), 2) != LX_TOK_RPAREN)
+    if (lx_peek_tok(CUR_LEX(p), 2).kind != LX_TOK_RPAREN)
         return false;
 
     return true;
@@ -253,7 +253,7 @@ static int try_get_alias(char **value, ps_parse *p) {
     if (p->tok.kind != LX_TOK_TEXT)
         return 0;
 
-    if (lx_is_word(lx_peek_tok(CUR_LEX(p), 1)))
+    if (lx_is_word(lx_peek_tok(CUR_LEX(p), 1).kind))
         return 0;
 
     char *alias = strndup(p->tok.start, SPANLEN(&p->tok));
@@ -299,7 +299,7 @@ static int parse_text(ps_atom *atom, ps_parse *p) {
         .type = PS_ATOM_TEXT,
     };
 
-    if (p->tok.kind != LX_TOK_TEXT)
+    if (!TOKIN(p->tok.kind, LX_TOK_TEXT, LX_TOK_TILDE))
         return -1;
 
     atom->text = strndup_alloc(
@@ -349,6 +349,22 @@ static int parse_var(ps_atom *atom, ps_parse *p) {
         SPANLEN(&p->tok) - 1,
         &p->ast->allo
     );
+
+    tok_advance_ws(p);
+
+    return 0;
+}
+
+[[nodiscard]]
+static int parse_tilde(ps_atom *atom, ps_parse *p) {
+    *atom = (ps_atom){
+        .type = PS_ATOM_HOME,
+    };
+
+    if (p->tok.kind != LX_TOK_TILDE) {
+        err_tok(p);
+        return -1;
+    }
 
     tok_advance_ws(p);
 
@@ -503,15 +519,26 @@ done:
 }
 
 [[nodiscard]]
-static int parse_noq(ps_part *part, ps_parse *p) {
-    assert(part && p);
-    assert(CUR_LEX(p)->mode == LX_M_NOQ);
+static bool can_expand_tilde(ps_part *part, ps_word *word, ps_parse *p) {
+    if (word->parts.size != 1 || part->atoms.size != 0)
+        return false;
 
+    lx_tok t = lx_peek_tok(CUR_LEX(p), 1);
+
+    if (t.kind == LX_TOK_TEXT)
+        return *t.start == '/';
+
+    return TOKIN(t.kind, LX_TOK_EOF, LX_TOK_SPACE, LX_TOK_NL);
+}
+
+[[nodiscard]]
+static int parse_noq(ps_word *word, ps_parse *p) {
     /* we need to save this becuase if an alias expanded then
      * when we go to save raw later CUR_LEX() will not point
      * to the start of the last part */
     const char *start = p->tok.start;
 
+    ps_part *part = linc_array_push(&word->parts);
     *part = (ps_part){
         .atoms.allo = p->ast->allo,
         .quote = PS_Q_NONE,
@@ -542,6 +569,15 @@ static int parse_noq(ps_part *part, ps_parse *p) {
         case LX_TOK_VAR:
             if (parse_var(linc_array_push(&part->atoms), p) == -1)
                 goto done;
+            break;
+        case LX_TOK_TILDE:
+            if (can_expand_tilde(part, word, p)) {
+                if (parse_tilde(linc_array_push(&part->atoms), p) == -1)
+                    goto done;
+            } else {
+                if (parse_text(linc_array_push(&part->atoms), p) == -1)
+                    return -1;
+            }
             break;
         default:
             done = true;
@@ -581,7 +617,7 @@ static int parse_word(ps_word *word, ps_parse *p) {
                 goto fail;
             break;
         default:
-            if (parse_noq(linc_array_push(&word->parts), p) == -1)
+            if (parse_noq(word, p) == -1)
                 goto fail;
             break;
         }
@@ -614,7 +650,7 @@ static bool is_io_num(ps_parse *p) {
     if (p->tok.kind != LX_TOK_TEXT)
         return false;
 
-    if (!lx_is_redir(lx_peek_tok(CUR_LEX(p), 1)))
+    if (!lx_is_redir(lx_peek_tok(CUR_LEX(p), 1).kind))
         return false;
 
     for (const char *c = p->tok.start; c != p->tok.end; ++c)
@@ -852,7 +888,7 @@ static int parse_for(ps_cmd *cmd, ps_parse *p) {
     };
 
     if (p->tok.kind != LX_TOK_TEXT ||
-            lx_peek_tok(CUR_LEX(p), 1) != LX_TOK_SPACE) {
+            lx_peek_tok(CUR_LEX(p), 1).kind != LX_TOK_SPACE) {
         err_tok(p);
         return -1;
     }

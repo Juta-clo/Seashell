@@ -1,0 +1,14 @@
+/home/dir
+/home/dir/
+foo~/
+foo~/
+foo~/
+~foo
+~foo
+~/
+~/
+abc~def
+/home/dir/foo
+/home/dir/foo
+/home/dir/..
+/home/dir/.
