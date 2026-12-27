@@ -12,8 +12,25 @@
 #define PS_NONE  1
 
 LINC_ARRAY_TYPE(da_redirp, ps_redir *);
-typedef char *(ps_hdoc_cb)(const char *delim, size_t delim_n);
+
+typedef enum {
+    PS_TRACE_ERROR,
+    PS_TRACE_ADVANCE,
+    PS_TRACE_RECOVER,
+    PS_TRACE_ENTER,
+    PS_TRACE_EXIT,
+} ps_trace_type;
+
+typedef struct {
+    ps_trace_type type;
+    lx_tok tok;
+    lx_mode mode;
+    const char *enter;
+} ps_trace_ctx;
+
+typedef char *(ps_input_cb)(const char *construct, size_t n);
 typedef void (ps_err_cb)(const char *msg, size_t src_n);
+typedef void (ps_trace_cb)(ps_trace_ctx *ctx);
 
 typedef struct {
     bool print_err;
@@ -22,18 +39,20 @@ typedef struct {
     bool interactive;
     const char *file;
     map_t *aliases;
-    ps_hdoc_cb *hdoc_cb;
+    ps_input_cb *input_cb;
     ps_err_cb *err_cb;
+    ps_trace_cb *trace_cb;
 } ps_opt;
 
 typedef struct {
     ps_opt opts;
-    lx_tok tok;
-    lx_tok last_tok;
-    bool in_nested_src;
-    da_hdocp pend_hdocs;
     ps_ast *ast;
     lx_lex l;
+    lx_tok tok;
+    lx_tok last_tok;
+    da_hdocp pend_hdocs;
+    bool in_nested_src;
+    bool recovering;
 } ps_parse;
 
 ps_parse ps_create(const char *src, size_t n, ps_opt opts);

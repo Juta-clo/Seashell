@@ -40,8 +40,12 @@
 #define HL_OR_IF HL_COL(y, ||)
 #define HL_AMPER HL_COL_RAW("c,,b", "&")
 
+#define HL_CMDSUB HL_COL_RAW("m", "$(")
 #define HL_LPAREN HL_COL_RAW("m", "(")
 #define HL_RPAREN HL_COL_RAW("m", ")")
+
+#define HL_LBRACE HL_COL_RAW("m", "{")
+#define HL_RBRACE HL_COL_RAW("m", "}")
 
 #define HL_PATH(_path) HL_COL_RAW(",,u", #_path)
 

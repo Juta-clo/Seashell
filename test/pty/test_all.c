@@ -44,7 +44,7 @@ struct {
     GROUP_ENTRY(config),
     GROUP_ENTRY(ulimit),
     GROUP_ENTRY(umask),
-    // GROUP_ENTRY(highlight),
+    GROUP_ENTRY(highlight),
     // GROUP_ENTRY(shadow),
 };
 

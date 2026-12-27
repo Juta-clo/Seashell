@@ -157,8 +157,6 @@ static int expand_part(ps_part *part, da_word_part *parts, ex_res *res) {
             break;
         case PS_ATOM_VAR:
         case PS_ATOM_HOME:
-            if (PS_ATOM_HOME)
-                LOG_INFO("attempting tilde expansion!");
             sh_var *var = var_lookup(
                 &env.vars,
                 (atom->type == PS_ATOM_HOME) ? "HOME" : atom->var.name

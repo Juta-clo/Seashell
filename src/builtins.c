@@ -11,6 +11,7 @@
 #include "linc/args.h"
 #include "linc/hda.h"
 
+#include "parser.h"
 #include "input.h"
 #include "shell.h"
 #include "sigs.h"
@@ -1013,6 +1014,74 @@ static sh_status run_args_builtin(int argc, char **argv, shell_env *_) {
         } else {
             printf("STDIN: Nothing!\n");
         }
+    }
+
+    return STATUS_SUCCESS;
+}
+
+static void on_parse_trace(ps_trace_ctx *ctx) {
+    switch (ctx->type) {
+    case PS_TRACE_ERROR:
+        printf("\x1b[31merror\x1b[m:      ");
+        break;
+    case PS_TRACE_ADVANCE:
+        printf("\x1b[34madvance\x1b[m:    ");
+        break;
+    case PS_TRACE_RECOVER:
+        printf("\x1b[33mrecover\x1b[m:    ");
+        break;
+    case PS_TRACE_ENTER:
+        printf("\x1b[37menter\x1b[m:      %s\n", ctx->enter);
+        return;
+    case PS_TRACE_EXIT:
+        printf("\x1b[37mexit\x1b[m:       %s\n", ctx->enter);
+        return;
+    }
+
+    printf("%-16s", lx_tok_kind_str(ctx->tok.kind));
+
+    if (ctx->tok.kind == LX_TOK_EOF) {
+        printf("%-10s", "EOF");
+    } else {
+        char buf[4096];
+        if (snprintf(buf, sizeof(buf), "[%.*s]", (int)ctx->tok.n,
+                    ctx->tok.start) == -1)
+            return;
+        printf("%-10s", buf);
+    }
+
+    switch (ctx->mode) {
+    case LX_M_DBLQ:
+        printf("%s", " in double quote mode\n");
+        break;
+    case LX_M_SGLQ:
+        printf("%s", " in single quote mode\n");
+        break;
+    case LX_M_NOQ:
+        printf("%s", " in no quote mode\n");
+        break;
+    case LX_M_LINES:
+        printf("%s", " in lines mode\n");
+        break;
+    default:
+        break;
+    }
+}
+
+static sh_status run_trace_builtin(int argc, char **argv, shell_env *_) {
+    if (argc != 2)
+        use_err("not enough arguments");
+
+    ps_opt popts = {
+        .trace_cb = on_parse_trace,
+        .cont_on_err = true,
+        .parse_all = true,
+    };
+
+    ps_ast *ast;
+    ps_parse p = ps_create(argv[1], strlen(argv[1]), popts);
+    if (ps_next(&p, &ast) == PS_OK) {
+        ast_release(ast);
     }
 
     return STATUS_SUCCESS;

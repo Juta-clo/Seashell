@@ -1198,13 +1198,13 @@ sh_status sh_run_ast(const ps_ast *ast) {
     return status;
 }
 
-static char *on_hdoc_request(const char *delim, size_t n) {
+static char *on_input_request(const char *construct, size_t n) {
     linc_string hdoc_prompt = LINC_STRING_INIT;
 
     env.input = true;
     input_syntax_hl = false;
 
-    linc_string_appendf(&hdoc_prompt, "%.*s> ", (int)n, delim);
+    linc_string_appendf(&hdoc_prompt, "%.*s> ", (int)n, construct);
     char *line = input_get_line(hdoc_prompt.cstr);
     linc_string_free(&hdoc_prompt);
 
@@ -1221,7 +1221,7 @@ static char *on_hdoc_request(const char *delim, size_t n) {
     return line;
 }
 
-void on_parse_err(const char *msg, size_t src_n) {
+static void on_parse_err(const char *msg, size_t src_n) {
     input_buf ibuf = input_get_cells(msg, 0);
 
     if (env.interactive)
@@ -1235,7 +1235,7 @@ void on_parse_err(const char *msg, size_t src_n) {
 
 sh_status sh_run(const char *src, size_t n, ps_opt popts) {
     if (env.interactive && !env.frame->sourcing)
-        popts.hdoc_cb = on_hdoc_request;
+        popts.input_cb = on_input_request;
     if (popts.print_err == true)
         popts.err_cb = on_parse_err;
 

@@ -8,14 +8,17 @@ eventaully.
 
 ### Scratch
 
-- Tackle ignored tests
-- Peek tok in a *specific* mode. based
-- fix: echo ~// -> /home/name/ (expect /home/name//)
-- add: ~user -> that users directory
+- **NEXT**: Add bit flags to tok_advance() that controls whether to preserve
+  white space tokens and whether input request is acceptable.
 
 - More callbacks to request more input? switch foo {\n -> request case
   statement, use a "prebuffer" abstraction for stuff before the request for
   highlighting
+
+- assert on `tok_advance_ws()` when already on EOF? (yes)
+- HDOC, unquoted delimiter, expand variables
+- Peek tok in a *specific* mode. based
+- fix: echo ~// -> /home/name/ (expect /home/name//)
 - Write a syntax diagnostic script test
 - Test for diagnostic from error in alias, and error out of alias containing alias
 - Highlighting should expand aliases, to ascribe error tokens accurately
@@ -26,10 +29,7 @@ eventaully.
   expansion, the expander can see that a cmdsub atom is an error token, and
   then take the appropriate action. That lets the parse routine be the same
   regardless.
-- Make dedicated hdoc line parser?
-- HDOC, unquoted delimiter, expand variables
 - alias expansion in hdoc word body parsing?
-- General "line_request" callbacks?
 
 - Sigint or other signal while in pending hdoc
 - tok_advance_from_to(from, to) ?
@@ -41,7 +41,6 @@ eventaully.
 - Add length info to text and variable atoms
 - Add span information to atoms
 
-- Track delim nesting depth during error recovery
 - Figure out who needs allo, ps_chains or ps_ast
 
 - Functions should not allow keyword name setting
@@ -77,6 +76,7 @@ eventaully.
 - Parenthesis in filenames should be escaped, same for all tokens
 - Why is SIGINT flaky in delivery in a spinning out loop? (infer interrupt from
   catching interrupt in main shell is the probably fix)
+- add: ~user -> that users directory
 
 ### 0.5.0 - Input
 
