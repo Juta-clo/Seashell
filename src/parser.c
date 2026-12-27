@@ -586,7 +586,7 @@ static bool can_expand_tilde(ps_part *part, ps_word *word, ps_parse *p) {
     if (t.kind == LX_TOK_TEXT)
         return *t.start == '/';
 
-    return TOKIN(t.kind, LX_TOK_EOF, LX_TOK_SPACE, LX_TOK_NL);
+    return (!lx_is_word(t.kind));
 }
 
 [[nodiscard]]
@@ -634,7 +634,7 @@ PARSE_FUNC(parse_noq, ps_word, word) {
                     goto done;
             } else {
                 if (parse_text(linc_array_push(&part->atoms), p) == -1)
-                    return -1;
+                    goto done;
             }
             break;
         default:

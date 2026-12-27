@@ -14,3 +14,5 @@ echo ~/"foo"
 echo ~/'foo'
 echo ~/..
 echo ~/.
+echo ~;
+# echo ~//
