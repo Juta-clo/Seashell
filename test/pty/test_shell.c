@@ -2593,12 +2593,12 @@ TEST(shell, aliases_can_not_expand_on_same_line) {
 }
 
 TEST(shell, command_before_parse_error_does_not_execute) {
-    vt_send_str("echo foo; if\n");
+    vt_send_str("echo foo; &&\n");
     assert_term_clear(4, PROMPT_LEN,
-        PROMPT "echo foo; if",
-        "sea: parse error near 'eof'",
-        "echo foo; if",
-        "            ^",
+        PROMPT "echo foo; &&",
+        "sea: parse error near '&&'",
+        "echo foo; &&",
+        "          ^^",
         PROMPT
     );
 }

@@ -4,7 +4,8 @@
 #include "utils.h"
 #include "ast.h"
 
-#define TOK_ADV_WS  1
+#define TOK_ADV_WS   1
+#define TOK_ADV_REQ  2
 
 #define IN_NESTED_SRC(_p) \
     ((_p)->ast->srcs.size > 1)
@@ -38,7 +39,7 @@ static int parse_ast_pair(ps_ast *ast, lx_kind a, lx_kind b, bool skip_ws,
         ps_parse *p);
 static int parse_chain(ps_chain *chain, ps_parse *p);
 static void tok_advance(ps_parse *p, uint64_t flags);
-static int tok_expect(lx_kind kind, ps_parse *p);
+static int tok_expect(lx_kind kind, uint64_t flags, ps_parse *p);
 
 static void parse_exit(const char *exit, int status, ps_parse *p) {
     assert(exit && p);
@@ -236,8 +237,6 @@ static void read_hdoc_input(ps_parse *p) {
 }
 
 static void tok_advance(ps_parse *p, uint64_t flags) {
-    (void)flags;
-
     if (p->tok.kind == LX_TOK_NL && CUR_LEX(p)->mode != LX_M_LINES) {
         while (p->pend_hdocs.size > 0) {
             if (p->opts.input_cb) {
@@ -262,6 +261,13 @@ static void tok_advance(ps_parse *p, uint64_t flags) {
         return;
     }
 
+    if (!IN_NESTED_SRC(p) && p->tok.kind == LX_TOK_EOF) {
+        if (flags & TOK_ADV_REQ && p->opts.input_cb) {
+            push_source(p->opts.input_cb("", 0), p);
+            tok_advance(p, flags);
+        }
+    }
+
     if (p->tok.kind != LX_TOK_SPACE) {
         *linc_array_push(&p->ast->toks) = (ps_tok_info){
             .tok = p->tok, .mode = CUR_LEX(p)->mode,
@@ -271,17 +277,17 @@ static void tok_advance(ps_parse *p, uint64_t flags) {
     }
 }
 
-static void eat_newlines(ps_parse *p) {
+static void eat_newlines(ps_parse *p, uint64_t flags) {
     while (p->tok.kind == LX_TOK_NL)
-        tok_advance(p, 0);
+        tok_advance(p, flags);
 }
 
 [[nodiscard]]
-static int tok_expect(lx_kind kind, ps_parse *p) {
+static int tok_expect(lx_kind kind, uint64_t flags, ps_parse *p) {
     if (p->tok.kind != kind)
         return -1;
 
-    tok_advance(p, 0);
+    tok_advance(p, flags);
 
     return 0;
 }
@@ -316,8 +322,6 @@ static void push_source(const char *src, ps_parse *p) {
     ps_src *source = linc_array_push(&p->ast->srcs);
     *source = (ps_src){0};
     source->l = lx_create(src, strlen(src));
-
-    tok_advance(p, 0);
 }
 
 [[nodiscard]]
@@ -328,7 +332,6 @@ static lx_special get_special(ps_parse *p) {
     return lx_get_spec(p->tok.start, SPANLEN(&p->tok));
 }
 
-[[nodiscard]]
 PARSE_FUNC(parse_text, ps_atom, atom) {
     *atom = (ps_atom){
         .type = PS_ATOM_TEXT,
@@ -348,7 +351,6 @@ PARSE_FUNC(parse_text, ps_atom, atom) {
     return 0;
 }
 
-[[nodiscard]]
 PARSE_FUNC(parse_escape, ps_atom, atom) {
     *atom = (ps_atom){
         .type = PS_ATOM_ESCAPE,
@@ -368,7 +370,6 @@ PARSE_FUNC(parse_escape, ps_atom, atom) {
     return 0;
 }
 
-[[nodiscard]]
 PARSE_FUNC(parse_var, ps_atom, atom) {
     *atom = (ps_atom){
         .type = PS_ATOM_VAR,
@@ -388,7 +389,6 @@ PARSE_FUNC(parse_var, ps_atom, atom) {
     return 0;
 }
 
-[[nodiscard]]
 PARSE_FUNC(parse_tilde, ps_atom, atom) {
     *atom = (ps_atom){
         .type = PS_ATOM_HOME,
@@ -402,7 +402,6 @@ PARSE_FUNC(parse_tilde, ps_atom, atom) {
     return 0;
 }
 
-[[nodiscard]]
 PARSE_FUNC(parse_cmdsub, ps_atom, atom) {
     *atom = (ps_atom){
         .cmdsub.allo = p->ast->allo,
@@ -417,7 +416,6 @@ PARSE_FUNC(parse_cmdsub, ps_atom, atom) {
     return 0;
 }
 
-[[nodiscard]]
 PARSE_FUNC(parse_procsub, ps_atom, atom) {
     *atom = (ps_atom){
         .procsub.allo = p->ast->allo,
@@ -444,7 +442,6 @@ static void end_part(ps_part *part, ps_parse *p) {
     lx_set_mode(CUR_LEX(p), LX_M_NOQ);
 }
 
-[[nodiscard]]
 PARSE_FUNC(parse_dblq, ps_part, part) {
     assert(part && p);
 
@@ -518,7 +515,6 @@ fail:
     return 0;
 }
 
-[[nodiscard]]
 PARSE_FUNC(parse_sglq, ps_part, part) {
     assert(part && p);
 
@@ -578,7 +574,6 @@ static bool can_expand_tilde(ps_part *part, ps_word *word, ps_parse *p) {
     return (!lx_is_word(t.kind));
 }
 
-[[nodiscard]]
 PARSE_FUNC(parse_noq, ps_word, word) {
     /* we need to save this becuase if an alias expanded then
      * when we go to save raw later CUR_LEX() will not point
@@ -641,8 +636,7 @@ done:
     return status;
 }
 
-[[nodiscard]]
-static int parse_word(ps_word *word, ps_parse *p) {
+PARSE_FUNC(parse_word, ps_word, word) {
     *word = (ps_word){
         .parts.allo = p->ast->allo,
         .i = p->tok.i,
@@ -706,7 +700,6 @@ static bool is_io_num(ps_parse *p) {
     return true;
 }
 
-[[nodiscard]]
 PARSE_FUNC(parse_io_num, int, io_num) {
     if (!is_io_num(p))
         return -1;
@@ -725,7 +718,6 @@ PARSE_FUNC(parse_io_num, int, io_num) {
     return 0;
 }
 
-[[nodiscard]]
 PARSE_FUNC(parse_hdoc, ps_hdoc, hdoc) {
     *hdoc = (ps_hdoc){0};
 
@@ -737,7 +729,6 @@ PARSE_FUNC(parse_hdoc, ps_hdoc, hdoc) {
     return 0;
 }
 
-[[nodiscard]]
 PARSE_FUNC(parse_redir, ps_redir, redir) {
     *redir = (ps_redir){0};
 
@@ -782,7 +773,6 @@ PARSE_FUNC(parse_redir, ps_redir, redir) {
     return 0;
 }
 
-[[nodiscard]]
 PARSE_FUNC(parse_bgroup, ps_cmd, cmd) {
     cmd->kind = PS_CMD_BGROUP;
     cmd->bgroup = (ps_ast){
@@ -797,7 +787,6 @@ PARSE_FUNC(parse_bgroup, ps_cmd, cmd) {
     return 0;
 }
 
-[[nodiscard]]
 PARSE_FUNC(parse_subsh, ps_cmd, cmd) {
     cmd->kind = PS_CMD_SUBSH;
     cmd->subsh = (ps_ast){
@@ -843,7 +832,6 @@ PARSE_FUNC(parse_if_part, ps_if_part, part) {
     return 0;
 }
 
-[[nodiscard]]
 PARSE_FUNC(parse_if, ps_cmd, cmd) {
     if (!lx_is_word(p->tok.kind) || get_special(p) != LX_SP_IF)
         return -1;
@@ -875,7 +863,6 @@ PARSE_FUNC(parse_if, ps_cmd, cmd) {
     return 0;
 }
 
-[[nodiscard]]
 PARSE_FUNC(parse_while, ps_cmd, cmd) {
     if (!lx_is_word(p->tok.kind) || get_special(p) != LX_SP_WHILE)
         return -1;
@@ -905,7 +892,6 @@ PARSE_FUNC(parse_while, ps_cmd, cmd) {
     return 0;
 }
 
-[[nodiscard]]
 PARSE_FUNC(parse_for, ps_cmd, cmd) {
     if (get_special(p) != LX_SP_FOR)
         return -1;
@@ -937,7 +923,7 @@ PARSE_FUNC(parse_for, ps_cmd, cmd) {
             return -1;
     }
 
-    eat_newlines(p);
+    eat_newlines(p, TOK_ADV_REQ);
 
     if (parse_ast_pair(&cmd->for_st.body, LX_TOK_LBRACE, LX_TOK_RBRACE,
                 true, p) == -1)
@@ -946,7 +932,6 @@ PARSE_FUNC(parse_for, ps_cmd, cmd) {
     return 0;
 }
 
-[[nodiscard]]
 PARSE_FUNC(parse_func, ps_cmd, cmd) {
     cmd->kind = PS_CMD_FUNC;
     cmd->ast = p->ast;
@@ -965,13 +950,13 @@ PARSE_FUNC(parse_func, ps_cmd, cmd) {
 
     tok_advance(p, 0);
 
-    if (tok_expect(LX_TOK_LPAREN, p) == -1)
+    if (tok_expect(LX_TOK_LPAREN, 0, p) == -1)
         return -1;
 
-    if (tok_expect(LX_TOK_RPAREN, p) == -1)
+    if (tok_expect(LX_TOK_RPAREN, TOK_ADV_REQ, p) == -1)
         return -1;
 
-    eat_newlines(p);
+    eat_newlines(p, TOK_ADV_REQ);
 
     if (parse_ast_pair(&cmd->func.body, LX_TOK_LBRACE, LX_TOK_RBRACE,
                 true, p) == -1)
@@ -980,7 +965,6 @@ PARSE_FUNC(parse_func, ps_cmd, cmd) {
     return 0;
 }
 
-[[nodiscard]]
 PARSE_FUNC(parse_case, ps_switch, switch_st) {
     ps_case *case_st = linc_array_push(&switch_st->cases);
     *case_st = (ps_case){
@@ -1010,7 +994,7 @@ PARSE_FUNC(parse_case, ps_switch, switch_st) {
     if (p->tok.kind == LX_TOK_SEMI)
         tok_advance(p, 0);
 
-    eat_newlines(p);
+    eat_newlines(p, 0);
 
     if (parse_ast(&case_st->body, LXSET(LX_TOK_RBRACE, LX_SP_CASE), p) == -1)
         return -1;
@@ -1018,7 +1002,6 @@ PARSE_FUNC(parse_case, ps_switch, switch_st) {
     return 0;
 }
 
-[[nodiscard]]
 PARSE_FUNC(parse_switch, ps_cmd, cmd) {
     cmd->kind = PS_CMD_SWITCH;
     cmd->switch_st = (ps_switch){
@@ -1033,16 +1016,16 @@ PARSE_FUNC(parse_switch, ps_cmd, cmd) {
     if (parse_word(&cmd->switch_st.expr, p) == -1)
         return -1;
 
-    if (tok_expect(LX_TOK_LBRACE, p) == -1)
+    if (tok_expect(LX_TOK_LBRACE, 0, p) == -1)
         return -1;
 
-    eat_newlines(p);
+    eat_newlines(p, 0);
 
     while (get_special(p) == LX_SP_CASE)
         if (parse_case(&cmd->switch_st, p) == -1)
             return -1;
 
-    if (tok_expect(LX_TOK_RBRACE, p) == -1)
+    if (tok_expect(LX_TOK_RBRACE, 0, p) == -1)
         return -1;
 
     return 0;
@@ -1054,7 +1037,6 @@ static bool is_simple(ps_parse *p) {
                                    || is_io_num(p);
 }
 
-[[nodiscard]]
 PARSE_FUNC(parse_simple, ps_cmd, cmd) {
     if (!is_simple(p))
         return -1;
@@ -1095,7 +1077,6 @@ static int parse_special(ps_cmd *cmd, ps_parse *p) {
     }
 }
 
-[[nodiscard]]
 PARSE_FUNC(parse_cmd, ps_cmd, cmd) {
     *cmd = (ps_cmd){
         .simple.words.allo = p->ast->allo,
@@ -1107,8 +1088,10 @@ PARSE_FUNC(parse_cmd, ps_cmd, cmd) {
         char *value;
         if (try_get_alias(&value, p) == -1)
             return -1;
-        if (value)
+        if (value) {
             push_source(value, p);
+            tok_advance(p, 0);
+        }
     }
 
     if (p->tok.kind == LX_TOK_LPAREN) {
@@ -1138,8 +1121,7 @@ PARSE_FUNC(parse_cmd, ps_cmd, cmd) {
     return 0;
 }
 
-[[nodiscard]]
-static int parse_pline(ps_pline *pline, ps_parse *p) {
+PARSE_FUNC(parse_pline, ps_pline, pline) {
     *pline = (ps_pline){
         .cmds.allo = p->ast->allo,
         .i = p->tok.i,
@@ -1154,8 +1136,8 @@ static int parse_pline(ps_pline *pline, ps_parse *p) {
         return -1;
 
     while (p->tok.kind == LX_TOK_PIPE) {
-        tok_advance(p, 0);
-        eat_newlines(p);
+        tok_advance(p, TOK_ADV_REQ);
+        eat_newlines(p, TOK_ADV_REQ);
 
         if (parse_cmd(linc_array_push(&pline->cmds), p) == -1)
             return -1;
@@ -1164,16 +1146,15 @@ static int parse_pline(ps_pline *pline, ps_parse *p) {
     return 0;
 }
 
-[[nodiscard]]
-static int parse_andor(ps_andor *andor, ps_parse *p) {
+PARSE_FUNC(parse_andor, ps_andor, andor) {
     ps_andor_op op =
         (p->tok.kind == LX_TOK_AND_IF) ? PS_AND_IF :
         (p->tok.kind == LX_TOK_OR_IF)  ? PS_OR_IF  : PS_NO_IF;
 
     if (op != PS_NO_IF)
-        tok_advance(p, 0);
+        tok_advance(p, TOK_ADV_REQ);
 
-    eat_newlines(p);
+    eat_newlines(p, TOK_ADV_REQ);
 
     *andor = (ps_andor){
         .op = op,
@@ -1186,17 +1167,14 @@ static int parse_andor(ps_andor *andor, ps_parse *p) {
     return 0;
 }
 
-[[nodiscard]]
-static int parse_chain(ps_chain *chain, ps_parse *p) {
+PARSE_FUNC(parse_chain, ps_chain, chain) {
     *chain = (ps_chain){
         .andors.allo = p->ast->allo,
         .i = p->tok.i,
     };
 
-    if (TOKIN(p->tok.kind, LX_TOK_AND_IF, LX_TOK_OR_IF)) {
-        err_tok(p);
+    if (TOKIN(p->tok.kind, LX_TOK_AND_IF, LX_TOK_OR_IF))
         return -1;
-    }
 
     if (parse_andor(linc_array_push(&chain->andors), p) == -1)
         return -1;
@@ -1242,7 +1220,7 @@ static bool recover_to_delim(int delims[], ps_parse *p) {
 
 [[nodiscard]]
 static int parse_ast(ps_ast *ast, int delims[], ps_parse *p) {
-    eat_newlines(p);
+    eat_newlines(p, TOK_ADV_REQ);
 
     while (true) {
         ps_chain *chain = linc_array_push(&ast->chains);
@@ -1263,6 +1241,18 @@ static int parse_ast(ps_ast *ast, int delims[], ps_parse *p) {
 
         if (check_delims(delims, p))
             break;
+
+        if (!IN_NESTED_SRC(p) && p->tok.kind == LX_TOK_EOF) {
+            if (p->opts.input_cb) {
+                push_source(p->opts.input_cb("", 0), p);
+                tok_advance(p, TOK_ADV_REQ);
+
+                if (check_delims(delims, p))
+                    break;
+
+                continue;
+            }
+        }
 
         if (!found_sep) {
             err_tok(p);
@@ -1305,7 +1295,7 @@ static int parse_ast_pair(ps_ast *ast, lx_kind a, lx_kind b, bool skip_ws,
     lx_mode m = CUR_LEX(p)->mode;
     lx_set_mode(CUR_LEX(p), LX_M_NOQ);
 
-    if (tok_expect(a, p) == -1)
+    if (tok_expect(a, TOK_ADV_REQ, p) == -1)
         goto fail;
 
     if (parse_ast(ast, LXSET(b), p) == -1)
@@ -1372,7 +1362,7 @@ static int parse_single(ps_parse *p) {
             return -1;
         } else if (p->tok.kind == LX_TOK_SEMI) {
             tok_advance(p, 0);
-            eat_newlines(p);
+            eat_newlines(p, 0);
         } else if (p->tok.kind == LX_TOK_NL) {
             tok_advance(p, 0);
             break;
@@ -1420,7 +1410,7 @@ int ps_next(ps_parse *p, ps_ast **ast) {
     };
 
     tok_advance(p, 0);
-    eat_newlines(p);
+    eat_newlines(p, 0);
 
     if (p->tok.kind == LX_TOK_EOF) {
         ast_release(p->ast);

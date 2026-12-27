@@ -470,7 +470,7 @@ static void input_update(bool add_shadow) {
     if (input_syntax_hl)
         input_highlight(&ibuf, lstart(), line_len());
 
-    if (add_shadow) {
+    if (input_syntax_hl && add_shadow) {
         char *shadow = history_get_shadow();
 
         if (shadow)

@@ -28,6 +28,11 @@ and `RECOVERY`.
 Then once we have that structured data, ideally we don't do any actual
 presentation in the parser. We just use a callback that the shell writes.
 
+Eventaully I'm going to focus on real input driven multi line editing but for
+now the parser callbacks are simple and are a nice usability boost. It's
+probably going to be a bit before the input update anyways. Also the input
+module can benefit from the same structured parse status.
+
 ---
 
 ## 2026-12-25

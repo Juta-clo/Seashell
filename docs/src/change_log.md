@@ -8,10 +8,12 @@ eventaully.
 
 ### Scratch
 
-- **NEXT**: Add bit flags to tok_advance() that controls whether to preserve
-  white space tokens and whether input request is acceptable.
-- More callbacks for input requests. switch foo {\n -> request input,
-  expose a "prebuffer" for current src before the request for highlighting
+- parse error and input request both need prebuffer for highlighting
+- Indention in input request? Query latest prompt length
+- Finish switch statement interactive input request handling
+- Decouple token advancement from token requests.
+
+- $(\n echo\n )\n is bugged. Perhaps remove word and part span tracking
 - assert on `tok_advance_ws()` when already on EOF? (yes)
 - HDOC, unquoted delimiter, expand variables + cmdsub
 - Peek tok in a *specific* mode. based

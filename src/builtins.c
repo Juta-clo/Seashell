@@ -1022,6 +1022,14 @@ static sh_status run_args_builtin(int argc, char **argv, shell_env *_) {
 static int parse_depth;
 
 static void on_parse_trace(ps_trace_ctx *ctx) {
+    if (ctx->type == PS_TRACE_ENTER || ctx->type == PS_TRACE_EXIT)
+        if (STREQ(ctx->enter, "parse_chain") ||
+            STREQ(ctx->enter, "parse_andor") ||
+            STREQ(ctx->enter, "parse_pline") ||
+            STREQ(ctx->enter, "parse_cmd")   ||
+            STREQ(ctx->enter, "parse_text"))
+            return;
+
     if (ctx->type == PS_TRACE_EXIT)
         --parse_depth;
 
