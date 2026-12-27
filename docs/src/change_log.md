@@ -10,17 +10,11 @@ eventaully.
 
 - **NEXT**: Add bit flags to tok_advance() that controls whether to preserve
   white space tokens and whether input request is acceptable.
-
-- More callbacks to request more input? switch foo {\n -> request case
-  statement, use a "prebuffer" abstraction for stuff before the request for
-  highlighting
-
+- More callbacks for input requests. switch foo {\n -> request input,
+  expose a "prebuffer" for current src before the request for highlighting
 - assert on `tok_advance_ws()` when already on EOF? (yes)
-- HDOC, unquoted delimiter, expand variables
+- HDOC, unquoted delimiter, expand variables + cmdsub
 - Peek tok in a *specific* mode. based
-- fix: echo ~// -> /home/name/ (expect /home/name//)
-- Write a syntax diagnostic script test
-- Test for diagnostic from error in alias, and error out of alias containing alias
 - Highlighting should expand aliases, to ascribe error tokens accurately
 - Decouple syntax highlighting and `ibuf` from the input module?
 - Reuse parse_word function, with lexer mode that recognizes variables, escapes
@@ -30,6 +24,9 @@ eventaully.
   then take the appropriate action. That lets the parse routine be the same
   regardless.
 - alias expansion in hdoc word body parsing?
+- fix: echo ~// -> /home/name/ (expect /home/name//)
+- Write a syntax diagnostic script test
+- Test for diagnostic from error in alias, and error out of alias containing alias
 
 - Sigint or other signal while in pending hdoc
 - tok_advance_from_to(from, to) ?

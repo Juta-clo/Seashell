@@ -1019,49 +1019,53 @@ static sh_status run_args_builtin(int argc, char **argv, shell_env *_) {
     return STATUS_SUCCESS;
 }
 
+static int parse_depth;
+
 static void on_parse_trace(ps_trace_ctx *ctx) {
+    if (ctx->type == PS_TRACE_EXIT)
+        --parse_depth;
+
+    LOG_INFO("parse_depth = %d", parse_depth);
+
+    for (int i = 0; i < parse_depth; ++i)
+        printf("  ");
+
     switch (ctx->type) {
     case PS_TRACE_ERROR:
-        printf("\x1b[31merror\x1b[m:      ");
+        printf("\x1b[31merror\x1b[m ");
         break;
     case PS_TRACE_ADVANCE:
-        printf("\x1b[34madvance\x1b[m:    ");
+        printf("\x1b[34madvance\x1b[m ");
         break;
     case PS_TRACE_RECOVER:
-        printf("\x1b[33mrecover\x1b[m:    ");
+        printf("\x1b[33mrecover\x1b[m ");
         break;
     case PS_TRACE_ENTER:
-        printf("\x1b[37menter\x1b[m:      %s\n", ctx->enter);
+        printf("\x1b[37menter\x1b[m %s\n", ctx->enter);
+        ++parse_depth;
         return;
     case PS_TRACE_EXIT:
-        printf("\x1b[37mexit\x1b[m:       %s\n", ctx->enter);
+        printf("\x1b[37mexit\x1b[m %s\n", ctx->enter);
         return;
     }
 
-    printf("%-16s", lx_tok_kind_str(ctx->tok.kind));
+    printf("%s", lx_tok_kind_str(ctx->tok.kind));
 
-    if (ctx->tok.kind == LX_TOK_EOF) {
-        printf("%-10s", "EOF");
-    } else {
-        char buf[4096];
-        if (snprintf(buf, sizeof(buf), "[%.*s]", (int)ctx->tok.n,
-                    ctx->tok.start) == -1)
-            return;
-        printf("%-10s", buf);
-    }
+    if (!TOKIN(ctx->tok.kind, LX_TOK_EOF, LX_TOK_SPACE))
+        printf(" [%.*s]", (int)ctx->tok.n, ctx->tok.start);
 
     switch (ctx->mode) {
     case LX_M_DBLQ:
-        printf("%s", " in double quote mode\n");
+        printf("%s", " in DBLQ\n");
         break;
     case LX_M_SGLQ:
-        printf("%s", " in single quote mode\n");
+        printf("%s", " in SGLQ\n");
         break;
     case LX_M_NOQ:
-        printf("%s", " in no quote mode\n");
+        printf("%s", " in NOQ\n");
         break;
     case LX_M_LINES:
-        printf("%s", " in lines mode\n");
+        printf("%s", " in LINES\n");
         break;
     default:
         break;
@@ -1071,6 +1075,8 @@ static void on_parse_trace(ps_trace_ctx *ctx) {
 static sh_status run_trace_builtin(int argc, char **argv, shell_env *_) {
     if (argc != 2)
         use_err("not enough arguments");
+
+    parse_depth = 0;
 
     ps_opt popts = {
         .trace_cb = on_parse_trace,

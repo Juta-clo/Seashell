@@ -9,6 +9,29 @@ about the accuracy or up to date-ness of the information.
 
 ## 2026-12-25
 
+Starting to realize that grammer productions should not initiate responses to
+failure, success, recovery, etc. They should just report it, and ideally in a
+consistent way. That lets us centralize our response. Starting to do this with
+the `parse_enter()` and `parse_exit()` functions. Instead of every single
+production function worrying about calling `err_tok()` and traces, we just
+define the seams of each parse function. What it returns, how to identify error
+tokens during its parsing, etc.
+
+So a much more structured return value is probably in order. Currently the pain
+point is recovery. I currently return 0 on failure that recovered so the outer
+wrapper doesn't know what happened and subsequently can't mark the token as an
+error. So I'm thinking we return a struct with context fields like the
+expected/actual token(s), the grammer structre name, and perhaps a context
+message if appropriate. Then also a status which would include `OK`, `ERROR`
+and `RECOVERY`.
+
+Then once we have that structured data, ideally we don't do any actual
+presentation in the parser. We just use a callback that the shell writes.
+
+---
+
+## 2026-12-25
+
 We've had our first nice showcase of the lexer modes being useful. For HDOC
 lexing all I had to do was define a mode that only recognzied newlines. So when
 I need to read an HDOC I simply switch to it and parse like normal. Bascially
