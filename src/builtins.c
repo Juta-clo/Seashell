@@ -451,16 +451,12 @@ static sh_status run_wait_builtin(int argc, char **argv, shell_env *_) {
 }
 
 static sh_status run_true_builtin(int argc, char **argv, shell_env *_) {
-    if (validate_argc(argv[0], argc, 0, 0) == -1)
-        return STATUS_FAIL;
-
+    (void)argc,(void)argv;
     return STATUS_SUCCESS;
 }
 
 static sh_status run_false_builtin(int argc, char **argv, shell_env *_) {
-    if (validate_argc(argv[0], argc, 0, 0) == -1)
-        return STATUS_FAIL;
-
+    (void)argc,(void)argv;
     return STATUS_FAIL;
 }
 

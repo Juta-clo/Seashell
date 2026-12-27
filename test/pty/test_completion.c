@@ -162,16 +162,6 @@ TEST(completion, command_in_incomplete_subshell) {
     );
 }
 
-TEST(completion, command_in_incomplete_subshell_before_pipe) {
-    vt_send_str("(gre | a");
-    for (size_t i = 0; i < 4; ++i)
-        vt_send_key(VTERM_KEY_LEFT, VTERM_MOD_NONE);
-    vt_send_key(VTERM_KEY_TAB, VTERM_MOD_NONE);
-    assert_term(0, PROMPT_LEN + 5,
-        PROMPT "(grep | a"
-    );
-}
-
 TEST(completion, command_in_subshell_after_pipe) {
     vt_send_str("a | (gre)");
     vt_send_key(VTERM_KEY_LEFT, VTERM_MOD_NONE);
@@ -275,20 +265,6 @@ TEST(completion, wildcard_directory_cycles_concrete_paths) {
     }
 }
 
-/* TODO: Waiting on input module integration */
-IGNORE_TEST(completion, trailing_slash_on_unreadable_directory) {
-    vt_send_str("mkdir -p -m 0300 /tmp/unreadable\n");
-    assert_term_clear(1, PROMPT_LEN,
-        PROMPT "mkdir -p -m 0300 /tmp/unreadable",
-        PROMPT
-    );
-
-    vt_send_str("cd /tmp/unreadable/");
-    assert_term_attr(0, PROMPT_LEN + 19,
-        PROMPT "%[g]cd%[] /tmp/unreadable/"
-    );
-}
-
 TEST(completion, directory_completion_from_root_directory) {
     vt_send_str("cd /tm");
     vt_send_key(VTERM_KEY_TAB, VTERM_MOD_NONE);
@@ -297,12 +273,13 @@ TEST(completion, directory_completion_from_root_directory) {
     );
 }
 
-/* TODO: Waiting on input module integration */
-IGNORE_TEST(completion, completion_works_after_parse_error) {
-    vt_send_str("| cd /tm");
+TEST(completion, command_in_incomplete_subshell_before_pipe) {
+    vt_send_str("(gre | a");
+    for (size_t i = 0; i < 4; ++i)
+        vt_send_key(VTERM_KEY_LEFT, VTERM_MOD_NONE);
     vt_send_key(VTERM_KEY_TAB, VTERM_MOD_NONE);
-    assert_term_attr(0, PROMPT_LEN + 10,
-        PROMPT HL_SYNTAX(|) " " HL_CMD(cd) " " HL_PATH(/tmp/)
+    assert_term(0, PROMPT_LEN + 5,
+        PROMPT "(grep | a"
     );
 }
 
@@ -330,8 +307,6 @@ TEST_GROUP_RUNNER(completion) {
     RUN_TEST_CASE(completion, relative_path_with_prefix);
     RUN_TEST_CASE(completion, prefix_with_spaces_that_are_already_escaped);
     RUN_TEST_CASE(completion, wildcard_directory_cycles_concrete_paths);
-    RUN_TEST_CASE(completion, trailing_slash_on_unreadable_directory);
     RUN_TEST_CASE(completion, directory_completion_from_root_directory);
-    RUN_TEST_CASE(completion, completion_works_after_parse_error);
     RUN_TEST_CASE(completion, command_in_incomplete_subshell_before_pipe);
 }

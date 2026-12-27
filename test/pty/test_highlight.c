@@ -300,11 +300,31 @@ TEST(highlight, higlight_with_cursor_on_empty_redirect_target) {
     );
 }
 
-/* TODO: Confine the index syntax error, and try parse rest of for */
 IGNORE_TEST(highlight, quoted_for_ind_highlighted_as_error) {
     vt_send_str("for \"foo\" in");
     assert_term_attr(0, PROMPT_LEN + 12,
         PROMPT HL_SPEC(for) " " HL_SYNTAX_RAW("\"foo\"") " " HL_SPEC(in)
+    );
+}
+
+IGNORE_TEST(highlight, trailing_slash_on_unreadable_directory) {
+    vt_send_str("mkdir -p -m 0300 /tmp/unreadable\n");
+    assert_term_clear(1, PROMPT_LEN,
+        PROMPT "mkdir -p -m 0300 /tmp/unreadable",
+        PROMPT
+    );
+
+    vt_send_str("cd /tmp/unreadable/");
+    assert_term_attr(0, PROMPT_LEN + 19,
+        PROMPT "%[g]cd%[] /tmp/unreadable/"
+    );
+}
+
+IGNORE_TEST(highlight, completion_works_after_parse_error) {
+    vt_send_str("| cd /tm");
+    vt_send_key(VTERM_KEY_TAB, VTERM_MOD_NONE);
+    assert_term_attr(0, PROMPT_LEN + 10,
+        PROMPT HL_SYNTAX(|) " " HL_CMD(cd) " " HL_PATH(/tmp/)
     );
 }
 
@@ -345,4 +365,6 @@ TEST_GROUP_RUNNER(highlight) {
     RUN_TEST_CASE(highlight, for_val_and_ind_do_not_highlight_options);
     RUN_TEST_CASE(highlight, higlight_with_cursor_on_empty_redirect_target);
     RUN_TEST_CASE(highlight, quoted_for_ind_highlighted_as_error);
+    RUN_TEST_CASE(highlight, trailing_slash_on_unreadable_directory);
+    RUN_TEST_CASE(highlight, completion_works_after_parse_error);
 }
