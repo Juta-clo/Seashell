@@ -101,191 +101,6 @@ void ast_release(ps_ast *ast) {
     }
 }
 
-/*************** Cursor context ***************/
-
-// static ps_chain *ind_chain(int curs, ps_ast *ast) {
-//     for (size_t i = ast->chains.size; i > 0; --i) {
-//         ps_chain *chain = &ast->chains.data[i - 1];
-//         if (curs >= chain->i)
-//             return chain;
-//     }
-//
-//     return nullptr;
-// }
-//
-// static ps_andor *ind_andor(int curs, ps_chain *chain) {
-//     for (size_t i = chain->andors.size; i > 0; --i) {
-//         ps_andor *andor = &chain->andors.data[i - 1];
-//         if (curs >= andor->i)
-//             return andor;
-//     }
-//
-//     return nullptr;
-// }
-//
-// static ps_cmd *ind_cmd(int curs, ps_andor *andor) {
-//     for (size_t i = andor->pline.cmds.size; i > 0; --i) {
-//         ps_cmd *cmd = &andor->pline.cmds.data[i - 1];
-//         if (curs >= cmd->i)
-//             return cmd;
-//     }
-//
-//     return nullptr;
-// }
-//
-// static bool in_word(int curs, ps_word *word) {
-//     if (word->parts.size == 0)
-//         return false;
-//
-//     return (curs >= word->i && curs <= word->i + word->n);
-// }
-//
-// static int ind_redir(int curs, ps_cmd *cmd, ps_word **word) {
-//     for (size_t i = 0; i < cmd->redirs.size; ++i) {
-//         ps_word *target = &cmd->redirs.data[i].target;
-//         if (in_word(curs, target)) {
-//             *word = target;
-//             return ps_word_redir;
-//         }
-//         if (curs < target->i)
-//             break;
-//     }
-//
-//     *word = nullptr;
-//     return ps_word_none;
-// }
-//
-// static int ind_simple(int curs, ps_cmd *cmd, ps_word **word) {
-//     for (size_t i = 0; i < cmd->simple.words.size; ++i) {
-//         ps_word *arg = &cmd->simple.words.data[i];
-//         if (in_word(curs, arg)) {
-//             *word = arg;
-//             return (i == 0) ? ps_word_name : ps_word_arg;
-//         }
-//         if (curs < arg->i)
-//             break;
-//     }
-//
-//     *word = nullptr;
-//     return ps_word_none;
-// }
-//
-// static int ind_if(int curs, ps_cmd *cmd, ps_word **word) {
-//     int type;
-//
-//     for (size_t i = 0; i < cmd->if_st.parts.size; ++i) {
-//         ps_if_part *part = &cmd->if_st.parts.data[i];
-//
-//         if (part->has_cond) {
-//             type = ast_ind_word(curs, &part->cond, word);
-//             if (type != ps_word_none)
-//                 return type;
-//         }
-//
-//         type = ast_ind_word(curs, &part->body, word);
-//         if (type != ps_word_none)
-//             return type;
-//     }
-//
-//     return ps_word_none;
-// }
-//
-// static int ind_while(int curs, ps_cmd *cmd, ps_word **word) {
-//     int type = ast_ind_word(curs, &cmd->while_st.cond, word);
-//     if (type != PS_WORD_NONE)
-//         return type;
-//
-//     return ast_ind_word(curs, &cmd->while_st.body, word);
-// }
-//
-// static int ind_for(int curs, ps_cmd *cmd, ps_word **word) {
-//     ps_for *for_st = &cmd->for_st;
-//
-//     if (in_word(curs, &for_st->ind)) {
-//         *word = &for_st->ind;
-//         return PS_WORD_FOR_IND;
-//     }
-//
-//     for (size_t i = 0; i < for_st->vals.size; ++i) {
-//         ps_word *val = &for_st->vals.data[i];
-//
-//         if (in_word(curs, val)) {
-//             *word = val;
-//             return PS_WORD_FOR_VAL;
-//         }
-//     }
-//
-//     return ast_ind_word(curs, &for_st->body, word);
-// }
-//
-// static int ind_switch(int curs, ps_cmd *cmd, ps_word **word) {
-//     if (in_word(curs, &cmd->switch_st.expr)) {
-//         *word = &cmd->switch_st.expr;
-//         return PS_WORD_SWITCH_EXPR;
-//     }
-//
-//     for (size_t i = 0; i < cmd->switch_st.cases.size; ++i) {
-//         ps_case *case_st = &cmd->switch_st.cases.data[i];
-//
-//         for (size_t i = 0; i < case_st->patterns.size; ++i) {
-//             ps_word *pattern = &case_st->patterns.data[i];
-//             if (in_word(curs, pattern)) {
-//                 *word = pattern;
-//                 return PS_WORD_SWITCH_PATTERN;
-//             }
-//         }
-//
-//         int type = ast_ind_word(curs, &case_st->body, word);
-//         if (type != PS_WORD_NONE)
-//             return type;
-//     }
-//
-//     return PS_WORD_NONE;
-// }
-//
-// int ast_ind_word(int curs, ps_ast *ast, ps_word **word) {
-//     assert(ast && word);
-//
-//     *word = nullptr;
-//
-//     ps_chain *chain = ind_chain(curs, ast);
-//     if (!chain)
-//         return PS_WORD_NONE;
-//
-//     ps_andor *andor = ind_andor(curs, chain);
-//     if (!andor)
-//         return PS_WORD_NONE;
-//
-//     ps_cmd *cmd = ind_cmd(curs, andor);
-//     if (!cmd)
-//         return PS_WORD_NONE;
-//
-//     int type = ind_redir(curs, cmd, word);
-//     if (type != PS_WORD_NONE)
-//         return type;
-//
-//     switch (cmd->kind) {
-//     case PS_CMD_SIMPLE:
-//         return ind_simple(curs, cmd, word);
-//     case PS_CMD_SUBSH:
-//         return ast_ind_word(curs, &cmd->subsh, word);
-//     case PS_CMD_BGROUP:
-//         return ast_ind_word(curs, &cmd->bgroup, word);
-//     case PS_CMD_IF:
-//         return ind_if(curs, cmd, word);
-//     case PS_CMD_WHILE:
-//         return ind_while(curs, cmd, word);
-//     case PS_CMD_FOR:
-//         return ind_for(curs, cmd, word);
-//     case PS_CMD_FUNC:
-//         return ast_ind_word(curs, &cmd->func.body, word);
-//     case PS_CMD_SWITCH:
-//         return ind_switch(curs, cmd, word);
-//     default:
-//         assert(false && "unexpected command type");
-//     }
-// }
-
 /*************** Text representation creation ***************/
 
 static void str_append_free(char *s, linc_string *base) {
@@ -542,3 +357,188 @@ void ast_visitor(ps_ast *ast, ast_node_cb *cb, void *ctx) {
         cb(node, ctx);
     }
 }
+
+/*************** Cursor context ***************/
+
+// static ps_chain *ind_chain(int curs, ps_ast *ast) {
+//     for (size_t i = ast->chains.size; i > 0; --i) {
+//         ps_chain *chain = &ast->chains.data[i - 1];
+//         if (curs >= chain->i)
+//             return chain;
+//     }
+//
+//     return nullptr;
+// }
+//
+// static ps_andor *ind_andor(int curs, ps_chain *chain) {
+//     for (size_t i = chain->andors.size; i > 0; --i) {
+//         ps_andor *andor = &chain->andors.data[i - 1];
+//         if (curs >= andor->i)
+//             return andor;
+//     }
+//
+//     return nullptr;
+// }
+//
+// static ps_cmd *ind_cmd(int curs, ps_andor *andor) {
+//     for (size_t i = andor->pline.cmds.size; i > 0; --i) {
+//         ps_cmd *cmd = &andor->pline.cmds.data[i - 1];
+//         if (curs >= cmd->i)
+//             return cmd;
+//     }
+//
+//     return nullptr;
+// }
+//
+// static bool in_word(int curs, ps_word *word) {
+//     if (word->parts.size == 0)
+//         return false;
+//
+//     return (curs >= word->i && curs <= word->i + word->n);
+// }
+//
+// static int ind_redir(int curs, ps_cmd *cmd, ps_word **word) {
+//     for (size_t i = 0; i < cmd->redirs.size; ++i) {
+//         ps_word *target = &cmd->redirs.data[i].target;
+//         if (in_word(curs, target)) {
+//             *word = target;
+//             return ps_word_redir;
+//         }
+//         if (curs < target->i)
+//             break;
+//     }
+//
+//     *word = nullptr;
+//     return ps_word_none;
+// }
+//
+// static int ind_simple(int curs, ps_cmd *cmd, ps_word **word) {
+//     for (size_t i = 0; i < cmd->simple.words.size; ++i) {
+//         ps_word *arg = &cmd->simple.words.data[i];
+//         if (in_word(curs, arg)) {
+//             *word = arg;
+//             return (i == 0) ? ps_word_name : ps_word_arg;
+//         }
+//         if (curs < arg->i)
+//             break;
+//     }
+//
+//     *word = nullptr;
+//     return ps_word_none;
+// }
+//
+// static int ind_if(int curs, ps_cmd *cmd, ps_word **word) {
+//     int type;
+//
+//     for (size_t i = 0; i < cmd->if_st.parts.size; ++i) {
+//         ps_if_part *part = &cmd->if_st.parts.data[i];
+//
+//         if (part->has_cond) {
+//             type = ast_ind_word(curs, &part->cond, word);
+//             if (type != ps_word_none)
+//                 return type;
+//         }
+//
+//         type = ast_ind_word(curs, &part->body, word);
+//         if (type != ps_word_none)
+//             return type;
+//     }
+//
+//     return ps_word_none;
+// }
+//
+// static int ind_while(int curs, ps_cmd *cmd, ps_word **word) {
+//     int type = ast_ind_word(curs, &cmd->while_st.cond, word);
+//     if (type != PS_WORD_NONE)
+//         return type;
+//
+//     return ast_ind_word(curs, &cmd->while_st.body, word);
+// }
+//
+// static int ind_for(int curs, ps_cmd *cmd, ps_word **word) {
+//     ps_for *for_st = &cmd->for_st;
+//
+//     if (in_word(curs, &for_st->ind)) {
+//         *word = &for_st->ind;
+//         return PS_WORD_FOR_IND;
+//     }
+//
+//     for (size_t i = 0; i < for_st->vals.size; ++i) {
+//         ps_word *val = &for_st->vals.data[i];
+//
+//         if (in_word(curs, val)) {
+//             *word = val;
+//             return PS_WORD_FOR_VAL;
+//         }
+//     }
+//
+//     return ast_ind_word(curs, &for_st->body, word);
+// }
+//
+// static int ind_switch(int curs, ps_cmd *cmd, ps_word **word) {
+//     if (in_word(curs, &cmd->switch_st.expr)) {
+//         *word = &cmd->switch_st.expr;
+//         return PS_WORD_SWITCH_EXPR;
+//     }
+//
+//     for (size_t i = 0; i < cmd->switch_st.cases.size; ++i) {
+//         ps_case *case_st = &cmd->switch_st.cases.data[i];
+//
+//         for (size_t i = 0; i < case_st->patterns.size; ++i) {
+//             ps_word *pattern = &case_st->patterns.data[i];
+//             if (in_word(curs, pattern)) {
+//                 *word = pattern;
+//                 return PS_WORD_SWITCH_PATTERN;
+//             }
+//         }
+//
+//         int type = ast_ind_word(curs, &case_st->body, word);
+//         if (type != PS_WORD_NONE)
+//             return type;
+//     }
+//
+//     return PS_WORD_NONE;
+// }
+//
+// int ast_ind_word(int curs, ps_ast *ast, ps_word **word) {
+//     assert(ast && word);
+//
+//     *word = nullptr;
+//
+//     ps_chain *chain = ind_chain(curs, ast);
+//     if (!chain)
+//         return PS_WORD_NONE;
+//
+//     ps_andor *andor = ind_andor(curs, chain);
+//     if (!andor)
+//         return PS_WORD_NONE;
+//
+//     ps_cmd *cmd = ind_cmd(curs, andor);
+//     if (!cmd)
+//         return PS_WORD_NONE;
+//
+//     int type = ind_redir(curs, cmd, word);
+//     if (type != PS_WORD_NONE)
+//         return type;
+//
+//     switch (cmd->kind) {
+//     case PS_CMD_SIMPLE:
+//         return ind_simple(curs, cmd, word);
+//     case PS_CMD_SUBSH:
+//         return ast_ind_word(curs, &cmd->subsh, word);
+//     case PS_CMD_BGROUP:
+//         return ast_ind_word(curs, &cmd->bgroup, word);
+//     case PS_CMD_IF:
+//         return ind_if(curs, cmd, word);
+//     case PS_CMD_WHILE:
+//         return ind_while(curs, cmd, word);
+//     case PS_CMD_FOR:
+//         return ind_for(curs, cmd, word);
+//     case PS_CMD_FUNC:
+//         return ast_ind_word(curs, &cmd->func.body, word);
+//     case PS_CMD_SWITCH:
+//         return ind_switch(curs, cmd, word);
+//     default:
+//         assert(false && "unexpected command type");
+//     }
+// }

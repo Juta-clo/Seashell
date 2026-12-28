@@ -1019,48 +1019,50 @@ static sh_status run_args_builtin(int argc, char **argv, shell_env *_) {
     return STATUS_SUCCESS;
 }
 
-static int parse_depth;
+typedef struct {
+    int parse_depth;
+} trace_ctx;
 
-static void on_parse_trace(ps_trace_ctx *ctx) {
-    if (ctx->type == PS_TRACE_ENTER || ctx->type == PS_TRACE_EXIT)
-        if (STREQ(ctx->enter, "parse_chain") ||
-            STREQ(ctx->enter, "parse_andor") ||
-            STREQ(ctx->enter, "parse_pline") ||
-            STREQ(ctx->enter, "parse_cmd")   ||
-            STREQ(ctx->enter, "parse_text"))
+static void parse_trace_cb(ps_node_ctx *ctx, void *user) {
+    trace_ctx *trace = (trace_ctx *)user;
+
+    if (ctx->action_type == PS_NODE_ENTER || ctx->action_type == PS_NODE_EXIT)
+        if (ctx->node_type == PS_NODE_CHAIN ||
+            ctx->node_type == PS_NODE_ANDOR ||
+            ctx->node_type == PS_NODE_PLINE ||
+            ctx->node_type == PS_NODE_CMD   ||
+            ctx->node_type == PS_NODE_TEXT)
             return;
 
-    if (ctx->type == PS_TRACE_EXIT)
-        --parse_depth;
+    if (ctx->action_type == PS_NODE_EXIT)
+        --trace->parse_depth;
 
-    LOG_INFO("parse_depth = %d", parse_depth);
-
-    for (int i = 0; i < parse_depth; ++i)
+    for (int i = 0; i < trace->parse_depth; ++i)
         printf("  ");
 
-    switch (ctx->type) {
-    case PS_TRACE_ERROR:
+    switch (ctx->action_type) {
+    case PS_NODE_ERROR:
         printf("\x1b[31merror\x1b[m ");
         break;
-    case PS_TRACE_ADVANCE:
-        printf("\x1b[34madvance\x1b[m ");
+    case PS_NODE_ADVANCE:
+        if (ctx->recovering)
+            printf("\x1b[33mrecover\x1b[m ");
+        else
+            printf("\x1b[34madvance\x1b[m ");
         break;
-    case PS_TRACE_RECOVER:
-        printf("\x1b[33mrecover\x1b[m ");
-        break;
-    case PS_TRACE_ENTER:
-        printf("\x1b[37menter\x1b[m %s\n", ctx->enter);
-        ++parse_depth;
+    case PS_NODE_ENTER:
+        printf("\x1b[37menter\x1b[m %s\n", ctx->node_str);
+        ++trace->parse_depth;
         return;
-    case PS_TRACE_EXIT:
-        printf("\x1b[37mexit\x1b[m %s\n", ctx->enter);
+    case PS_NODE_EXIT:
+        printf("\x1b[37mexit\x1b[m %s\n", ctx->node_str);
         return;
     }
 
-    printf("%s", lx_tok_kind_str(ctx->tok.kind));
+    printf("%s", lx_tok_kind_str(ctx->ntok.kind));
 
-    if (!TOKIN(ctx->tok.kind, LX_TOK_EOF, LX_TOK_SPACE))
-        printf(" [%.*s]", (int)ctx->tok.n, ctx->tok.start);
+    if (!TOKIN(ctx->ntok.kind, LX_TOK_EOF, LX_TOK_SPACE))
+        printf(" [%.*s]", (int)ctx->ntok.n, ctx->ntok.start);
 
     switch (ctx->mode) {
     case LX_M_DBLQ:
@@ -1080,25 +1082,59 @@ static void on_parse_trace(ps_trace_ctx *ctx) {
     }
 }
 
+static void parse_reconstruct_cb(ps_node_ctx *ctx, void *_) {
+    if (ctx->action_type != PS_NODE_ADVANCE)
+        return;
+    if (ctx->ctok.kind == LX_TOK_SPACE) {
+        printf(" ");
+        return;
+    }
+    if (TOKIN(ctx->ctok.kind, LX_TOK_EOF, LX_TOK_NL))
+        return;
+
+    printf("%.*s", (int)ctx->ctok.n, ctx->ctok.start);
+}
+
 static sh_status run_trace_builtin(int argc, char **argv, shell_env *_) {
-    if (argc != 2)
+    enum { RECONSTRUCT, OPT_MAX };
+
+    linc_args opts[] = {
+        [RECONSTRUCT] = OPTION(read, 'r', ARG_NONE),
+        [OPT_MAX]   = {0}
+    };
+
+    if (linc_args_parse(argc, argv, opts, 0) == -1)
+        return STATUS_FAIL;
+
+    if (optind == argc)
         use_err("not enough arguments");
 
-    parse_depth = 0;
+    if (STREQ("", argv[optind]))
+        return STATUS_SUCCESS;
+
+    trace_ctx trace = {0};
 
     ps_opt popts = {
-        .trace_cb = on_parse_trace,
+        .node_cb = (opts[RECONSTRUCT].found)
+            ? parse_reconstruct_cb
+            : parse_trace_cb,
         .cont_on_err = true,
         .parse_all = true,
+        .user = &trace,
     };
 
     ps_ast *ast;
     ps_parse p = ps_create(popts);
-    ps_source *source = ast_src_create(argv[1], strlen(argv[1]));
+    ps_source *source = ast_src_create(argv[optind], strlen(argv[optind]));
 
-    if (ps_next(&p, source, &ast) == PS_OK) {
+    if (opts[RECONSTRUCT].found)
+        printf("[");
+
+    if (ps_next(&p, source, &ast) == PS_OK)
         ast_release(ast);
-    }
+
+    if (opts[RECONSTRUCT].found)
+        printf("]\n");
 
     return STATUS_SUCCESS;
 }
