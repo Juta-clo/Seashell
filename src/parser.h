@@ -47,15 +47,15 @@ typedef struct {
 typedef struct {
     ps_opt opts;
     ps_ast *ast;
-    lx_lex l;
     lx_tok tok;
     lx_tok last_tok;
     da_hdocp pend_hdocs;
     bool in_nested_src;
     bool recovering;
+    bool need_tok;
 } ps_parse;
 
-ps_parse ps_create(const char *src, size_t n, ps_opt opts);
-[[nodiscard]] int ps_next(ps_parse *scan, ps_ast **ast);
+ps_parse ps_create(ps_opt opts);
+[[nodiscard]] int ps_next(ps_parse *p, ps_source *source, ps_ast **ast);
 
 #endif

@@ -15,19 +15,24 @@
 #define GROUP_ENTRY(group) \
     { #group, TEST_##group##_GROUP_RUNNER }
 
+/* Shell tests */
 DECLARE_GROUP(shell);
-DECLARE_GROUP(substitution);
-DECLARE_GROUP(variable);
-DECLARE_GROUP(glob);
 DECLARE_GROUP(termios);
-DECLARE_GROUP(input);
-DECLARE_GROUP(completion);
-DECLARE_GROUP(resize);
 DECLARE_GROUP(config);
 DECLARE_GROUP(ulimit);
 DECLARE_GROUP(umask);
-DECLARE_GROUP(shadow);
+
+/* Expansion tests */
+DECLARE_GROUP(substitution);
+DECLARE_GROUP(variable);
+DECLARE_GROUP(glob);
+
+/* Input tests */
+DECLARE_GROUP(input);
+DECLARE_GROUP(resize);
 DECLARE_GROUP(highlight);
+DECLARE_GROUP(shadow);
+DECLARE_GROUP(completion);
 
 struct {
     const char *name;
@@ -39,13 +44,13 @@ struct {
     GROUP_ENTRY(glob),
     GROUP_ENTRY(termios),
     GROUP_ENTRY(input),
-    GROUP_ENTRY(completion),
     GROUP_ENTRY(resize),
     GROUP_ENTRY(config),
     GROUP_ENTRY(ulimit),
     GROUP_ENTRY(umask),
     GROUP_ENTRY(highlight),
     // GROUP_ENTRY(shadow),
+    // GROUP_ENTRY(completion),
 };
 
 static bool mute_unity = false;

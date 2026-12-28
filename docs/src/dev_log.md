@@ -7,7 +7,22 @@ about the accuracy or up to date-ness of the information.
 
 ---
 
-## 2026-12-25
+## 2026-12-27
+
+Long term the goal for parser/src/ast lifetimes should be that each ast owns
+the entire source. That means that each parse invocation needs to synchronize
+it's state, especially newline counter, cached tokens, lexers etc. This is
+trickier then it seems.
+
+i was struggling with the source lifetime design, but I think I landed on
+something good. it seems natural to refernce count them. The source for
+any ast is always valid as long as any of them reference it. That means all
+pointers to the source don't need to be synhrozined on each incremental parse,
+and the shell doesn't have to track when no ast references it (fucntions).
+
+---
+
+## 2026-12-26
 
 Starting to realize that grammer productions should not initiate responses to
 failure, success, recovery, etc. They should just report it, and ideally in a

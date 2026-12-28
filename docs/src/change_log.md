@@ -8,11 +8,23 @@ eventaully.
 
 ### Scratch
 
+- **Next** visitor for ast string construction
+
+- pty tests for input continuation
+- Invariants: On PS_OK no nested source afte returning an ast, no alias
+  expansion or input requests if spans are required, NON CONTINGUOUS
+- If in input_request, C-c should cancel the parse
+- remove pend_hdoc from ps_parse->ps_ast
+- bundle reference counting in ps_free :( lol
+- Store source in ps_parse to enforce required ast<->parser relationship
+- Combination of dynamic ast visitation + custom parse word under cursor function
+- Tests for multi line aliases
 - parse error and input request both need prebuffer for highlighting
 - Indention in input request? Query latest prompt length
 - Finish switch statement interactive input request handling
 - Decouple token advancement from token requests.
 
+- Allow C-d eof?
 - $(\n echo\n )\n is bugged. Perhaps remove word and part span tracking
 - assert on `tok_advance_ws()` when already on EOF? (yes)
 - HDOC, unquoted delimiter, expand variables + cmdsub

@@ -6,7 +6,7 @@
 
 /* structure */
 typedef struct ps_tok_info ps_tok_info;
-typedef struct ps_src ps_src;
+typedef struct ps_source ps_source;
 typedef struct ps_cmd ps_cmd;
 typedef struct ps_pline ps_pline;
 typedef struct ps_andor ps_andor;
@@ -30,7 +30,8 @@ typedef struct ps_atom ps_atom;
 typedef struct ps_var ps_var;
 
 LINC_ARRAY_TYPE(da_tok_info, ps_tok_info);
-LINC_ARRAY_TYPE(da_src, ps_src);
+LINC_ARRAY_TYPE(da_source_p, ps_source *);
+LINC_ARRAY_TYPE(da_source, ps_source);
 LINC_ARRAY_TYPE(da_part, ps_part);
 LINC_ARRAY_TYPE(da_word, ps_word);
 LINC_ARRAY_TYPE(da_hdocp, ps_hdoc *);
@@ -60,8 +61,15 @@ struct ps_tok_info {
     bool err_tok;
 };
 
-struct ps_src {
+struct ps_source {
     lx_lex l;
+    char *data;
+    size_t data_n;
+    size_t line_n;
+
+    int refs;
+    ps_source *next;
+    ps_source *prev;
 };
 
 typedef enum {
@@ -99,13 +107,14 @@ typedef enum {
 struct ps_ast {
     linc_allo allo;
     da_chain chains;
-    da_src srcs;
     da_tok_info toks;
     const char *src;
+    da_source_p lstack;
 
     int refs;
     ps_ast *next;
     ps_ast *prev;
+    da_source_p sources;
 };
 
 struct ps_var {
@@ -125,14 +134,13 @@ struct ps_atom {
 };
 
 struct ps_part {
-    int i, n;
+    const char *start, *end;
     da_atom atoms;
     ps_quote quote;
-    const char *raw;
 };
 
 struct ps_word {
-    int i, n;
+    const char *start, *end;
     da_part parts;
 };
 
@@ -251,11 +259,14 @@ char *ast_pline_str(ps_pline *pline);
 char *ast_chain_str(ps_chain *chain);
 char *ast_ast_str(ps_ast *ast);
 
+ps_source *ast_src_create(const char *s, size_t n);
+void ast_src_ref(ps_source *src);
+void ast_src_unref(ps_source *src);
+
 void ast_ref(ps_ast *ast);
-ps_ast *ast_create(void);
+ps_ast *ast_create(ps_source *src);
 void ast_release(ps_ast *ast);
 
-int ast_ind_word(int curs, ps_ast *ast, ps_word **word);
 void ast_visitor(ps_ast *ast, ast_node_cb *cb, void *ctx);
 
 #endif

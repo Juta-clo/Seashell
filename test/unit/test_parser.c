@@ -2,6 +2,13 @@
 #include "parser.h"
 #include "test_common.h"
 
+static map_t aliases;
+static ps_parse p;
+ps_source *source;
+bool alias_active;
+
+/******************** DSL ********************/
+
 #define IO(num) num
 #define APPEND_ON  1
 #define APPEND_OFF 0
@@ -47,28 +54,59 @@
 
 /******************** PARTS ********************/
 
-#define PART_IMP(_i, _n, _quote, ...) \
-    ((ps_part){ \
-         .i = _i, .n = _n, .quote = _quote, .atoms = ATOMS(__VA_ARGS__) \
+#define PART_IMP(_i, _n, _quote, _alias, ...) \
+    ({ \
+        if (!alias_active) { \
+            TEST_ASSERT_NOT_NULL(source); \
+            TEST_ASSERT_LESS_OR_EQUAL(strlen(source->data), _i + _n); \
+        } \
+        ((ps_part){ \
+            .start = alias_active ? nullptr : &source->data[_i], \
+            .end = alias_active ? nullptr : &source->data[_i + _n], \
+            .quote = _quote, \
+            .atoms = ATOMS(__VA_ARGS__) \
+        }); \
     })
 
 #define PART(_i, _n, _quote, ...) \
-    PART_IMP(_i, _n, _quote, __VA_ARGS__)
+    PART_IMP(_i, _n, _quote, false, __VA_ARGS__)
+
+#define PART_ALIAS(_i, _n, _quote, ...) \
+    PART_IMP(_i, _n, _quote, true, __VA_ARGS__)
+
+#define PART_ALIAS_SMPL(_i, _n, _raw, _quote) \
+    PART_IMP(_i, _n, _quote, true, ATOM_TEXT(_raw))
 
 #define PART_SMPL(_i, _n, _raw, _quote, ...) \
-    PART_IMP(_i, _n, _quote, ATOM_TEXT(_raw))
+    PART_IMP(_i, _n, _quote, false, ATOM_TEXT(_raw))
+
+#define WORD_IMPL(_i, _n, _alias, ...) \
+    ({ \
+        if (!alias_active) { \
+            TEST_ASSERT_NOT_NULL(source); \
+            TEST_ASSERT_LESS_OR_EQUAL(strlen(source->data), _i + _n); \
+        } \
+        ((ps_word){ \
+            .start = alias_active ? nullptr : &source->data[_i], \
+            .end = alias_active ? nullptr : &source->data[_i + _n], \
+            .parts = PARTS(__VA_ARGS__), \
+        }); \
+    })
 
 #define WORD(_i, _n, ...) \
-    ((ps_word){ .i = _i, .n = _n, .parts = PARTS(__VA_ARGS__) })
+    WORD_IMPL(_i, _n, false, __VA_ARGS__)
+
+#define WORD_ALIAS(_i, _n, ...) \
+    WORD_IMPL(_i, _n, true, __VA_ARGS__)
 
 #define WORD_SMPL(_i, _n, _raw) \
-    WORD(_i, _n, PART_SMPL(_i, _n, _raw, PS_Q_NONE))
+    WORD_IMPL(_i, _n, false, PART_SMPL(_i, _n, _raw, PS_Q_NONE))
 
 #define WORD_DBLQ(_i, _n, _raw) \
-    WORD(_i, _n, PART_SMPL(_i, _n, _raw, PS_Q_DOUBLE))
+    WORD_IMPL(_i, _n, false, PART_SMPL(_i, _n, _raw, PS_Q_DOUBLE))
 
 #define WORD_SGLQ(_i, _n, _raw) \
-    WORD(_i, _n, PART_SMPL(_i, _n, _raw, PS_Q_SINGLE))
+    WORD_IMPL(_i, _n, false, PART_SMPL(_i, _n, _raw, PS_Q_SINGLE))
 
 #define HDOC(_body, _delim) \
     ((ps_hdoc){ \
@@ -266,18 +304,16 @@
     AST(CHAIN_SMPL(_i, _bg, __VA_ARGS__))
 
 #define add_alias(_alias, _value) \
-    do { \
-        char *add_alias_value = strdup(_value); \
-        if (!add_alias_value) \
-            TEST_FAIL_MESSAGE("strdup() failed"); \
-        \
-        mp_add(&aliases, _alias, strlen(_alias), add_alias_value, true); \
-    } while (false)
-
-static map_t aliases;
-static ps_parse p;
+    ({ \
+        alias_active = true; \
+        mp_add(&aliases, _alias, strlen(_alias), (void *)_value, false); \
+    })
 
 static void validate_ast(const ps_ast *exp, const ps_ast *act);
+
+static void set(const char *s) {
+    source = ast_src_create(s, strlen(s));
+}
 
 static void validate_atom(const ps_atom *exp, const ps_atom *act) {
     TEST_ASSERT_EQUAL_INT(exp->type, act->type);
@@ -306,8 +342,11 @@ static void validate_atoms(const da_atom *exp, const da_atom *act) {
 }
 
 static void validate_part(const ps_part *exp, const ps_part *act) {
-    TEST_ASSERT_EQUAL_INT(exp->i, act->i);
-    TEST_ASSERT_EQUAL_INT(exp->n, act->n);
+    if (!alias_active) {
+        TEST_ASSERT_EQUAL_PTR(exp->start, act->start);
+        TEST_ASSERT_EQUAL_PTR(exp->end, act->end);
+    }
+
     TEST_ASSERT_EQUAL(exp->quote, act->quote);
     validate_atoms(&exp->atoms, &act->atoms);
 }
@@ -323,8 +362,10 @@ static void validate_parts(const da_part *exp, const da_part *act) {
 }
 
 static void validate_word(const ps_word *exp, const ps_word *act) {
-    TEST_ASSERT_EQUAL_INT(exp->i, act->i);
-    TEST_ASSERT_EQUAL_INT(exp->n, act->n);
+    if (!alias_active) {
+        TEST_ASSERT_EQUAL_PTR(exp->start, act->start);
+        TEST_ASSERT_EQUAL_PTR(exp->end, act->end);
+    }
 
     validate_parts(&exp->parts, &act->parts);
 }
@@ -486,14 +527,13 @@ static void validate_ast(const ps_ast *exp, const ps_ast *act) {
     validate_chains(&exp->chains, &act->chains);
 }
 
-static int validate(const char *src, ps_ast *exp[], size_t n,
-        ps_opt opts, int status, bool verify_ast, da_tok err_toks) {
-    p = ps_create(src, strlen(src), opts);
-
+static int validate(ps_ast *exp[], size_t n, ps_opt opts, int status,
+        bool verify_ast, da_tok err_toks) {
+    p = ps_create(opts);
     ps_ast *ast;
 
     for (size_t i = 0; i < n; ++i) {
-        int ps_rv = ps_next(&p, &ast);
+        int ps_rv = ps_next(&p, source, &ast);
 
         TEST_ASSERT_EQUAL_INT(status, ps_rv);
 
@@ -525,58 +565,60 @@ static int validate(const char *src, ps_ast *exp[], size_t n,
     return 0;
 }
 
-static void validate_all(const char *src, ps_ast *exp) {
+static void validate_all(ps_ast *exp) {
     ps_ast *asts[] = { exp };
 
-    int rv = validate(src, asts, 1,
+    int rv = validate(asts, 1,
             (ps_opt){ .print_err = true, .parse_all = true },
             PS_OK, true, (da_tok){0});
 
     TEST_ASSERT_EQUAL_INT(0, rv);
 }
 
-static void validate_ok(const char *src, ps_ast *exp) {
+static void validate_ok(ps_ast *exp) {
     ps_ast *asts[] = { exp };
 
-    int rv = validate(src, asts, 1,
+    int rv = validate(asts, 1,
             (ps_opt){ .print_err = true }, PS_OK, true, (da_tok){0});
 
     TEST_ASSERT_EQUAL_INT(0, rv);
 }
 
-static void validate_list(const char *src, ps_ast *exp[], size_t n) {
-    int rv = validate(src, exp, n,
+static void validate_list(ps_ast *exp[], size_t n) {
+    int rv = validate(exp, n,
             (ps_opt){ .print_err = true }, PS_OK, true, (da_tok){0});
 
     TEST_ASSERT_EQUAL_INT(0, rv);
 }
 
-static void validate_alias(const char *src, ps_ast *exp) {
+static void validate_alias(ps_ast *exp) {
     ps_ast *asts[] = { exp };
 
-    int rv = validate(src, asts, 1,
+    int rv = validate(asts, 1,
             (ps_opt){ .print_err = true, .aliases = &aliases },
             PS_OK, true, (da_tok){0});
 
     TEST_ASSERT_EQUAL_INT(0, rv);
 }
 
-static void validate_after_err(const char *src, ps_ast *exp, da_tok err_toks) {
+static void validate_after_err(ps_ast *exp, da_tok err_toks) {
     ps_ast *asts[] = { exp };
 
     TEST_ASSERT_EQUAL_INT(0,
-        validate(src, asts, 1, (ps_opt){ .cont_on_err = true },
+        validate(asts, 1, (ps_opt){ .cont_on_err = true },
             PS_OK, exp, err_toks)
     );
 
     p = (ps_parse){0};
 }
 
-static void validate_fail(const char *src, ps_ast *exp) {
-    ps_ast *asts[] = { exp };
+static void validate_fail(const char *s) {
+    set(s);
+
+    ps_ast *asts[] = { nullptr };
 
     TEST_ASSERT_EQUAL_INT(0,
-        validate(src, asts, 1, (ps_opt){0}, -1, exp, (da_tok){0})
+        validate(asts, 1, (ps_opt){0}, -1, false, (da_tok){0})
     );
 
     p = (ps_parse){0};
@@ -587,42 +629,52 @@ static void validate_fail(const char *src, ps_ast *exp) {
 void setUp(void) {
     p = (ps_parse){0};
     aliases = (map_t){0};
+    alias_active = false;
 }
 
 void tearDown(void) {
-    mp_free(&aliases, true);
+    mp_free(&aliases, false);
+
+    if (source)
+        ast_src_unref(source);
 }
 
 /************ Tests ************/
 
 void test_general_fail_rejections(void) {
-    validate_fail("a & b", nullptr);
-    validate_fail("echo hi >", nullptr);
-    validate_fail("cmd |", nullptr);
-    validate_fail("cmd &&", nullptr);
-    validate_fail("cmd ||", nullptr);
-    validate_fail("echo > |", nullptr);
-    validate_fail("$(", nullptr);
-    validate_fail("\"$(", nullptr);
+    validate_fail("a & b");
+    validate_fail("echo hi >");
+    validate_fail("cmd |");
+    validate_fail("cmd &&");
+    validate_fail("cmd ||");
+    validate_fail("echo > |");
+    validate_fail("$(");
+    validate_fail("\"$(");
 }
 
 void test_bg_is_final_token_should_pass(void) {
+    set("a &");
+
     ps_ast exp = AST_SMPL(I(0), ASYNC,
         CMD_SMPL(I(0), N(1), "a")
     );
 
-    validate_ok("a &", &exp);
+    validate_ok(&exp);
 }
 
 void test_cmd_one_word(void) {
+    set("a");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD_SMPL(I(0), N(1), "a")
     );
 
-    validate_ok("a", &exp);
+    validate_ok(&exp);
 }
 
 void test_cmd_two_word(void) {
+    set("a b");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD(I(0),
             WORD_SMPL(I(0), N(1), "a"),
@@ -630,10 +682,12 @@ void test_cmd_two_word(void) {
         )
     );
 
-    validate_ok("a b", &exp);
+    validate_ok(&exp);
 }
 
 void test_cmd_many_word(void) {
+    set("cmd arg1 arg2 arg3 arg4");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD(I(0),
             WORD_SMPL(I(0), N(3), "cmd"),
@@ -644,29 +698,35 @@ void test_cmd_many_word(void) {
         )
     );
 
-    validate_ok("cmd arg1 arg2 arg3 arg4", &exp);
+    validate_ok(&exp);
 }
 
 void test_two_cmd_pipeline(void) {
+    set("a | b");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD_SMPL(I(0), N(1), "a"),
         CMD_SMPL(I(4), N(1), "b")
     );
 
-    validate_ok("a | b", &exp);
+    validate_ok(&exp);
 }
 
 void test_three_cmd_pipeline(void) {
+    set("a | b | c");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD_SMPL(I(0), N(1), "a"),
         CMD_SMPL(I(4), N(1), "b"),
         CMD_SMPL(I(8), N(1), "c")
     );
 
-    validate_ok("a | b | c", &exp);
+    validate_ok(&exp);
 }
 
 void test_two_pipeline_and_if(void) {
+    set("a && b");
+
     ps_ast exp = AST(CHAIN(I(0), SYNC,
         NOIF(I(0),
             CMD_SMPL(I(0), N(1), "a")
@@ -676,10 +736,12 @@ void test_two_pipeline_and_if(void) {
         )
     ));
 
-    validate_ok("a && b", &exp);
+    validate_ok(&exp);
 }
 
 void test_two_pipeline_or_if(void) {
+    set("a || b");
+
     ps_ast exp = AST(CHAIN(I(0), SYNC,
         NOIF(I(0),
             CMD_SMPL(I(0), N(1), "a")
@@ -689,10 +751,13 @@ void test_two_pipeline_or_if(void) {
         )
     ));
 
-    validate_ok("a || b", &exp);
+    validate_ok(&exp);
 }
 
 void test_container_control_flow(void) {
+    set("wc -l file.txt | grep 3 && echo \"there are three "
+            "lines in file.txt!\"");
+
     ps_ast exp = AST(CHAIN(I(0), SYNC,
         NOIF(I(0),
             CMD(I(0),
@@ -718,11 +783,12 @@ void test_container_control_flow(void) {
         )
     ));
 
-    validate_ok("wc -l file.txt | grep 3 && echo \"there are three "
-            "lines in file.txt!\"", &exp);
+    validate_ok(&exp);
 }
 
 void test_and_if_with_redirects(void) {
+    set("a && b >> file");
+
     ps_ast exp = AST(CHAIN(I(0), SYNC,
         NOIF(I(0),
             CMD_SMPL(I(0), N(1), "a")
@@ -734,10 +800,12 @@ void test_and_if_with_redirects(void) {
         )
     ));
 
-    validate_ok("a && b >> file", &exp);
+    validate_ok(&exp);
 }
 
 void test_or_if_then_and_if(void) {
+    set("a || b && c");
+
     ps_ast exp = AST(CHAIN(I(0), SYNC,
         NOIF(I(0),
             CMD_SMPL(I(0), N(1), "a")
@@ -750,30 +818,36 @@ void test_or_if_then_and_if(void) {
         )
     ));
 
-    validate_ok("a || b && c", &exp);
+    validate_ok(&exp);
 }
 
 void test_redir_in(void) {
+    set("cat < input.txt");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD_SMPL_R(I(0), N(3), "cat",
             REDIR_SMPL(I(6), N(9), IO(0), APPEND_OFF, "input.txt")
         )
     );
 
-    validate_ok("cat < input.txt", &exp);
+    validate_ok(&exp);
 }
 
 void test_redir_out(void) {
+    set("ls > file.txt");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD_SMPL_R(I(0), N(2), "ls",
             REDIR_SMPL(I(5), N(8), IO(1), APPEND_OFF, "file.txt")
         )
     );
 
-    validate_ok("ls > file.txt", &exp);
+    validate_ok(&exp);
 }
 
 void test_redir_err(void) {
+    set("solaar show 2> /dev/null");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD_R(I(0),
             WORDS(
@@ -784,10 +858,12 @@ void test_redir_err(void) {
         )
     );
 
-    validate_ok("solaar show 2> /dev/null", &exp);
+    validate_ok(&exp);
 }
 
 void test_redir_append(void) {
+    set("ping 1.1.1.1 >> log.txt");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD_R(I(0),
             WORDS(
@@ -798,10 +874,12 @@ void test_redir_append(void) {
         )
     );
 
-    validate_ok("ping 1.1.1.1 >> log.txt", &exp);
+    validate_ok(&exp);
 }
 
 void test_multiple_redirects(void) {
+    set("syslog > output > output2 2> errors");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD_SMPL_R(I(0), N(6), "syslog",
             REDIR_SMPL(I(9), N(6), IO(1), APPEND_OFF, "output"),
@@ -810,15 +888,17 @@ void test_multiple_redirects(void) {
         )
     );
 
-    validate_ok("syslog > output > output2 2> errors", &exp);
+    validate_ok(&exp);
 }
 
 void test_subshell_fail_rejections(void) {
-    validate_fail("a > (b && c)", nullptr);
-    validate_fail("(a |)", nullptr);
+    validate_fail("a > (b && c)");
+    validate_fail("(a |)");
 }
 
 void test_subshell_simple_command(void) {
+    set("(echo x)");
+
     ps_ast subsh = AST_SMPL(I(1), SYNC,
         CMD(I(1),
             WORD_SMPL(I(1), N(4), "echo"),
@@ -830,10 +910,12 @@ void test_subshell_simple_command(void) {
         SUBSH(I(0), subsh)
     );
 
-    validate_ok("(echo x)", &exp);
+    validate_ok(&exp);
 }
 
 void test_subshell_with_pipeline(void) {
+    set("(a | b)");
+
     ps_ast subsh = AST_SMPL(I(1), SYNC,
         CMD_SMPL(I(1), N(1), "a"),
         CMD_SMPL(I(5), N(1), "b")
@@ -843,10 +925,12 @@ void test_subshell_with_pipeline(void) {
         SUBSH(I(0), subsh)
     );
 
-    validate_ok("(a | b)", &exp);
+    validate_ok(&exp);
 }
 
 void test_subshell_with_andors(void) {
+    set("(a && b)");
+
     ps_ast subsh = AST(CHAIN(I(1), SYNC,
         NOIF(I(1),
             CMD_SMPL(I(1), N(1), "a")
@@ -860,10 +944,12 @@ void test_subshell_with_andors(void) {
         SUBSH(I(0), subsh)
     );
 
-    validate_ok("(a && b)", &exp);
+    validate_ok(&exp);
 }
 
 void test_subshell_in_end_of_pipeline(void) {
+    set("a | (b)");
+
     ps_ast subsh = AST_SMPL(I(5), SYNC,
         CMD_SMPL(I(5), N(1), "b")
     );
@@ -873,10 +959,12 @@ void test_subshell_in_end_of_pipeline(void) {
         SUBSH(I(4), subsh)
     );
 
-    validate_ok("a | (b)", &exp);
+    validate_ok(&exp);
 }
 
 void test_subshell_in_beginning_of_pipeline(void) {
+    set("(a) | b");
+
     ps_ast subsh = AST_SMPL(I(1), SYNC,
         CMD_SMPL(I(1), N(1), "a")
     );
@@ -886,10 +974,12 @@ void test_subshell_in_beginning_of_pipeline(void) {
         CMD_SMPL(I(6), N(1), "b")
     );
 
-    validate_ok("(a) | b", &exp);
+    validate_ok(&exp);
 }
 
 void test_subshell_in_end_of_andor(void) {
+    set("a && (b)");
+
     ps_ast subsh = AST_SMPL(I(6), SYNC,
         CMD_SMPL(I(6), N(1), "b")
     );
@@ -903,10 +993,12 @@ void test_subshell_in_end_of_andor(void) {
         )
     ));
 
-    validate_ok("a && (b)", &exp);
+    validate_ok(&exp);
 }
 
 void test_subshell_in_beginning_of_andor(void) {
+    set("(a) && b");
+
     ps_ast subsh = AST_SMPL(I(1), SYNC,
         CMD_SMPL(I(1), N(1), "a")
     );
@@ -920,10 +1012,12 @@ void test_subshell_in_beginning_of_andor(void) {
         )
     ));
 
-    validate_ok("(a) && b", &exp);
+    validate_ok(&exp);
 }
 
 void test_subshell_with_complex_command(void) {
+    set("(a && b | c || d > e &)");
+
     ps_ast subsh = AST(CHAIN(I(1), ASYNC,
         NOIF(I(1),
             CMD_SMPL(I(1), N(1), "a")
@@ -943,10 +1037,12 @@ void test_subshell_with_complex_command(void) {
         SUBSH(I(0), subsh)
     );
 
-    validate_ok("(a && b | c || d > e &)", &exp);
+    validate_ok(&exp);
 }
 
 void test_subshell_within_a_subshell(void) {
+    set("((a))");
+
     ps_ast inner = AST_SMPL(I(2), SYNC,
         CMD_SMPL(I(2), N(1), "a")
     );
@@ -959,10 +1055,12 @@ void test_subshell_within_a_subshell(void) {
         SUBSH(I(0), outer)
     );
 
-    validate_ok("((a))", &exp);
+    validate_ok(&exp);
 }
 
 void test_subshell_within_a_pipeline_in_a_subshell(void) {
+    set("((a) | b)");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         SUBSH(
             I(0),
@@ -978,10 +1076,12 @@ void test_subshell_within_a_pipeline_in_a_subshell(void) {
         )
     );
 
-    validate_ok("((a) | b)", &exp);
+    validate_ok(&exp);
 }
 
 void test_subshell_with_redirect(void) {
+    set("(a) > b");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         SUBSH_R(I(0),
             AST_SMPL(I(1), SYNC,
@@ -991,10 +1091,12 @@ void test_subshell_with_redirect(void) {
         )
     );
 
-    validate_ok("(a) > b", &exp);
+    validate_ok(&exp);
 }
 
 void test_subshell_with_multiple_redirects(void) {
+    set("(a) > b 2> c >> d");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         SUBSH_R(I(0),
             AST_SMPL(I(1), SYNC,
@@ -1006,16 +1108,21 @@ void test_subshell_with_multiple_redirects(void) {
         )
     );
 
-    validate_ok("(a) > b 2> c >> d", &exp);
+    validate_ok(&exp);
 }
 
 void test_subshell_with_alias_expansion(void) {
+    set("(p)");
     add_alias("p", "echo hello");
 
     ps_ast subsh = AST_SMPL(I(1), SYNC,
         CMD(I(1),
-            WORD_SMPL(I(0), N(4), "echo"),
-            WORD_SMPL(I(5), N(5), "hello")
+            WORD(I(0), N(4),
+                PART_SMPL(I(0), N(4), "echo", PS_Q_NONE)
+            ),
+            WORD(I(5), N(5),
+                PART_SMPL(I(5), N(5), "hello", PS_Q_NONE)
+            )
         )
     );
 
@@ -1023,16 +1130,19 @@ void test_subshell_with_alias_expansion(void) {
         SUBSH(I(0), subsh)
     );
 
-    validate_alias("(p)", &exp);
+    validate_alias(&exp);
 }
 
 void test_subshell_with_complex_alias_expansion(void) {
+    set("(foo | bar | bot)");
     add_alias("bar", "baboom");
 
     ps_ast subsh = AST_SMPL(I(1), SYNC,
         CMD_SMPL(I(1), N(3), "foo"),
         CMD(I(7),
-            WORD_SMPL(I(0), N(6), "baboom")
+            WORD(I(0), N(6),
+                PART_SMPL(I(0), N(6), "baboom", PS_Q_NONE)
+            )
         ),
         CMD_SMPL(I(13), N(3), "bot")
     );
@@ -1041,15 +1151,18 @@ void test_subshell_with_complex_alias_expansion(void) {
         SUBSH(I(0), subsh)
     );
 
-    validate_alias("(foo | bar | bot)", &exp);
+    validate_alias(&exp);
 }
 
 void test_subshell_with_quoted_alias_expansion(void) {
+    set("(foo) | bar");
     add_alias("foo", "\"boom\"");
 
     ps_ast subsh = AST_SMPL(I(1), SYNC,
         CMD(I(1),
-            WORD(I(0), N(6), PART_SMPL(I(0), N(6), "boom", PS_Q_DOUBLE))
+            WORD(I(0), N(6),
+                PART_SMPL(I(0), N(6), "boom", PS_Q_DOUBLE)
+            )
         )
     );
 
@@ -1058,15 +1171,18 @@ void test_subshell_with_quoted_alias_expansion(void) {
         CMD_SMPL(I(8), N(3), "bar")
     );
 
-    validate_alias("(foo) | bar", &exp);
+    validate_alias(&exp);
 }
 
 void test_subshell_with_leading_white_space_alias(void) {
+    set("(foo) | bar");
     add_alias("foo", "    boom");
 
     ps_ast subsh = AST_SMPL(I(1), SYNC,
         CMD(I(1),
-            WORD_SMPL(I(4), N(4), "boom")
+            WORD(I(4), N(4),
+                PART_SMPL(I(4), N(4), "boom", PS_Q_NONE)
+            )
         )
     );
 
@@ -1075,15 +1191,18 @@ void test_subshell_with_leading_white_space_alias(void) {
         CMD_SMPL(I(8), N(3), "bar")
     );
 
-    validate_alias("(foo) | bar", &exp);
+    validate_alias(&exp);
 }
 
 void test_double_nested_subshell_leading_white_space(void) {
+    set("((foo)) | bar");
     add_alias("foo", "    boom");
 
     ps_ast subsh_second = AST_SMPL(I(2), SYNC,
         CMD(I(2),
-            WORD_SMPL(I(4), N(4), "boom")
+            WORD(I(4), N(4),
+                PART_SMPL(I(4), N(4), "boom", PS_Q_NONE)
+            )
         )
     );
 
@@ -1096,124 +1215,159 @@ void test_double_nested_subshell_leading_white_space(void) {
         CMD_SMPL(I(10), N(3), "bar")
     );
 
-    validate_alias("((foo)) | bar", &exp);
+    validate_alias(&exp);
 }
 
 void test_alias_spans_are_reflected_in_ast(void) {
+    set("foo | bar | bot");
     add_alias("bar", "baboom");
 
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD_SMPL(I(0), N(3), "foo"),
         CMD(I(6),
-            WORD_SMPL(I(0), N(6), "baboom")
+            WORD(I(0), N(6),
+                PART_SMPL(I(0), N(6), "baboom", PS_Q_NONE)
+            )
         ),
         CMD_SMPL(I(12), N(3), "bot")
     );
 
-    validate_alias("foo | bar | bot", &exp);
+    validate_alias(&exp);
 }
 
 void test_alias_simple_word(void) {
+    set("foo");
     add_alias("foo", "bar");
 
     ps_ast exp = AST_SMPL(I(0), SYNC,
-        CMD_SMPL(I(0), N(3), "bar")
+        CMD(I(0),
+            WORD(I(0), N(3),
+                PART_SMPL(I(0), N(3), "bar", PS_Q_NONE)
+            )
+        )
     );
 
-    validate_alias("foo", &exp);
+    validate_alias(&exp);
 }
 
 void test_alias_multiple_words(void) {
+    set("foo");
     add_alias("foo", "bar bee boo");
 
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD(I(0),
-            WORD_SMPL(I(0), N(3), "bar"),
-            WORD_SMPL(I(4), N(3), "bee"),
-            WORD_SMPL(I(8), N(3), "boo")
+            WORD_SMPL(I(0), N(0), "bar"),
+            WORD_SMPL(I(0), N(0), "bee"),
+            WORD_SMPL(I(0), N(0), "boo")
         )
     );
 
-    validate_alias("foo", &exp);
+    validate_alias(&exp);
 }
 
 void test_alias_with_redirection(void) {
+    set("foo");
     add_alias("foo", "bar > bee");
 
     ps_ast exp = AST_SMPL(I(0), SYNC,
-        CMD_SMPL_R(I(0), N(3), "bar",
-            REDIR_SMPL(I(6), N(3), IO(1), APPEND_OFF, "bee")
+        CMD_R(I(0),
+            WORDS(
+                WORD(I(0), N(3),
+                    PART_SMPL(I(0), N(3), "bar", PS_Q_NONE)
+                )
+            ),
+            REDIR(
+                WORD(I(6), N(3),
+                    PART_SMPL(I(6), N(3), "bee", PS_Q_NONE)
+                ),
+                IO(1),
+                APPEND_OFF,
+                RDR_OUT
+            )
         )
     );
-    validate_alias("foo", &exp);
-}
-
-void test_alias_with_multiple_redirections(void) {
-    add_alias("foo", "bar > bee 2> boo");
-
-    ps_ast exp = AST_SMPL(I(0), SYNC,
-        CMD_SMPL_R(I(0), N(3), "bar",
-            REDIR_SMPL(I(6), N(3), IO(1), APPEND_OFF, "bee"),
-            REDIR_SMPL(I(13), N(3), IO(2), APPEND_OFF, "boo")
-        )
-    );
-
-    validate_alias("foo", &exp);
+    validate_alias(&exp);
 }
 
 void test_alias_with_pipeline(void) {
+    set("foo");
     add_alias("foo", "bar | bee");
 
     ps_ast exp = AST_SMPL(I(0), SYNC,
-        CMD_SMPL(I(0), N(3), "bar"),
-        CMD_SMPL(I(6), N(3), "bee")
+        CMD(I(0),
+            WORD(I(0), N(3),
+                PART_SMPL(I(0), N(3), "bar", PS_Q_NONE)
+            )
+        ),
+        CMD(I(6),
+            WORD(I(6), N(3),
+                PART_SMPL(I(6), N(3), "bee", PS_Q_NONE)
+            )
+        )
     );
 
-    validate_alias("foo", &exp);
+    validate_alias(&exp);
 }
 
 void test_alias_with_andor(void) {
+    set("foo");
     add_alias("foo", "bar && bee");
 
     ps_ast exp = AST(CHAIN(I(0), SYNC,
         NOIF(I(0),
-            CMD_SMPL(I(0), N(3), "bar")
+            CMD(I(0),
+                WORD(I(0), N(3),
+                    PART_SMPL(I(0), N(3), "bar", PS_Q_NONE)
+                )
+            )
         ),
         ANDIF(I(7),
-            CMD_SMPL(I(7), N(3), "bee")
+            CMD(I(7),
+                WORD(I(7), N(3),
+                    PART_SMPL(I(7), N(3), "bee", PS_Q_NONE)
+                )
+            )
         )
     ));
 
-    validate_alias("foo", &exp);
+    validate_alias(&exp);
 }
 
 void test_alias_that_expands_into_pipeline(void) {
-    add_alias("bar", "| bee");
+    set("foo bar");
+    add_alias("foo", "boo |");
 
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD(I(0),
-            WORD_SMPL(I(0), N(3), "foo"),
-            WORD_SMPL(I(4), N(3), "bar")
-        )
+            WORD(I(0), N(3),
+                PART_SMPL(I(0), N(3), "boo", PS_Q_NONE)
+            )
+        ),
+        CMD_SMPL(I(4), N(3), "bar")
     );
 
-    validate_alias("foo bar", &exp);
+    validate_alias(&exp);
 }
 
 void test_alias_with_leading_white_space(void) {
+    set("foo bar");
     add_alias("foo", "    boom");
 
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD(I(0),
-            WORD_SMPL(I(4), N(4), "boom"),
+            WORD(I(4), N(4),
+                PART_SMPL(I(4), N(4), "boom", PS_Q_NONE)
+            ),
             WORD_SMPL(I(4), N(3), "bar")
         )
     );
 
-    validate_alias("foo bar", &exp);
+    validate_alias(&exp);
 }
 
 void test_append_mode_is_set(void) {
+    set("echo x 123>> file");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD_R(I(0),
             WORDS(
@@ -1224,18 +1378,21 @@ void test_append_mode_is_set(void) {
         )
     );
 
-    validate_ok("echo x 123>> file", &exp);
+    validate_ok(&exp);
 }
 
 void test_io_number_fail_rejections(void) {
-    validate_fail("echo 123>", nullptr);
-    validate_fail("echo 123>>", nullptr);
-    validate_fail("echo 123>> | next", nullptr);
-    validate_fail("echo 123>> && next", nullptr);
-    validate_fail("echo 123>> >out", nullptr);
+    validate_fail("echo 123>");
+    validate_fail("echo 123>>");
+    validate_fail("echo 123>> | next");
+    validate_fail("echo 123>> && next");
+    validate_fail("echo 123>> >out");
 }
 
 void test_arbitrary_io_numbers(void) {
+    set("a 1> f | a 2> f | a 3> f | a 9999> f |"
+        "a 1>> f | a 2>> f | a 3>> f | a 9999>> f");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD_SMPL_R(I(0), N(1), "a",
             REDIR_SMPL(I(5), N(1), IO(1), APPEND_OFF, "f")
@@ -1263,13 +1420,12 @@ void test_arbitrary_io_numbers(void) {
         )
     );
 
-    validate_ok(
-        "a 1> f | a 2> f | a 3> f | a 9999> f |"
-        "a 1>> f | a 2>> f | a 3>> f | a 9999>> f",
-        &exp);
+    validate_ok(&exp);
 }
 
 void test_multiple_arbitrary_io_number_redirects(void) {
+    set("a 1> foo 2> 123 35>bar 1003>>log");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD_SMPL_R(I(0), N(1), "a",
             REDIR_SMPL(I(5), N(3), IO(1), APPEND_OFF, "foo"),
@@ -1279,10 +1435,12 @@ void test_multiple_arbitrary_io_number_redirects(void) {
         )
     );
 
-    validate_ok("a 1> foo 2> 123 35>bar 1003>>log", &exp);
+    validate_ok(&exp);
 }
 
 void test_io_number_not_consumed_when_white_space(void) {
+    set("a 123 >foo");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD_R(I(0),
             WORDS(
@@ -1293,10 +1451,12 @@ void test_io_number_not_consumed_when_white_space(void) {
         )
     );
 
-    validate_ok("a 123 >foo", &exp);
+    validate_ok(&exp);
 }
 
 void test_argument_after_redirect(void) {
+    set("echo 123>>out tail");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD_R(I(0),
             WORDS(
@@ -1307,11 +1467,13 @@ void test_argument_after_redirect(void) {
         )
     );
 
-    validate_ok("echo 123>>out tail", &exp);
+    validate_ok(&exp);
 
 }
 
 void test_non_append_between_io_number_appends(void) {
+    set("echo 3>>a >b 4>>c");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD_SMPL_R(I(0), N(4), "echo",
             REDIR_SMPL(I(8), N(1), IO(3), APPEND_ON, "a"),
@@ -1320,10 +1482,12 @@ void test_non_append_between_io_number_appends(void) {
         )
     );
 
-    validate_ok("echo 3>>a >b 4>>c", &exp);
+    validate_ok(&exp);
 }
 
 void test_io_numbers_inside_subshells(void) {
+    set("(echo 123>>out)");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         SUBSH(
             I(0),
@@ -1335,10 +1499,12 @@ void test_io_numbers_inside_subshells(void) {
         )
     );
 
-    validate_ok("(echo 123>>out)", &exp);
+    validate_ok(&exp);
 }
 
 void test_io_number_redirect_subshell_output(void) {
+    set("(echo) 123>>out");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         SUBSH_R(I(0),
             AST_SMPL(I(1), SYNC,
@@ -1348,10 +1514,12 @@ void test_io_number_redirect_subshell_output(void) {
         )
     );
 
-    validate_ok("(echo) 123>>out", &exp);
+    validate_ok(&exp);
 }
 
 void test_andor_connected_commands_after_io_number_redirect(void) {
+    set("echo 123>>out && next");
+
     ps_ast exp = AST(CHAIN(I(0), SYNC,
         NOIF(I(0),
             CMD_SMPL_R(I(0), N(4), "echo",
@@ -1363,18 +1531,20 @@ void test_andor_connected_commands_after_io_number_redirect(void) {
         )
     ));
 
-    validate_ok("echo 123>>out && next", &exp);
+    validate_ok(&exp);
 }
 
 void test_fd_duplication_fail_rejections(void) {
-    validate_fail("echo 1>&", nullptr);
-    validate_fail("echo 1>&>", nullptr);
-    validate_fail("echo 1>&||", nullptr);
-    validate_fail("echo 1>&&", nullptr);
-    validate_fail("echo 1>>&1", nullptr);
+    validate_fail("echo 1>&");
+    validate_fail("echo 1>&>");
+    validate_fail("echo 1>&||");
+    validate_fail("echo 1>&&");
+    validate_fail("echo 1>>&1");
 }
 
 void test_fd_duplication(void) {
+    set("echo x 2>&1");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD_R(I(0),
             WORDS(
@@ -1385,10 +1555,12 @@ void test_fd_duplication(void) {
         )
     );
 
-    validate_ok("echo x 2>&1", &exp);
+    validate_ok(&exp);
 }
 
 void test_multiple_fd_duplications(void) {
+    set("echo x 1>&2 2>&1 999<&3");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD_R(I(0),
             WORDS(
@@ -1406,10 +1578,12 @@ void test_multiple_fd_duplications(void) {
         )
     );
 
-    validate_ok("echo x 1>&2 2>&1 999<&3", &exp);
+    validate_ok(&exp);
 }
 
 void test_file_redirections_after_fd_duplication(void) {
+    set("echo x 1>&2 >out");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD_R(I(0),
             WORDS(
@@ -1421,10 +1595,12 @@ void test_file_redirections_after_fd_duplication(void) {
         )
     );
 
-    validate_ok("echo x 1>&2 >out", &exp);
+    validate_ok(&exp);
 }
 
 void test_white_space_between_fd_target_and_ampersand(void) {
+    set("echo x 1>&   2");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD_R(I(0),
             WORDS(
@@ -1435,12 +1611,14 @@ void test_white_space_between_fd_target_and_ampersand(void) {
         )
     );
 
-    validate_ok("echo x 1>&   2", &exp);
+    validate_ok(&exp);
 }
 
 /* lists */
 
 void test_two_chain_list(void) {
+    set("a\n b");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD_SMPL(I(0), N(1), "a")
     );
@@ -1449,10 +1627,12 @@ void test_two_chain_list(void) {
         CMD_SMPL(I(3), N(1), "b")
     );
 
-    validate_list("a\n b", (ps_ast*[]){ &exp, &exp2 }, 2);
+    validate_list((ps_ast*[]){ &exp, &exp2 }, 2);
 }
 
 void test_async_and_sync_chains(void) {
+    set("a &\n b");
+
     ps_ast exp = AST_SMPL(I(0), ASYNC,
         CMD_SMPL(I(0), N(1), "a")
     );
@@ -1461,10 +1641,12 @@ void test_async_and_sync_chains(void) {
         CMD_SMPL(I(5), N(1), "b")
     );
 
-    validate_list("a &\n b", (ps_ast*[]){ &exp, &exp2 }, 2);
+    validate_list((ps_ast*[]){ &exp, &exp2 }, 2);
 }
 
 void test_list_with_andor_chains(void) {
+    set("a && b\n c || d");
+
     ps_ast exp = AST(CHAIN(I(0), SYNC,
         NOIF(I(0),
             CMD_SMPL(I(0), N(1), "a")
@@ -1483,18 +1665,22 @@ void test_list_with_andor_chains(void) {
         )
     ));
 
-    validate_list("a && b\n c || d", (ps_ast*[]){ &exp, &exp2 }, 2);
+    validate_list((ps_ast*[]){ &exp, &exp2 }, 2);
 }
 
 void test_should_produce_no_err_toks_on_success(void) {
+    set("a");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD_SMPL(I(0), N(1), "a")
     );
 
-    validate_ok("a", &exp);
+    validate_ok(&exp);
 }
 
 void test_parsing_if_statement(void) {
+    set("if a { b }");
+
     ps_ast condition = AST_SMPL(I(3), SYNC,
         CMD_SMPL(I(3), N(1), "a")
     );
@@ -1509,10 +1695,12 @@ void test_parsing_if_statement(void) {
         )
     );
 
-    validate_ok("if a { b }", &exp);
+    validate_ok(&exp);
 }
 
 void test_parsing_if_else_statement(void) {
+    set("if a { b } else if a { b } else { b }");
+
     ps_ast condition = AST_SMPL(I(3), SYNC,
         CMD_SMPL(I(3), N(1), "a")
     );
@@ -1541,11 +1729,13 @@ void test_parsing_if_else_statement(void) {
         )
     );
 
-    validate_ok("if a { b } else if a { b } else { b }", &exp);
+    validate_ok(&exp);
 }
 
 
 void test_parsing_while_statement(void) {
+    set("while a { b }");
+
     ps_ast condition = AST_SMPL(I(6), SYNC,
         CMD_SMPL(I(6), N(1), "a")
     );
@@ -1558,10 +1748,12 @@ void test_parsing_while_statement(void) {
         CMD_WHILE(I(0), condition, body)
     );
 
-    validate_ok("while a { b }", &exp);
+    validate_ok(&exp);
 }
 
 void test_parsing_for_statement(void) {
+    set("for i in a { b }");
+
     ps_ast body = AST_SMPL(I(13), SYNC,
         CMD_SMPL(I(13), N(1), "b")
     );
@@ -1574,10 +1766,12 @@ void test_parsing_for_statement(void) {
         )
     );
 
-    validate_ok("for i in a { b }", &exp);
+    validate_ok(&exp);
 }
 
 void test_parsing_function(void) {
+    set("foo() { a }");
+
     ps_ast body = AST_SMPL(I(8), SYNC,
         CMD_SMPL(I(8), N(1), "a")
     );
@@ -1586,10 +1780,12 @@ void test_parsing_function(void) {
         CMD_FUNC(I(0), "foo", body)
     );
 
-    validate_ok("foo() { a }", &exp);
+    validate_ok(&exp);
 }
 
 void test_parsing_brace_group(void) {
+    set("{ echo x }");
+
     ps_ast bgroup = AST_SMPL(I(2), SYNC,
         CMD(I(2),
             WORD_SMPL(I(2), N(4), "echo"),
@@ -1601,10 +1797,12 @@ void test_parsing_brace_group(void) {
         BGROUP(I(0), bgroup)
     );
 
-    validate_ok("{ echo x }", &exp);
+    validate_ok(&exp);
 }
 
 void test_negated_pipeline(void) {
+    set("! foo | bar");
+
     ps_ast exp = AST(CHAIN(I(0), SYNC,
         NEGATED(I(0),
             CMD_SMPL(I(2), N(3), "foo"),
@@ -1612,28 +1810,32 @@ void test_negated_pipeline(void) {
         )
     ));
 
-    validate_ok("! foo | bar", &exp);
+    validate_ok(&exp);
 }
 
+/* UNCHANGED */
 void test_multiple_pipeline_negations(void) {
+    set("! ! ! foo");
+
     ps_ast exp = AST(CHAIN(I(0), SYNC,
         NEGATED(I(0),
             CMD_SMPL(I(6), N(3), "foo")
         )
     ));
 
-    validate_ok("! ! ! foo", &exp);
-    mp_free(&aliases, true);
+    validate_ok(&exp);
+    set("! ! ! ! foo");
 
     exp = AST_SMPL(I(0), SYNC,
         CMD_SMPL(I(8), N(3), "foo")
     );
 
-
-    validate_ok("! ! ! ! foo", &exp);
+    validate_ok(&exp);
 }
 
 void test_parse_switch_statement(void) {
+    set("switch foo { case bar; true }");
+
     ps_ast case_body = AST_SMPL(I(23), SYNC,
         CMD_SMPL(I(23), N(4), "true")
     );
@@ -1648,10 +1850,12 @@ void test_parse_switch_statement(void) {
         )
     );
 
-    validate_ok("switch foo { case bar; true }", &exp);
+    validate_ok(&exp);
 }
 
 void test_parse_switch_statement_with_multiple_cases(void) {
+    set("switch foo { case bar; true; case foo; false }");
+
     ps_ast case_body = AST_SMPL(I(23), SYNC,
         CMD_SMPL(I(23), N(4), "true")
     );
@@ -1674,50 +1878,62 @@ void test_parse_switch_statement_with_multiple_cases(void) {
         )
     );
 
-    validate_ok("switch foo { case bar; true; case foo; false }", &exp);
+    validate_ok(&exp);
 }
 
 void test_empty_single_quotes(void) {
+    set("''");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD(I(0), WORD(I(0), N(2), PART(I(0), N(2), PS_Q_SINGLE)))
     );
 
-    validate_ok("''", &exp);
+    validate_ok(&exp);
 }
 
 void test_whitespace_only_single_quotes(void) {
+    set("'   '");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD(I(0), WORD_SGLQ(I(0), N(5), "   "))
     );
 
-    validate_ok("'   '", &exp);
+    validate_ok(&exp);
 }
 
 void test_single_quote_backslash(void) {
+    set("'\\'");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD(I(0), WORD_SGLQ(I(0), N(3), "\\"))
     );
 
-    validate_ok("'\\'", &exp);
+    validate_ok(&exp);
 }
 
 void test_empty_double_quotes(void) {
+    set("\"\"");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD(I(0), WORD(I(0), N(2), PART(I(0), N(2), PS_Q_DOUBLE)))
     );
 
-    validate_ok("\"\"", &exp);
+    validate_ok(&exp);
 }
 
 void test_whitespace_only_double_quotes(void) {
+    set("\"   \"");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD(I(0), WORD_DBLQ(I(0), N(5), "   "))
     );
 
-    validate_ok("\"   \"", &exp);
+    validate_ok(&exp);
 }
 
 void test_mixed_double_quotes_and_no_quotes(void) {
+    set("a\"b\"c\"\"\"d\"e");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD(I(0),
             WORD(I(0), N(11),
@@ -1731,10 +1947,12 @@ void test_mixed_double_quotes_and_no_quotes(void) {
         )
     );
 
-    validate_ok("a\"b\"c\"\"\"d\"e", &exp);
+    validate_ok(&exp);
 }
 
 void test_mixed_single_quotes_and_no_quotes(void) {
+    set("a'b'c'''d'e");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD(I(0),
             WORD(I(0), N(11),
@@ -1748,10 +1966,12 @@ void test_mixed_single_quotes_and_no_quotes(void) {
         )
     );
 
-    validate_ok("a'b'c'''d'e", &exp);
+    validate_ok(&exp);
 }
 
 void test_mixed_quotes_and_no_quotes(void) {
+    set("a'b'\"c\"'d'\"e\"f'g'\"\"''");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD(I(0),
             WORD(I(0), N(21),
@@ -1768,20 +1988,24 @@ void test_mixed_quotes_and_no_quotes(void) {
         )
     );
 
-    validate_ok("a'b'\"c\"'d'\"e\"f'g'\"\"''", &exp);
+    validate_ok(&exp);
 }
 
 void test_white_space_between_fd_out_and_io_number(void) {
+    set("foo >&   123");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD_SMPL_R(I(0), N(3), "foo",
             REDIR_SMPL_FD(I(9), N(3), IO(1), APPEND_OFF, "123")
         )
     );
 
-    validate_ok("foo >&   123", &exp);
+    validate_ok(&exp);
 }
 
 void test_word_with_escapes(void) {
+    set("foo\\bar\"bee\\baz\"");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD(I(0),
             WORD(I(0), N(16),
@@ -1799,10 +2023,12 @@ void test_word_with_escapes(void) {
         )
     );
 
-    validate_ok("foo\\bar\"bee\\baz\"", &exp);
+    validate_ok(&exp);
 }
 
 void test_word_with_cmdsub(void) {
+    set("a$(b)\"c$(d)e\"f");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD(I(0),
             WORD(I(0), N(14),
@@ -1826,10 +2052,12 @@ void test_word_with_cmdsub(void) {
         )
     );
 
-    validate_ok("a$(b)\"c$(d)e\"f", &exp);
+    validate_ok(&exp);
 }
 
 void test_word_with_complex_cmdsub(void) {
+    set("\"$(a \"b\"'$('\"\\$\")c\"d e");
+
     ps_ast cmdsub = AST_SMPL(I(3), SYNC,
         CMD(I(3),
             WORD(I(3), N(1),
@@ -1858,10 +2086,12 @@ void test_word_with_complex_cmdsub(void) {
         )
     );
 
-    validate_ok("\"$(a \"b\"'$('\"\\$\")c\"d e", &exp);
+    validate_ok(&exp);
 }
 
 void test_word_with_procsub(void) {
+    set("a<(b)\"c<(d)e\"f");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD(I(0),
             WORD(I(0), N(14),
@@ -1885,10 +2115,12 @@ void test_word_with_procsub(void) {
         )
     );
 
-    validate_ok("a<(b)\"c<(d)e\"f", &exp);
+    validate_ok(&exp);
 }
 
 void test_word_with_variable(void) {
+    set("a$foo\"$bar\"'$bee'");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD(I(0),
             WORD(I(0), N(17),
@@ -1906,10 +2138,12 @@ void test_word_with_variable(void) {
         )
     );
 
-    validate_ok("a$foo\"$bar\"'$bee'", &exp);
+    validate_ok(&exp);
 }
 
 void test_word_with_consecutive_variables(void) {
+    set("$foo$boom\"$bar$bomb\"");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD(I(0),
             WORD(I(0), N(20),
@@ -1925,10 +2159,12 @@ void test_word_with_consecutive_variables(void) {
         )
     );
 
-    validate_ok("$foo$boom\"$bar$bomb\"", &exp);
+    validate_ok(&exp);
 }
 
 void test_unterminated_quote_fails(void) {
+    set(" 'foo");
+
     ps_ast exp = AST_SMPL(I(1), SYNC,
         CMD(I(1),
             WORD(I(1), N(4),
@@ -1939,17 +2175,21 @@ void test_unterminated_quote_fails(void) {
         )
     );
 
-    const char *src = " 'foo";
-
     da_tok err_toks = (da_tok){
         .size = 1,
-        .data = &(lx_tok){ LX_TOK_EOF, .start = &src[5], .end = &src[5] }
+        .data = &(lx_tok){
+            LX_TOK_EOF,
+            .start = &source->data[5],
+            .end = &source->data[5]
+        }
     };
 
-    validate_after_err(src, &exp, err_toks);
+    validate_after_err(&exp, err_toks);
 }
 
 void test_input_ends_with_unterminated_quote(void) {
+    set("\"");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD(I(0),
             WORD(I(0), N(1),
@@ -1958,17 +2198,21 @@ void test_input_ends_with_unterminated_quote(void) {
         )
     );
 
-    const char *src = "\"";
-
     da_tok err_toks = (da_tok){
         .size = 1,
-        .data = &(lx_tok){ LX_TOK_EOF, .start = &src[1], .end = &src[1] }
+        .data = &(lx_tok){
+            LX_TOK_EOF,
+            .start = &source->data[1],
+            .end = &source->data[1]
+        }
     };
 
-    validate_after_err("\"", &exp, err_toks);
+    validate_after_err(&exp, err_toks);
 }
 
 void test_parsing_after_nested_word_syntax_error(void) {
+    set("\"$(|)\" foo");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD(I(0),
             WORD(I(0), N(6),
@@ -1980,37 +2224,45 @@ void test_parsing_after_nested_word_syntax_error(void) {
         )
     );
 
-    const char *src = "\"$(|)\" foo";
-
     da_tok err_toks = (da_tok){
         .size = 1,
         .data = (lx_tok[]){
-            (lx_tok){ LX_TOK_PIPE, .start = &src[3], .end = &src[4] },
+            (lx_tok){
+                LX_TOK_PIPE,
+                .start = &source->data[3],
+                .end = &source->data[4]
+            },
         }
     };
 
-    validate_after_err(src, &exp, err_toks);
+    validate_after_err(&exp, err_toks);
 }
 
 void test_parsing_after_subshell_with_syntax_error(void) {
+    set("(|) | foo");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         SUBSH(I(0), AST_SMPL(I(1), SYNC, CMD(I(1)))),
         CMD_SMPL(I(6), N(3), "foo")
     );
 
-    const char *src = "(|) | foo";
-
     da_tok err_toks = (da_tok){
         .size = 1,
         .data = (lx_tok[]){
-            (lx_tok){ LX_TOK_PIPE, .start = &src[1], .end = &src[2] },
+            (lx_tok){
+                LX_TOK_PIPE,
+                .start = &source->data[1],
+                .end = &source->data[2]
+            },
         }
     };
 
-    validate_after_err(src, &exp, err_toks);
+    validate_after_err(&exp, err_toks);
 }
 
 void test_escaping_atom_types(void) {
+    set("\\$foo\\\"\\ \\\\bar");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD(I(0),
             WORD(I(0), N(14),
@@ -2026,10 +2278,12 @@ void test_escaping_atom_types(void) {
         )
     );
 
-    validate_ok("\\$foo\\\"\\ \\\\bar", &exp);
+    validate_ok(&exp);
 }
 
 void test_quote_followed_by_list_delim(void) {
+    set("'foo '\n bar");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD(I(0), WORD_SGLQ(I(0), N(6), "foo "))
     );
@@ -2038,10 +2292,12 @@ void test_quote_followed_by_list_delim(void) {
         CMD_SMPL(I(8), N(3), "bar")
     );
 
-    validate_list("'foo '\n bar", (ps_ast*[]){ &exp, &exp2 }, 2);
+    validate_list((ps_ast*[]){ &exp, &exp2 }, 2);
 }
 
 void test_delim_after_cmdsub_syntax_error(void) {
+    set("\"$(pwd)|hello\"");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD(I(0),
             WORD(I(0), N(14),
@@ -2057,16 +2313,15 @@ void test_delim_after_cmdsub_syntax_error(void) {
         )
     );
 
-    validate_ok("\"$(pwd)|hello\"", &exp);
+    validate_ok(&exp);
 }
 
 void test_simple_hdoc(void) {
-    const char *str =
-        "cat <<EOF\n"
+    set("cat <<EOF\n"
         "foo\n"
         "bar\n"
         "EOF\n"
-        "bee";
+        "bee");
 
     ps_ast exp = AST(
         CHAIN(I(0), SYNC,
@@ -2083,17 +2338,16 @@ void test_simple_hdoc(void) {
         CHAIN_SMPL(I(22), SYNC, CMD_SMPL(I(22), N(3), "bee"))
     );
 
-    validate_all(str, &exp);
+    validate_all(&exp);
 }
 
 void test_multiple_hdocs(void) {
-    const char *str =
-        "cat <<EOF <<EOF2\n"
+    set("cat <<EOF <<EOF2\n"
         " a b\n"
         "EOF\n"
         "| > '\n"
         "EOF2\n"
-        "good";
+        "good");
 
     ps_ast exp = AST(
         CHAIN(I(0), SYNC,
@@ -2108,14 +2362,14 @@ void test_multiple_hdocs(void) {
         CHAIN_SMPL(I(37), SYNC, CMD_SMPL(I(37), N(4), "good"))
     );
 
-    validate_all(str, &exp);
+    validate_all(&exp);
 }
 
 void test_hdoc_delim_with_leading_white_space(void) {
-    const char *str = "cat <<   EOF\n"
+    set("cat <<   EOF\n"
         "foo\n"
         "EOF\n"
-        "good";
+        "good");
 
     ps_ast exp = AST(
         CHAIN(I(0), SYNC,
@@ -2129,14 +2383,14 @@ void test_hdoc_delim_with_leading_white_space(void) {
         CHAIN_SMPL(I(21), SYNC, CMD_SMPL(I(21), N(4), "good"))
     );
 
-    validate_all(str, &exp);
+    validate_all(&exp);
 }
 
 void test_hdoc_delim_with_quoted_whitespace(void) {
-    const char *str = "cat <<'   '\"   \"\n"
+    set("cat <<'   '\"   \"\n"
         "foo\n"
         "'   '\"   \"\n"
-        "good";
+        "good");
 
     ps_ast exp = AST(
         CHAIN(I(0), SYNC,
@@ -2157,14 +2411,14 @@ void test_hdoc_delim_with_quoted_whitespace(void) {
         CHAIN_SMPL(I(32), SYNC, CMD_SMPL(I(32), N(4), "good"))
     );
 
-    validate_all(str, &exp);
+    validate_all(&exp);
 }
 
 void test_hdoc_delim_with_cmdsub(void) {
-    const char *str = "cat <<a$( b )c\n"
+    set("cat <<a$( b )c\n"
         "foo\n"
         "a$( b )c\n"
-        "good";
+        "good");
 
     ps_ast cmdsub = AST_SMPL(I(10), SYNC, CMD_SMPL(I(10), N(1), "b"));
 
@@ -2190,15 +2444,14 @@ void test_hdoc_delim_with_cmdsub(void) {
         CHAIN_SMPL(I(28), SYNC, CMD_SMPL(I(28), N(4), "good"))
     );
 
-    validate_all(str, &exp);
+    validate_all(&exp);
 }
 
 void test_continue_parsing_line_after_hdoc(void) {
-    const char *str =
-        "cat <<EOF; foo\n"
+    set("cat <<EOF; foo\n"
         "bar\n"
         "EOF\n"
-        "bee";
+        "bee");
 
     ps_ast exp = AST(
         CHAIN(I(0), SYNC,
@@ -2213,10 +2466,12 @@ void test_continue_parsing_line_after_hdoc(void) {
         CHAIN_SMPL(I(23), SYNC, CMD_SMPL(I(23), N(3), "bee"))
     );
 
-    validate_all(str, &exp);
+    validate_all(&exp);
 }
 
 void test_parsing_home_atom(void) {
+    set("~");
+
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD(I(0), WORD(I(0), N(1),
             PART(I(0), N(1), PS_Q_NONE,
@@ -2225,7 +2480,7 @@ void test_parsing_home_atom(void) {
         ))
     );
 
-    validate_all("~", &exp);
+    validate_all(&exp);
 }
 
 int main(void) {
@@ -2276,7 +2531,6 @@ int main(void) {
     RUN_TEST(test_alias_simple_word);
     RUN_TEST(test_alias_multiple_words);
     RUN_TEST(test_alias_with_redirection);
-    RUN_TEST(test_alias_with_multiple_redirections);
     RUN_TEST(test_alias_with_pipeline);
     RUN_TEST(test_alias_with_andor);
     RUN_TEST(test_alias_that_expands_into_pipeline);

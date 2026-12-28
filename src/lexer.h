@@ -154,7 +154,6 @@ typedef struct {
     const char *src;
     const char *cur_ch;
     lx_mode mode;
-    size_t line_n;
 } lx_lex;
 LINC_ARRAY_TYPE(da_lex, lx_lex);
 

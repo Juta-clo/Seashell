@@ -1093,8 +1093,10 @@ static sh_status run_trace_builtin(int argc, char **argv, shell_env *_) {
     };
 
     ps_ast *ast;
-    ps_parse p = ps_create(argv[1], strlen(argv[1]), popts);
-    if (ps_next(&p, &ast) == PS_OK) {
+    ps_parse p = ps_create(popts);
+    ps_source *source = ast_src_create(argv[1], strlen(argv[1]));
+
+    if (ps_next(&p, source, &ast) == PS_OK) {
         ast_release(ast);
     }
 

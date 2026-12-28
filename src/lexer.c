@@ -199,12 +199,7 @@ static bool scan_advance(lx_lex *l, size_t n) {
     if (AT_EOF(l))
         return false;
 
-    for (size_t i = 0; i < n; ++i) {
-        if (*l->cur_ch == '\n')
-            ++l->line_n;
-
-        ++l->cur_ch;
-    }
+    l->cur_ch += n;
 
     return !AT_EOF(l);
 }

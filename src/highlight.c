@@ -1,9 +1,8 @@
-#include "builtins.h"
-#include "expander.h"
-#include "glob.h"
 #include "input.h"
 #include "printty.h"
+#include "shell.h"
 
+/*
 static bool is_path(const char *text) {
     if (*text == '\0')
         return false;
@@ -46,52 +45,6 @@ static bool is_name(const char *text) {
         name_found = true;
 
     return name_found;
-}
-
-static int cell_index(int *start, int *end, input_buf *ibuf) {
-    ASSERT(start);
-    ASSERT(end);
-    ASSERT(ibuf);
-
-    int tok_start = *start + ibuf->start_i;
-    int tok_end = *end + ibuf->start_i;
-
-    for (size_t i = 0; i < ibuf->cells.size; ++i) {
-        input_cell *cell = &ibuf->cells.data[i];
-
-        if (tok_start == cell->i)
-            *start = i;
-
-        if (tok_end == cell->i) {
-            *end = i + 1;
-            return 0;
-        }
-    }
-
-    return -1;
-}
-
-static void add_highlight(int start, int end, int fg, int bg, bool bold,
-        bool under, input_buf *ibuf) {
-    ASSERT(ibuf);
-
-    if (cell_index(&start, &end, ibuf) == -1)
-        return;
-
-    input_cell *cell = linc_array_insert(&ibuf->cells, start, 1);
-    *cell = (input_cell){
-        .hl = true,
-        .fg = fg,
-        .bg = bg,
-        .bold = bold,
-        .under = under
-    };
-
-    cell = linc_array_insert(&ibuf->cells, end + 1, 1);
-    *cell = (input_cell){
-        .hl = true,
-        .attr_off = true
-    };
 }
 
 [[maybe_unused]]
@@ -144,11 +97,58 @@ static void highlight_command(ps_word *word, input_buf *ibuf) {
     } else if (path_found) {
         under = true;
     } else {
-        // highlight_err(start, end, ibuf);
-        // return;
+        highlight_err(start, end, ibuf);
+        return;
     }
 
     add_highlight(start, end, fg, -1, bold, under, ibuf);
+}
+*/
+
+static int cell_index(int *start, int *end, input_buf *ibuf) {
+    ASSERT(start);
+    ASSERT(end);
+    ASSERT(ibuf);
+
+    int tok_start = *start + ibuf->start_i;
+    int tok_end = *end + ibuf->start_i;
+
+    for (size_t i = 0; i < ibuf->cells.size; ++i) {
+        input_cell *cell = &ibuf->cells.data[i];
+
+        if (tok_start == cell->i)
+            *start = i;
+
+        if (tok_end == cell->i) {
+            *end = i + 1;
+            return 0;
+        }
+    }
+
+    return -1;
+}
+
+static void add_highlight(int start, int end, int fg, int bg, bool bold,
+        bool under, input_buf *ibuf) {
+    ASSERT(ibuf);
+
+    if (cell_index(&start, &end, ibuf) == -1)
+        return;
+
+    input_cell *cell = linc_array_insert(&ibuf->cells, start, 1);
+    *cell = (input_cell){
+        .hl = true,
+        .fg = fg,
+        .bg = bg,
+        .bold = bold,
+        .under = under
+    };
+
+    cell = linc_array_insert(&ibuf->cells, end + 1, 1);
+    *cell = (input_cell){
+        .hl = true,
+        .attr_off = true
+    };
 }
 
 void input_highlight_tok(int start, int end, lx_kind kind, input_buf *ibuf) {
@@ -222,11 +222,13 @@ void input_highlight(input_buf *ibuf, const char *line, size_t n) {
 
     ps_ast *ast;
     ps_opt popts = { .cont_on_err = true, .parse_all = true, };
-    ps_parse p = ps_create(line, n, popts);
+    ps_parse p = ps_create(popts);
+    ps_source *source = ast_src_create(line, n);
 
-    if (ps_next(&p, &ast) != PS_OK)
+    if (ps_next(&p, source, &ast) != PS_OK)
         return;
 
+    ast_src_unref(source);
     ast_visitor(ast, node_higlight, ibuf);
     ast_release(ast);
 }

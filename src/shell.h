@@ -124,7 +124,7 @@ void destroy_param_list(da_charp *params);
 sh_status sh_wait_pline(int jid, bool return_intr);
 sh_status sh_run_chain(ps_chain *chain);
 sh_status sh_run_ast(const ps_ast *ast);
-sh_status sh_run(const char *cmd, size_t n, ps_opt popts);
+sh_status sh_run(const char *src, size_t n, ps_opt popts);
 sh_status sh_run_file(const char *path, ps_opt popts, bool silent);
 sh_status sh_capture_internal(ps_ast *ast, int *rfd);
 sh_status sh_run_capture(ps_ast *ast, int *rfd);

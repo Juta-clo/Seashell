@@ -190,10 +190,13 @@ void sh_get_prompt(linc_string *prompt) {
     env.log_fd = -1;
 
     ps_ast *ast = nullptr;
-    ps_parse p = ps_create(PFUNC, PFUNC_LEN, (ps_opt){ .print_err = true });
+    ps_parse p = ps_create((ps_opt){ .print_err = true });
+    ps_source *source = ast_src_create(PFUNC, PFUNC_LEN);
 
-    if (ps_next(&p, &ast) == PS_ERROR)
+    if (ps_next(&p, source, &ast) == PS_ERROR)
         goto cleanup;
+
+    ast_src_unref(source);
 
     int rfd;
 
@@ -1199,14 +1202,14 @@ sh_status sh_run_ast(const ps_ast *ast) {
 }
 
 static char *on_input_request(const char *construct, size_t n) {
-    linc_string hdoc_prompt = LINC_STRING_INIT;
+    linc_string prompt = LINC_STRING_INIT;
 
     env.input = true;
     input_syntax_hl = false;
 
-    linc_string_appendf(&hdoc_prompt, "%.*s> ", (int)n, construct);
-    char *line = input_get_line(hdoc_prompt.cstr);
-    linc_string_free(&hdoc_prompt);
+    linc_string_appendf(&prompt, "%.*s> ", (int)n, construct);
+    char *line = input_get_line(prompt.cstr);
+    linc_string_free(&prompt);
 
     input_syntax_hl = true;
     env.input = false;
@@ -1240,11 +1243,12 @@ sh_status sh_run(const char *src, size_t n, ps_opt popts) {
         popts.err_cb = on_parse_err;
 
     sh_status status = STATUS_SUCCESS;
-    ps_parse p = ps_create(src, n, popts);
-    ps_ast *ast = nullptr;
     int ps_rv;
+    ps_ast *ast = nullptr;
+    ps_parse p = ps_create(popts);
+    ps_source *source = ast_src_create(src, n);
 
-    while ((ps_rv = ps_next(&p, &ast)) != PS_NONE) {
+    while ((ps_rv = ps_next(&p, source, &ast)) != PS_NONE) {
         if (ps_rv == PS_ERROR) {
             status = STATUS_ERROR;
             break;
@@ -1257,6 +1261,7 @@ sh_status sh_run(const char *src, size_t n, ps_opt popts) {
             break;
     }
 
+    ast_src_unref(source);
     return status;
 }
 
