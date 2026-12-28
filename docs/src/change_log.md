@@ -8,25 +8,21 @@ eventaully.
 
 ### Scratch
 
-- **Next** visitor for ast string construction
+- **NEXT**: Remove aliases, HDOC requests, and lexer stack.
+- Remove input request callbacks
+- Parser should return PS_INCOMPLETE, define what that means
+- Make alias a wrapper that substitutes alias for the body of a function
+- Store spans on every node type.
+- Store tokens parsed during a parse function, on the node being parsed
+- Use span and tokens to create generic acceptor functions
+- Implement a generic visitor api
 
-- pty tests for input continuation
-- Invariants: On PS_OK no nested source afte returning an ast, no alias
-  expansion or input requests if spans are required, NON CONTINGUOUS
-- If in input_request, C-c should cancel the parse
-- remove pend_hdoc from ps_parse->ps_ast
+- Remove all parser error presentation from the parser
 - bundle reference counting in ps_free :( lol
-- Store source in ps_parse to enforce required ast<->parser relationship
-- Combination of dynamic ast visitation + custom parse word under cursor function
 - Tests for multi line aliases
-- parse error and input request both need prebuffer for highlighting
-- Indention in input request? Query latest prompt length
-- Finish switch statement interactive input request handling
+- Script test file for trace (HDOC tests, shouldn't return double EOF)
 - Decouple token advancement from token requests.
-
 - Allow C-d eof?
-- $(\n echo\n )\n is bugged. Perhaps remove word and part span tracking
-- assert on `tok_advance_ws()` when already on EOF? (yes)
 - HDOC, unquoted delimiter, expand variables + cmdsub
 - Peek tok in a *specific* mode. based
 - Highlighting should expand aliases, to ascribe error tokens accurately
@@ -94,12 +90,12 @@ eventaully.
 - [ ] Unicode handling and rendering (*See 2026-10-14 and 2026-10-13*)
 - [ ] Buffer abstraction; store raw utf8 bytes, then decode on the fly?
 - [ ] Maintain smarter understanding of if a redraw is necessary
-- [ ] Text editor builtin using shared buffer abstraction
 - [ ] Real multi-line editing
 - [ ] Syntax highlighting and completion for cmd/proc substitution
 - [ ] Many more Vim features and `bind` builtin
 - [ ] Shift-Tab for reverse history cycling
 - [ ] API to support automated completion sources
+- [ ] Text editor builtin, with Seashell IDE like features
 
 ### 0.4.0 - Builtins
 

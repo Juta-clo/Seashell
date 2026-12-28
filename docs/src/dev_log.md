@@ -14,11 +14,38 @@ the entire source. That means that each parse invocation needs to synchronize
 it's state, especially newline counter, cached tokens, lexers etc. This is
 trickier then it seems.
 
-i was struggling with the source lifetime design, but I think I landed on
+I was struggling with the source lifetime design, but I think I landed on
 something good. it seems natural to refernce count them. The source for
 any ast is always valid as long as any of them reference it. That means all
 pointers to the source don't need to be synhrozined on each incremental parse,
 and the shell doesn't have to track when no ast references it (fucntions).
+
+The more I think about it the more attractive removing all source modifying
+constructs becomes. It's a really nice invariant that after a parse the source
+Is immutable. All ranges would be guaranteed to be valid, no substitutions
+adding newlines or syntactic structure, and simplified lifetime.
+
+Collecting input is a line editor concern anyways. If the user hits enter and
+it's a valid continuation point why would you leave the editor context? Just
+use the parser to see if it's incomplete then ask for more. Even here-documents
+could be fully implemented like this. The input module wouldn't even need to
+know here documents exist. Just parse the input buffer and see that the parser
+says something like PS_INCOMPLETE, and query for another line (A smarter line
+editor would need to know a bit more, for example indention).
+
+As long as every construct is syntactically defined the entire source file can
+be mapped out down to the last character.
+
+I honestly think I'm going to go for it. Imagine, every construct, stores it's
+span, start and end pointers, relevant tokens, and all of it without worrying
+about how an alias expansion will fuck it up.
+
+The visitor is going to serve highlighting, completion, and job control message
+construction. For these a generic ast visitor is sufficient. Really all each of
+these need is a type, a span, and the grammatical structure encoded by the
+visitor. The big thing is that the visitor controls descension. That's what
+makes it flexible. Completion can just descend till it finds the type of node
+it wants, if it can't, then it falls back to the grammatical structure.
 
 ---
 

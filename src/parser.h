@@ -90,7 +90,6 @@ typedef struct {
     lx_tok ntok;
     lx_tok ctok;
     da_hdocp pend_hdocs;
-    bool in_nested_src;
     bool recovering;
     bool need_tok;
     da_node_type node_stack;

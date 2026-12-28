@@ -10,6 +10,7 @@
 #include "linc/args.h"
 #include "linc/log.h"
 #include "map.h"
+#include "parser.h"
 #include "utils.h"
 
 #define NOFG 0
@@ -59,6 +60,7 @@ typedef struct {
     int log_fd;
     da_sh_frame frames;
     sh_frame *frame;
+    ps_err_cb *on_ps_err;
 } shell_env;
 
 enum {

@@ -176,9 +176,6 @@ int sh_open_sea_file(const char *file, int flags, mode_t mode) {
     return out;
 }
 
-// void shell_get_hdoc_prompt(linc_string *prompt) {
-// }
-
 void sh_get_prompt(linc_string *prompt) {
     linc_string_append(prompt, "> ");
 
@@ -1224,7 +1221,7 @@ static char *on_input_request(const char *construct, size_t n) {
     return line;
 }
 
-static void on_parse_err(const char *msg, size_t src_n) {
+void sh_on_parse_err(const char *msg, size_t src_n) {
     input_buf ibuf = input_get_cells(msg, 0);
 
     if (env.interactive)
@@ -1240,7 +1237,7 @@ sh_status sh_run(const char *src, size_t n, ps_opt popts) {
     if (env.interactive && !env.frame->sourcing)
         popts.input_cb = on_input_request;
     if (popts.print_err == true)
-        popts.err_cb = on_parse_err;
+        popts.err_cb = env.on_ps_err;
 
     sh_status status = STATUS_SUCCESS;
     int ps_rv;

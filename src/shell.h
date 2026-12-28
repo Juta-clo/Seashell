@@ -101,6 +101,7 @@ struct sh_proc {
     char *cmd;
 };
 
+void sh_on_parse_err(const char *msg, size_t src_n);
 int sh_fd_dup(int fd, bool cloexec);
 int sh_fd_move(int fd1, int fd2, uint64_t flags);
 int sh_open_sea_file(const char *file, int flags, mode_t mode);
