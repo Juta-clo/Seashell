@@ -109,7 +109,7 @@ char *ast_word_str(ps_word *word) {
 
     for (size_t i = 0; i < word->parts.size; ++i) {
         ps_part *part = &word->parts.data[i];
-        linc_string_append_n(&out, part->start, SPANLEN(part));
+        linc_string_append_n(&out, part->start, part->end - part->start);
     }
 
     char *word_str = xstrdup(out.cstr);
@@ -348,7 +348,7 @@ void ast_visitor(ps_ast *ast, ast_node_cb *cb, void *ctx) {
         };
 
         if (TOKIN(tok->tok.kind, LX_TOK_DBLQ, LX_TOK_SGLQ, LX_TOK_TEXT))
-            node.tok_spec = lx_get_spec(tok->tok.start, SPANLEN(&tok->tok));
+            node.tok_spec = lx_get_spec(tok->tok.start, TOKLEN(tok->tok));
 
         cb(node, ctx);
     }

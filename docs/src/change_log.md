@@ -8,7 +8,7 @@ eventaully.
 
 ### Scratch
 
-- **NEXT**: Decouple token advancement from token requests.
+- Store spans on all atom types and everything honestly lol
 - Remove input request callbacks
 - Parser should return PS_INCOMPLETE, define what that means
 - Make alias a wrapper that substitutes alias for the body of a function

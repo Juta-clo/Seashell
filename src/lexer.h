@@ -9,8 +9,8 @@
 #define ISSPACE(_c) \
     (isspace((unsigned char)(_c)) && (_c) != '\n')
 
-#define SPANLEN(_span) \
-    (size_t)((_span)->end - (_span)->start)
+#define TOKLEN(_span) \
+    (size_t)((_span).end - (_span).start)
 
 #define LXSET(...) \
     (int[]){ __VA_ARGS__, -1 }

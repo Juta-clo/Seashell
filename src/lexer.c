@@ -236,7 +236,9 @@ static bool skip_comment(lx_lex *l) {
 }
 
 lx_tok lx_peek_tok(const lx_lex *l, size_t n) {
-    assert(l && n <= 2 && n != 0);
+    assert(l && n <= 2);
+
+    ++n;
 
     lx_tok tok = {0};
     lx_lex l2 = *l;

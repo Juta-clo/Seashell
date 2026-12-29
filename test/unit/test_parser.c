@@ -508,7 +508,7 @@ static void validate_ast(const ps_ast *exp, const ps_ast *act) {
 
 static int validate(ps_ast *exp[], size_t n, ps_opt opts, int status,
         bool verify_ast, da_tok err_toks) {
-    p = (ps_parse){ .need_tok = true, .opts = opts, .source = source };
+    p = (ps_parse){ .opts = opts, .source = source };
     ps_ast *ast;
 
     for (size_t i = 0; i < n; ++i) {

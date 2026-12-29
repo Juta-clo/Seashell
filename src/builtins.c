@@ -1039,14 +1039,15 @@ static void parse_trace_cb(ps_node_ctx *ctx, void *user) {
         ++trace->parse_depth;
         return;
     case PS_NODE_EXIT:
-        printf("\x1b[37mexit\x1b[m %s\n", ctx->node_str);
+        printf("\x1b[37mexit\x1b[m %s status %s\n", ctx->node_str,
+                (ctx->status == PS_OK) ? "OK" : "FAIL");
         return;
     }
 
-    printf("%s", lx_tok_kind_str(ctx->ntok.kind));
+    printf("%s", lx_tok_kind_str(ctx->tok.kind));
 
-    if (!TOKIN(ctx->ntok.kind, LX_TOK_EOF, LX_TOK_SPACE))
-        printf(" [%.*s]", (int)ctx->ntok.n, ctx->ntok.start);
+    if (!TOKIN(ctx->tok.kind, LX_TOK_EOF, LX_TOK_SPACE))
+        printf(" [%.*s]", (int)ctx->tok.n, ctx->tok.start);
 
     switch (ctx->mode) {
     case LX_M_DBLQ:
@@ -1069,14 +1070,14 @@ static void parse_trace_cb(ps_node_ctx *ctx, void *user) {
 static void parse_reconstruct_cb(ps_node_ctx *ctx, void *_) {
     if (ctx->action_type != PS_NODE_ADVANCE)
         return;
-    if (ctx->ctok.kind == LX_TOK_SPACE) {
+    if (ctx->tok.kind == LX_TOK_SPACE) {
         printf(" ");
         return;
     }
-    if (TOKIN(ctx->ctok.kind, LX_TOK_EOF, LX_TOK_NL))
+    if (TOKIN(ctx->tok.kind, LX_TOK_EOF, LX_TOK_NL))
         return;
 
-    printf("%.*s", (int)ctx->ctok.n, ctx->ctok.start);
+    printf("%.*s", (int)ctx->tok.n, ctx->tok.start);
 }
 
 static sh_status run_trace_builtin(int argc, char **argv, shell_env *_) {

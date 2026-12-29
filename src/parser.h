@@ -59,11 +59,11 @@ LINC_ARRAY_TYPE(da_node_type, ps_node_type);
 typedef struct {
     ps_node_action action_type;
     ps_node_type node_type;
-    lx_tok ctok;
-    lx_tok ntok;
+    lx_tok tok;
     lx_mode mode;
     bool recovering;
     const char *node_str;
+    int status;
 } ps_node_ctx;
 
 typedef char *(ps_input_cb)(const char *construct, size_t n);
@@ -84,13 +84,13 @@ typedef struct {
 typedef struct {
     ps_opt opts;
     ps_ast *ast;
-    lx_tok ntok;
-    lx_tok ctok;
     da_hdocp pend_hdocs;
-    bool recovering;
-    bool need_tok;
     da_node_type node_stack;
     ps_source *source;
+    bool recovering;
+    bool last_err;
+    bool had_err;
+    const char *last_end;
 } ps_parse;
 
 [[nodiscard]]
