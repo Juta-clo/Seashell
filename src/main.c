@@ -8,10 +8,7 @@ int main(int argc, char *const *argv) {
     env_init(argc, argv);
     xatexit(input_deinit);
 
-    ps_opt popts = {
-        .print_err = true,
-        .aliases = &env.aliases,
-    };
+    ps_opt popts = { .print_err = true };
 
     if (sh_opts[OPT_INIT_CMD].found) {
         char *cmd = sh_opts[OPT_INIT_CMD].val_str;

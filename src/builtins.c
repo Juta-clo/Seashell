@@ -314,34 +314,27 @@ static sh_status run_unset_builtin(int argc, char **argv, shell_env *env) {
     return STATUS_SUCCESS;
 }
 
-static sh_status run_alias_builtin(int argc, char **argv, shell_env *_) {
+static sh_status run_alias_builtin(int argc, char **argv, shell_env *env) {
     if (validate_argc(argv[0], argc, 2, 2) == -1)
         return STATUS_FAIL;
 
-    char *key = strdup(argv[1]);
-    char *value = strdup(argv[2]);
+    linc_string s = LINC_STRING_INIT;
+    linc_string_appendf(&s, "%s() { %s }", argv[1], argv[2]);
 
-    if (!key || !value)
-        use_err("strdup: %m");
+    sh_status status = sh_run(s.cstr, s.len, (ps_opt){
+        .print_err = true, .parse_all = true, .err_cb = env->on_ps_err
+    });
 
-    mp_add(&env.aliases, key, strlen(key), value, true);
-    free(key);
-
-    return STATUS_SUCCESS;
+    linc_string_free(&s);
+    return status;
 }
 
 static sh_status run_unalias_builtin(int argc, char **argv, shell_env *_) {
     if (validate_argc(argv[0], argc, 1, 1) == -1)
         return STATUS_FAIL;
 
-    char *key = strdup(argv[1]);
-
-    if (!key)
-        use_err("strdup: %m");
-
-    mp_delete(&env.aliases, key, strlen(key), true);
-
-    free(key);
+    if (deregister_func(argv[1]) == -1)
+        return STATUS_FAIL;
 
     return STATUS_SUCCESS;
 }
@@ -360,8 +353,7 @@ static sh_status run_source_builtin(int argc, char **argv, shell_env *env) {
     env->frame->sourcing = true;
 
     sh_status status = sh_run_file(argv[1], (ps_opt){
-        .print_err = true, .aliases = &env->aliases,
-        .parse_all = true, .file = argv[1],
+        .print_err = true, .parse_all = true, .file = argv[1],
     }, false);
 
     unset_param_list(&env->cur_params);
@@ -933,7 +925,6 @@ static sh_status run_type_builtin(int argc, char **argv, shell_env *env) {
     if (linc_args_parse(argc, argv, opts, 0) == -1)
         return STATUS_FAIL;
 
-    void *p;
     sh_status status = STATUS_SUCCESS;
 
     for (int i = optind; i < argc; ++i) {
@@ -947,13 +938,7 @@ static sh_status run_type_builtin(int argc, char **argv, shell_env *env) {
         if (!opts[TYPE_ONLY].found)
             printf("%s is", argv[i]);
 
-        if (mp_lookup(&env->aliases, argv[i], len, &p)) {
-            if (!opts[TYPE_ONLY].found) {
-                printf(" an alias to %s\n", (char *)p);
-            } else {
-                printf("alias\n");
-            }
-        } else if (lx_get_spec(argv[i], len) != LX_SP_NONE) {
+        if (lx_get_spec(argv[i], len) != LX_SP_NONE) {
             printf((opts[TYPE_ONLY].found) ? "" : " a ");
             printf("keyword\n");
         } else if (get_builtin(argv[i])) {
@@ -982,14 +967,13 @@ static sh_status run_eval_builtin(int argc, char **argv, shell_env *_) {
     env.frame->sourcing = true;
 
     sh_status status = sh_run(argv[1], strlen(argv[1]), (ps_opt){
-        .aliases = &env.aliases, .print_err = true,
-        .interactive = true, .parse_all = true,
+        .print_err = true, .interactive = true, .parse_all = true,
     });
 
     return status;
 }
 
-static sh_status run_args_builtin(int argc, char **argv, shell_env *_) {
+static sh_status run_argv_builtin(int argc, char **argv, shell_env *_) {
     enum { READ_STDIN, OPT_MAX };
 
     linc_args opts[] = {

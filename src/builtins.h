@@ -10,7 +10,7 @@
     X(alias)  X(unalias) X(break)  X(continue) X(return) \
     X(source) X(wait)    X(true)   X(false)    X(ulimit) \
     X(umask)  X(history) X(read)   X(exec)     X(trap)   \
-    X(type)   X(eval)    X(args)                         \
+    X(type)   X(eval)    X(argv)                         \
 
 #define X(...) +1
 enum { BUILTIN_COUNT = 0 BUILTIN_DATA };

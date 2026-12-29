@@ -5,7 +5,6 @@
 
 #include "ast.h"
 #include "lexer.h"
-#include "map.h"
 
 #define PS_ERROR -1
 #define PS_OK    0
@@ -77,7 +76,6 @@ typedef struct {
     bool parse_all;
     bool interactive;
     const char *file;
-    map_t *aliases;
     ps_input_cb *input_cb;
     ps_err_cb *err_cb;
     ps_node_cb *node_cb;

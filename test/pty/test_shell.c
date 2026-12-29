@@ -1847,17 +1847,17 @@ TEST(shell, alias_sea_prompt_function) {
         "$ "
     );
 
-    vt_send_str("alias sea_prompt 'echo foo'\n");
-    assert_term_clear(1, PROMPT_LEN,
-        "$ alias sea_prompt 'echo foo'",
-        "$ "
+    vt_send_str("alias sea_prompt 'echo \"foo \"'\n");
+    assert_term_clear(1, 4,
+        "$ alias sea_prompt 'echo \"foo \"'",
+        "foo "
     );
 
     vt_send_str("sea_prompt\n");
-    assert_term_clear(2, PROMPT_LEN,
-        "$ sea_prompt",
-        "foo",
-        "$ "
+    assert_term_clear(2, 4,
+        "foo sea_prompt",
+        "foo ",
+        "foo "
     );
 }
 
@@ -2583,11 +2583,11 @@ TEST(shell, interrupting_after_partial_ast_parsing) {
     );
 }
 
-TEST(shell, aliases_can_not_expand_on_same_line) {
+TEST(shell, aliases_can_expand_on_same_line) {
     vt_send_str("alias p 'echo foo'; p\n");
     assert_term_clear(2, PROMPT_LEN,
         PROMPT "alias p 'echo foo'; p",
-        "sea: command not found: p",
+        "foo",
         PROMPT
     );
 }
@@ -2920,7 +2920,7 @@ TEST_GROUP_RUNNER(shell) {
     RUN_TEST_CASE(shell, pass_custom_name_to_exec_then_fail);
     RUN_TEST_CASE(shell, nested_source_builtins);
     RUN_TEST_CASE(shell, interrupting_after_partial_ast_parsing);
-    RUN_TEST_CASE(shell, aliases_can_not_expand_on_same_line);
+    RUN_TEST_CASE(shell, aliases_can_expand_on_same_line);
     RUN_TEST_CASE(shell, command_before_parse_error_does_not_execute);
     RUN_TEST_CASE(shell, syntax_error_in_cmdsub_cancels_ast);
     RUN_TEST_CASE(shell, syntax_error_in_procsub_cancels_ast);

@@ -69,8 +69,6 @@ ps_ast *ast_create(ps_source *source) {
 
     ast->allo = allo;
     ast->chains.allo = allo;
-    ast->sources.allo = allo;
-    ast->lstack.allo = allo;
     ast->toks.allo = allo;
 
     ast->refs = 1;
@@ -81,7 +79,7 @@ ps_ast *ast_create(ps_source *source) {
     ast_nd.prev = ast;
 
     ast_src_ref(source);
-    *linc_array_push(&ast->sources) = source;
+    ast->source = source;
 
     return ast;
 }
@@ -93,9 +91,7 @@ void ast_release(ps_ast *ast) {
         ast->prev->next = ast->next;
         ast->next->prev = ast->prev;
 
-        for (size_t i = 0; i < ast->sources.size; ++i)
-            ast_src_unref(ast->sources.data[i]);
-
+        ast_src_unref(ast->source);
         arena_destroy(ast->allo.ctx);
         free(ast);
     }

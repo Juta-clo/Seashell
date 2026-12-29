@@ -215,11 +215,7 @@ cleanup:
 void sh_config_init(void) {
     /* sourcing? */
     env.func_level += 1;
-
-    ps_opt popts = {
-        .print_err = true,
-        .aliases = &env.aliases,
-    };
+    ps_opt popts = { .print_err = true, };
 
     if (sh_opts[OPT_CONFIG].found) {
         sh_run_file(sh_opts[OPT_CONFIG].val_str, popts, false);
@@ -1111,11 +1107,7 @@ void try_run_trap(int trap) {
     char *trap_str = xstrdup(sh_traps[trap].trap.cstr);
     size_t trap_len = sh_traps[trap].trap.len;
 
-    sh_run(
-        trap_str, trap_len,
-        (ps_opt){ .print_err = true, .aliases = &env.aliases }
-    );
-
+    sh_run( trap_str, trap_len, (ps_opt){ .print_err = true });
     free(trap_str);
 
     env.trapping = false;
@@ -1135,7 +1127,7 @@ void seashell_exit(int status) {
         sh_run(
             sh_traps[TRAP_EXIT].trap.cstr,
             sh_traps[TRAP_EXIT].trap.len,
-            (ps_opt){ .print_err = true, .aliases = &env.aliases }
+            (ps_opt){ .print_err = true }
         );
     }
 

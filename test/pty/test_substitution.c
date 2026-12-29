@@ -201,9 +201,9 @@ TEST(substitution, interactive_stop_is_ignored) {
 }
 
 TEST(substitution, empty_substitution_does_not_create_empty_arg) {
-    vt_send_str("args $(true)\n");
+    vt_send_str("argv $(true)\n");
     assert_term_clear(2, PROMPT_LEN,
-        PROMPT "args $(true)",
+        PROMPT "argv $(true)",
         "argc: 1",
         PROMPT
     );

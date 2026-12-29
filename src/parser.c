@@ -6,14 +6,11 @@
 
 #define TOK_ADV_WS   1
 
-#define IN_NESTED_SRC(_p) \
-    ((_p)->ast->lstack.size > 1)
-
 #define CUR_SRC(_p) \
-    (*(*ARRLAST(&(_p)->ast->lstack)))
+    (*(p->ast->source))
 
 #define CUR_LEX(_p) \
-    ((*ARRLAST(&(_p)->ast->lstack))->l)
+    (p->ast->source->l)
 
 #define PARSE_FUNC(_func, _node_type, _type, _arg) \
     static int _func##_impl(_type *_arg, ps_parse *p); \
@@ -29,7 +26,6 @@
     static int _func##_impl(_type *_arg, ps_parse *p) \
 
 static void err_tok(ps_parse *p);
-static void push_source(const char *src, ps_parse *p);
 static bool recover_to_delim(int delims[], ps_parse *p);
 static int parse_ast(ps_ast *ast, int delims[], ps_parse *p);
 static int parse_ast_delim(ps_ast *ast, int delims[], bool skip_ws,
@@ -261,12 +257,6 @@ static void tok_advance(ps_parse *p, uint64_t flags) {
     p->ntok = lx_next(&CUR_LEX(p));
     try_trace_tok(PS_NODE_ADVANCE, p);
 
-    if (IN_NESTED_SRC(p) && p->ntok.kind == LX_TOK_EOF) {
-        linc_array_delete(&p->ast->lstack, p->ast->lstack.size - 1, 1);
-        tok_advance(p, flags);
-        return;
-    }
-
     if (p->ntok.kind != LX_TOK_SPACE) {
         *linc_array_push(&p->ast->toks) = (ps_tok_info){
             .tok = p->ntok, .mode = CUR_LEX(p).mode,
@@ -289,39 +279,6 @@ static int tok_expect(lx_kind kind, uint64_t flags, ps_parse *p) {
     tok_advance(p, flags);
 
     return 0;
-}
-
-[[nodiscard]]
-static int try_get_alias(char **value, ps_parse *p) {
-    *value = nullptr;
-
-    if (p->ntok.kind != LX_TOK_TEXT)
-        return 0;
-
-    if (lx_is_word(lx_peek_tok(&CUR_LEX(p), 1).kind))
-        return 0;
-
-    char *alias = strndup(p->ntok.start, SPANLEN(&p->ntok));
-
-    void *tmp;
-    int found = mp_lookup(p->opts.aliases, alias, SPANLEN(&p->ntok), &tmp);
-    *value = tmp;
-
-    if (found && STREQ(alias, *value)) {
-        free(alias);
-        return -1;
-    }
-
-    free(alias);
-
-    return 0;
-}
-
-/* push alias */
-static void push_source(const char *src, ps_parse *p) {
-    ps_source *source = ast_src_create(src, strlen(src));
-    *linc_array_push(&p->ast->sources) = source;
-    *linc_array_push(&p->ast->lstack) = source;
 }
 
 [[nodiscard]]
@@ -1069,16 +1026,6 @@ PARSE_FUNC(parse_cmd, CMD, ps_cmd, cmd) {
         .i = p->ntok.i
     };
 
-    if (p->opts.aliases) {
-        char *value;
-        if (try_get_alias(&value, p) == -1)
-            return -1;
-        if (value) {
-            push_source(value, p);
-            tok_advance(p, 0);
-        }
-    }
-
     if (p->ntok.kind == LX_TOK_LPAREN) {
         if (parse_subsh(cmd, p) == -1)
             return -1;
@@ -1336,12 +1283,7 @@ static int parse_single(ps_parse *p) {
             eat_newlines(p, 0);
         } else if (p->ntok.kind == LX_TOK_NL) {
             tok_advance(p, 0);
-
-            /* We can't return with an active lexer stack, otherwise
-             * we will leave p->tok at, for example, alias
-             * text, and the next parser will reference it. */
-            if (!IN_NESTED_SRC(p))
-                break;
+            break;
         }
     }
 
@@ -1379,11 +1321,10 @@ int ps_next(ps_parse *p, ps_source *source, ps_ast **ast) {
 
     *ast = nullptr;
     p->ast = ast_create(source);
+
     p->pend_hdocs = (da_hdocp){ .allo = p->ast->allo };
     p->node_stack = (da_node_type){ .allo = p->ast->allo };
-
     *linc_array_push(&p->node_stack) = PS_NODE_AST;
-    *linc_array_push(&p->ast->lstack) = source;
 
     if (p->need_tok) {
         p->need_tok = false;
@@ -1404,8 +1345,6 @@ int ps_next(ps_parse *p, ps_source *source, ps_ast **ast) {
         if (parse_single(p) == -1)
             goto fail;
     }
-
-    assert(!IN_NESTED_SRC(p));
 
     *ast = p->ast;
     return PS_OK;

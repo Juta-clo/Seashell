@@ -8,7 +8,7 @@ eventaully.
 
 ### Scratch
 
-- **NEXT**: Remove aliases, HDOC requests, and lexer stack.
+- **NEXT**: HDOC requests, Initialize source on ps_parse
 - Remove input request callbacks
 - Parser should return PS_INCOMPLETE, define what that means
 - Make alias a wrapper that substitutes alias for the body of a function

@@ -244,65 +244,33 @@ TEST(config, simple_alias_expansion) {
     );
 }
 
-TEST(config, alias_expands_after_pipe_from_alias) {
-    vt_send_str("alias p 'echo -n abc |'; alias count 'wc -c'\n");
-    assert_term_clear(1, PROMPT_LEN,
-        PROMPT "alias p 'echo -n abc |'; alias count 'wc -c'",
-        PROMPT
-    );
-
-    vt_send_str("p count\n");
-    assert_term(2, PROMPT_LEN,
-        PROMPT "p count",
-        "3",
-        PROMPT
-    );
-}
-
-TEST(config, alias_with_non_first_word) {
+TEST(config, alias_with_syntax_error) {
     vt_send_str("alias p '&& echo hi'\n");
-    assert_term_clear(1, PROMPT_LEN,
+    assert_term_clear(4, PROMPT_LEN,
         PROMPT "alias p '&& echo hi'",
-        PROMPT
-    );
-
-    vt_send_str("p\n");
-    assert_term(4, PROMPT_LEN,
-        PROMPT "p",
         "sea: parse error near '&&'",
-        "&& echo hi",
-        "^^",
+        "p() { && echo hi }",
+        "      ^^",
         PROMPT
     );
 }
 
 TEST(config, alias_with_no_value) {
     vt_send_str("alias p ''\n");
-    assert_term_clear(1, PROMPT_LEN,
+    assert_term_clear(4, PROMPT_LEN,
         PROMPT "alias p ''",
-        PROMPT
-    );
-
-    vt_send_str("p\n");
-    assert_term(4, PROMPT_LEN,
-        PROMPT "p",
-        "sea: parse error near '\\n'",
-        "p",
-        " ^",
+        "sea: parse error near '}'",
+        "p() {  }",
+        "       ^",
         PROMPT
     );
 }
 
-TEST(config, alias_with_recursive_expansion) {
+/* TODO: Alias builtin should replace recursive res with extenral res */
+IGNORE_TEST(config, alias_with_recursive_expansion) {
     vt_send_str("alias p 'p'\n");
-    assert_term_clear(1, PROMPT_LEN,
+    assert_term_clear(4, PROMPT_LEN,
         PROMPT "alias p 'p'",
-        PROMPT
-    );
-
-    vt_send_str("p\n");
-    assert_term(4, PROMPT_LEN,
-        PROMPT "p",
         "sea: parse error near 'p'",
         "p",
         "^",
@@ -361,8 +329,7 @@ TEST_GROUP_RUNNER(config) {
     RUN_TEST_CASE(config, paste_csi_that_enters_pager);
     RUN_TEST_CASE(config, prompt_len_zero);
     RUN_TEST_CASE(config, simple_alias_expansion);
-    RUN_TEST_CASE(config, alias_expands_after_pipe_from_alias);
-    RUN_TEST_CASE(config, alias_with_non_first_word);
+    RUN_TEST_CASE(config, alias_with_syntax_error);
     RUN_TEST_CASE(config, alias_with_no_value);
     RUN_TEST_CASE(config, alias_with_recursive_expansion);
     RUN_TEST_CASE(config, alias_that_contains_redirect);

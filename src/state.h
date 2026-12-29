@@ -50,7 +50,6 @@ typedef struct {
     sigset_t og_mask;
 
     map_t vars;
-    map_t aliases;
     map_t funcs;
     da_charp cur_params;
 

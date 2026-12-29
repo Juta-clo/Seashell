@@ -30,8 +30,6 @@ typedef struct ps_atom ps_atom;
 typedef struct ps_var ps_var;
 
 LINC_ARRAY_TYPE(da_tok_info, ps_tok_info);
-LINC_ARRAY_TYPE(da_source_p, ps_source *);
-LINC_ARRAY_TYPE(da_source, ps_source);
 LINC_ARRAY_TYPE(da_part, ps_part);
 LINC_ARRAY_TYPE(da_word, ps_word);
 LINC_ARRAY_TYPE(da_hdocp, ps_hdoc *);
@@ -109,12 +107,11 @@ struct ps_ast {
     da_chain chains;
     da_tok_info toks;
     const char *src;
-    da_source_p lstack;
 
     int refs;
     ps_ast *next;
     ps_ast *prev;
-    da_source_p sources;
+    ps_source *source;
 };
 
 struct ps_var {

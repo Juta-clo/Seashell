@@ -2,10 +2,8 @@
 #include "parser.h"
 #include "test_common.h"
 
-static map_t aliases;
 static ps_parse p;
 ps_source *source;
-bool alias_active;
 
 /******************** DSL ********************/
 
@@ -54,59 +52,46 @@ bool alias_active;
 
 /******************** PARTS ********************/
 
-#define PART_IMP(_i, _n, _quote, _alias, ...) \
+#define PART_IMP(_i, _n, _quote, ...) \
     ({ \
-        if (!alias_active) { \
-            TEST_ASSERT_NOT_NULL(source); \
-            TEST_ASSERT_LESS_OR_EQUAL(strlen(source->data), _i + _n); \
-        } \
+        TEST_ASSERT_NOT_NULL(source); \
+        TEST_ASSERT_LESS_OR_EQUAL(strlen(source->data), _i + _n); \
         ((ps_part){ \
-            .start = alias_active ? nullptr : &source->data[_i], \
-            .end = alias_active ? nullptr : &source->data[_i + _n], \
+            .start = &source->data[_i], \
+            .end = &source->data[_i + _n], \
             .quote = _quote, \
             .atoms = ATOMS(__VA_ARGS__) \
         }); \
     })
 
 #define PART(_i, _n, _quote, ...) \
-    PART_IMP(_i, _n, _quote, false, __VA_ARGS__)
-
-#define PART_ALIAS(_i, _n, _quote, ...) \
-    PART_IMP(_i, _n, _quote, true, __VA_ARGS__)
-
-#define PART_ALIAS_SMPL(_i, _n, _raw, _quote) \
-    PART_IMP(_i, _n, _quote, true, ATOM_TEXT(_raw))
+    PART_IMP(_i, _n, _quote, __VA_ARGS__)
 
 #define PART_SMPL(_i, _n, _raw, _quote, ...) \
-    PART_IMP(_i, _n, _quote, false, ATOM_TEXT(_raw))
+    PART_IMP(_i, _n, _quote, ATOM_TEXT(_raw))
 
-#define WORD_IMPL(_i, _n, _alias, ...) \
+#define WORD_IMPL(_i, _n, ...) \
     ({ \
-        if (!alias_active) { \
-            TEST_ASSERT_NOT_NULL(source); \
-            TEST_ASSERT_LESS_OR_EQUAL(strlen(source->data), _i + _n); \
-        } \
+        TEST_ASSERT_NOT_NULL(source); \
+        TEST_ASSERT_LESS_OR_EQUAL(strlen(source->data), _i + _n); \
         ((ps_word){ \
-            .start = alias_active ? nullptr : &source->data[_i], \
-            .end = alias_active ? nullptr : &source->data[_i + _n], \
+            .start = &source->data[_i], \
+            .end = &source->data[_i + _n], \
             .parts = PARTS(__VA_ARGS__), \
         }); \
     })
 
 #define WORD(_i, _n, ...) \
-    WORD_IMPL(_i, _n, false, __VA_ARGS__)
-
-#define WORD_ALIAS(_i, _n, ...) \
-    WORD_IMPL(_i, _n, true, __VA_ARGS__)
+    WORD_IMPL(_i, _n, __VA_ARGS__)
 
 #define WORD_SMPL(_i, _n, _raw) \
-    WORD_IMPL(_i, _n, false, PART_SMPL(_i, _n, _raw, PS_Q_NONE))
+    WORD_IMPL(_i, _n, PART_SMPL(_i, _n, _raw, PS_Q_NONE))
 
 #define WORD_DBLQ(_i, _n, _raw) \
-    WORD_IMPL(_i, _n, false, PART_SMPL(_i, _n, _raw, PS_Q_DOUBLE))
+    WORD_IMPL(_i, _n, PART_SMPL(_i, _n, _raw, PS_Q_DOUBLE))
 
 #define WORD_SGLQ(_i, _n, _raw) \
-    WORD_IMPL(_i, _n, false, PART_SMPL(_i, _n, _raw, PS_Q_SINGLE))
+    WORD_IMPL(_i, _n, PART_SMPL(_i, _n, _raw, PS_Q_SINGLE))
 
 #define HDOC(_body, _delim) \
     ((ps_hdoc){ \
@@ -342,11 +327,8 @@ static void validate_atoms(const da_atom *exp, const da_atom *act) {
 }
 
 static void validate_part(const ps_part *exp, const ps_part *act) {
-    if (!alias_active) {
-        TEST_ASSERT_EQUAL_PTR(exp->start, act->start);
-        TEST_ASSERT_EQUAL_PTR(exp->end, act->end);
-    }
-
+    TEST_ASSERT_EQUAL_PTR(exp->start, act->start);
+    TEST_ASSERT_EQUAL_PTR(exp->end, act->end);
     TEST_ASSERT_EQUAL(exp->quote, act->quote);
     validate_atoms(&exp->atoms, &act->atoms);
 }
@@ -362,11 +344,8 @@ static void validate_parts(const da_part *exp, const da_part *act) {
 }
 
 static void validate_word(const ps_word *exp, const ps_word *act) {
-    if (!alias_active) {
-        TEST_ASSERT_EQUAL_PTR(exp->start, act->start);
-        TEST_ASSERT_EQUAL_PTR(exp->end, act->end);
-    }
-
+    TEST_ASSERT_EQUAL_PTR(exp->start, act->start);
+    TEST_ASSERT_EQUAL_PTR(exp->end, act->end);
     validate_parts(&exp->parts, &act->parts);
 }
 
@@ -591,16 +570,6 @@ static void validate_list(ps_ast *exp[], size_t n) {
     TEST_ASSERT_EQUAL_INT(0, rv);
 }
 
-static void validate_alias(ps_ast *exp) {
-    ps_ast *asts[] = { exp };
-
-    int rv = validate(asts, 1,
-            (ps_opt){ .print_err = true, .aliases = &aliases },
-            PS_OK, true, (da_tok){0});
-
-    TEST_ASSERT_EQUAL_INT(0, rv);
-}
-
 static void validate_after_err(ps_ast *exp, da_tok err_toks) {
     ps_ast *asts[] = { exp };
 
@@ -628,13 +597,9 @@ static void validate_fail(const char *s) {
 
 void setUp(void) {
     p = (ps_parse){0};
-    aliases = (map_t){0};
-    alias_active = false;
 }
 
 void tearDown(void) {
-    mp_free(&aliases, false);
-
     if (source)
         ast_src_unref(source);
 }
@@ -1109,260 +1074,6 @@ void test_subshell_with_multiple_redirects(void) {
     );
 
     validate_ok(&exp);
-}
-
-void test_subshell_with_alias_expansion(void) {
-    set("(p)");
-    add_alias("p", "echo hello");
-
-    ps_ast subsh = AST_SMPL(I(1), SYNC,
-        CMD(I(1),
-            WORD(I(0), N(4),
-                PART_SMPL(I(0), N(4), "echo", PS_Q_NONE)
-            ),
-            WORD(I(5), N(5),
-                PART_SMPL(I(5), N(5), "hello", PS_Q_NONE)
-            )
-        )
-    );
-
-    ps_ast exp = AST_SMPL(I(0), SYNC,
-        SUBSH(I(0), subsh)
-    );
-
-    validate_alias(&exp);
-}
-
-void test_subshell_with_complex_alias_expansion(void) {
-    set("(foo | bar | bot)");
-    add_alias("bar", "baboom");
-
-    ps_ast subsh = AST_SMPL(I(1), SYNC,
-        CMD_SMPL(I(1), N(3), "foo"),
-        CMD(I(7),
-            WORD(I(0), N(6),
-                PART_SMPL(I(0), N(6), "baboom", PS_Q_NONE)
-            )
-        ),
-        CMD_SMPL(I(13), N(3), "bot")
-    );
-
-    ps_ast exp = AST_SMPL(I(0), SYNC,
-        SUBSH(I(0), subsh)
-    );
-
-    validate_alias(&exp);
-}
-
-void test_subshell_with_quoted_alias_expansion(void) {
-    set("(foo) | bar");
-    add_alias("foo", "\"boom\"");
-
-    ps_ast subsh = AST_SMPL(I(1), SYNC,
-        CMD(I(1),
-            WORD(I(0), N(6),
-                PART_SMPL(I(0), N(6), "boom", PS_Q_DOUBLE)
-            )
-        )
-    );
-
-    ps_ast exp = AST_SMPL(I(0), SYNC,
-        SUBSH(I(0), subsh),
-        CMD_SMPL(I(8), N(3), "bar")
-    );
-
-    validate_alias(&exp);
-}
-
-void test_subshell_with_leading_white_space_alias(void) {
-    set("(foo) | bar");
-    add_alias("foo", "    boom");
-
-    ps_ast subsh = AST_SMPL(I(1), SYNC,
-        CMD(I(1),
-            WORD(I(4), N(4),
-                PART_SMPL(I(4), N(4), "boom", PS_Q_NONE)
-            )
-        )
-    );
-
-    ps_ast exp = AST_SMPL(I(0), SYNC,
-        SUBSH(I(0), subsh),
-        CMD_SMPL(I(8), N(3), "bar")
-    );
-
-    validate_alias(&exp);
-}
-
-void test_double_nested_subshell_leading_white_space(void) {
-    set("((foo)) | bar");
-    add_alias("foo", "    boom");
-
-    ps_ast subsh_second = AST_SMPL(I(2), SYNC,
-        CMD(I(2),
-            WORD(I(4), N(4),
-                PART_SMPL(I(4), N(4), "boom", PS_Q_NONE)
-            )
-        )
-    );
-
-    ps_ast subsh_first = AST_SMPL(I(1), SYNC,
-        SUBSH(I(1), subsh_second)
-    );
-
-    ps_ast exp = AST_SMPL(I(0), SYNC,
-        SUBSH(I(0), subsh_first),
-        CMD_SMPL(I(10), N(3), "bar")
-    );
-
-    validate_alias(&exp);
-}
-
-void test_alias_spans_are_reflected_in_ast(void) {
-    set("foo | bar | bot");
-    add_alias("bar", "baboom");
-
-    ps_ast exp = AST_SMPL(I(0), SYNC,
-        CMD_SMPL(I(0), N(3), "foo"),
-        CMD(I(6),
-            WORD(I(0), N(6),
-                PART_SMPL(I(0), N(6), "baboom", PS_Q_NONE)
-            )
-        ),
-        CMD_SMPL(I(12), N(3), "bot")
-    );
-
-    validate_alias(&exp);
-}
-
-void test_alias_simple_word(void) {
-    set("foo");
-    add_alias("foo", "bar");
-
-    ps_ast exp = AST_SMPL(I(0), SYNC,
-        CMD(I(0),
-            WORD(I(0), N(3),
-                PART_SMPL(I(0), N(3), "bar", PS_Q_NONE)
-            )
-        )
-    );
-
-    validate_alias(&exp);
-}
-
-void test_alias_multiple_words(void) {
-    set("foo");
-    add_alias("foo", "bar bee boo");
-
-    ps_ast exp = AST_SMPL(I(0), SYNC,
-        CMD(I(0),
-            WORD_SMPL(I(0), N(0), "bar"),
-            WORD_SMPL(I(0), N(0), "bee"),
-            WORD_SMPL(I(0), N(0), "boo")
-        )
-    );
-
-    validate_alias(&exp);
-}
-
-void test_alias_with_redirection(void) {
-    set("foo");
-    add_alias("foo", "bar > bee");
-
-    ps_ast exp = AST_SMPL(I(0), SYNC,
-        CMD_R(I(0),
-            WORDS(
-                WORD(I(0), N(3),
-                    PART_SMPL(I(0), N(3), "bar", PS_Q_NONE)
-                )
-            ),
-            REDIR(
-                WORD(I(6), N(3),
-                    PART_SMPL(I(6), N(3), "bee", PS_Q_NONE)
-                ),
-                IO(1),
-                APPEND_OFF,
-                RDR_OUT
-            )
-        )
-    );
-    validate_alias(&exp);
-}
-
-void test_alias_with_pipeline(void) {
-    set("foo");
-    add_alias("foo", "bar | bee");
-
-    ps_ast exp = AST_SMPL(I(0), SYNC,
-        CMD(I(0),
-            WORD(I(0), N(3),
-                PART_SMPL(I(0), N(3), "bar", PS_Q_NONE)
-            )
-        ),
-        CMD(I(6),
-            WORD(I(6), N(3),
-                PART_SMPL(I(6), N(3), "bee", PS_Q_NONE)
-            )
-        )
-    );
-
-    validate_alias(&exp);
-}
-
-void test_alias_with_andor(void) {
-    set("foo");
-    add_alias("foo", "bar && bee");
-
-    ps_ast exp = AST(CHAIN(I(0), SYNC,
-        NOIF(I(0),
-            CMD(I(0),
-                WORD(I(0), N(3),
-                    PART_SMPL(I(0), N(3), "bar", PS_Q_NONE)
-                )
-            )
-        ),
-        ANDIF(I(7),
-            CMD(I(7),
-                WORD(I(7), N(3),
-                    PART_SMPL(I(7), N(3), "bee", PS_Q_NONE)
-                )
-            )
-        )
-    ));
-
-    validate_alias(&exp);
-}
-
-void test_alias_that_expands_into_pipeline(void) {
-    set("foo bar");
-    add_alias("foo", "boo |");
-
-    ps_ast exp = AST_SMPL(I(0), SYNC,
-        CMD(I(0),
-            WORD(I(0), N(3),
-                PART_SMPL(I(0), N(3), "boo", PS_Q_NONE)
-            )
-        ),
-        CMD_SMPL(I(4), N(3), "bar")
-    );
-
-    validate_alias(&exp);
-}
-
-void test_alias_with_leading_white_space(void) {
-    set("foo bar");
-    add_alias("foo", "    boom");
-
-    ps_ast exp = AST_SMPL(I(0), SYNC,
-        CMD(I(0),
-            WORD(I(4), N(4),
-                PART_SMPL(I(4), N(4), "boom", PS_Q_NONE)
-            ),
-            WORD_SMPL(I(4), N(3), "bar")
-        )
-    );
-
-    validate_alias(&exp);
 }
 
 void test_append_mode_is_set(void) {
@@ -2520,21 +2231,6 @@ int main(void) {
     RUN_TEST(test_subshell_within_a_pipeline_in_a_subshell);
     RUN_TEST(test_subshell_with_redirect);
     RUN_TEST(test_subshell_with_multiple_redirects);
-
-    /* alias expansion */
-    RUN_TEST(test_subshell_with_alias_expansion);
-    RUN_TEST(test_subshell_with_complex_alias_expansion);
-    RUN_TEST(test_subshell_with_quoted_alias_expansion);
-    RUN_TEST(test_subshell_with_leading_white_space_alias);
-    RUN_TEST(test_double_nested_subshell_leading_white_space);
-    RUN_TEST(test_alias_spans_are_reflected_in_ast);
-    RUN_TEST(test_alias_simple_word);
-    RUN_TEST(test_alias_multiple_words);
-    RUN_TEST(test_alias_with_redirection);
-    RUN_TEST(test_alias_with_pipeline);
-    RUN_TEST(test_alias_with_andor);
-    RUN_TEST(test_alias_that_expands_into_pipeline);
-    RUN_TEST(test_alias_with_leading_white_space);
 
     /* variable io numbers */
     RUN_TEST(test_io_number_fail_rejections);
