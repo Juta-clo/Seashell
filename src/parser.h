@@ -57,11 +57,6 @@ typedef enum {
 LINC_ARRAY_TYPE(da_node_type, ps_node_type);
 
 typedef struct {
-    const char *start;
-    const char *end;
-} ps_span;
-
-typedef struct {
     ps_node_action action_type;
     ps_node_type node_type;
     lx_tok tok;

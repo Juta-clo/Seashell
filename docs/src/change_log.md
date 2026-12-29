@@ -8,44 +8,23 @@ eventaully.
 
 ### Scratch
 
-- Store spans on all atom types and everything honestly lol
-- Parser should return PS_INCOMPLETE, define what that means
+- **NEXT** Store spans on structures so err call back can pass the span
+- **NEXT** Return structured object from parse functions, including expected
+  token, err msg, incomplete vs error vs ok, span for your structure
+- **NEXT** Centralize recovery in error handling in wrapper functions
 
-- Write a unit_test err_cb that writes to a file or something
+- Make lexer cache some tokens
 - Store tokens parsed during a parse function, on the node being parsed
-- Store spans on every node type.
 - Use span and tokens to create generic acceptor functions
 - Implement a generic visitor api
-- Remove special input expansion functions
+- Make Completion, Highlighting, debug dump, and string creation use it
 
 - Allow C-d eof?
 - HDOC, unquoted delimiter, expand variables + cmdsub
-- Peek tok in a *specific* mode. based
-- Highlighting should expand aliases, to ascribe error tokens accurately
-- Decouple syntax highlighting and `ibuf` from the input module?
-- Reuse parse_word function, with lexer mode that recognizes variables, escapes
-  and command substitutions, but don't treat word parsing as fatal in the
-  context of hdoc body parsing. This lets you build the hdoc, but then at
-  expansion, the expander can see that a cmdsub atom is an error token, and
-  then take the appropriate action. That lets the parse routine be the same
-  regardless.
-- alias expansion in hdoc word body parsing?
+- Remove special input expansion functions
+
+- Write a parser diagnostic script test
 - fix: echo ~// -> /home/name/ (expect /home/name//)
-- Write a syntax diagnostic script test
-- Test for diagnostic from error in alias, and error out of alias containing alias
-
-- Sigint or other signal while in pending hdoc
-- tok_advance_from_to(from, to) ?
-- Make the lexer/parser life times not suck. Maybe just let ps_parse allocate
-
-- AST VISITOR CUSTOMERS: Completion, Highlighting, debug dump, string creation
-- Use the `ast_visitor()` function for ast string construction and debug dump
-
-- Add length info to text and variable atoms
-- Add span information to atoms
-
-- Figure out who needs allo, ps_chains or ps_ast
-
 - Functions should not allow keyword name setting
 - Should probably call job_hangup() in the term_sig path in process_signals
 - Make test harness script mode by default?

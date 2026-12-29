@@ -446,10 +446,10 @@ static int apply_redirs(da_ex_redir *redirs, bool main_shell) {
             int fd;
 
             if (redir->is_hdoc) {
-                if (!redir->hdoc)
+                if (!redir->hdoc_body)
                     fatal("unexpected hdoc state");
                 fd = sh_unlinked_tmp();
-                if (write(fd, redir->hdoc, strlen(redir->hdoc)) == -1)
+                if (write(fd, redir->hdoc_body, strlen(redir->hdoc_body)) == -1)
                     fatal("redirect failed: %m");
                 if (lseek(fd, SEEK_SET, 0) == -1)
                     fatal("redirect failed: %m");
@@ -1209,11 +1209,8 @@ sh_status sh_run_ast(const ps_ast *ast) {
 void sh_on_parse_err(ps_err_ctx *ctx, const void *user) {
     const char *file = user;
 
-    if (env.tty_fd != NOTTY)
-        cursor_left_anchor();
-
     if (file) {
-        fprintf(stderr, "%s:%d:%d:",
+        fprintf(stderr, "%s:%d:%d: ",
             file,
             ctx->line_n,
             ctx->col_start + 1
@@ -1246,6 +1243,8 @@ void sh_on_parse_err(ps_err_ctx *ctx, const void *user) {
         ? ctx->col_end
         : ctx->col_end + 1;
 
+    fprintf(stderr, (env.tty_fd == NOTTY) ? "" : "\x1b[1;31m");
+
     for (int i = ctx->col_start; i < end; ++i) {
         fprintf(stderr,
             (i == ctx->col_start || i == ctx->col_end - 1)
@@ -1253,7 +1252,7 @@ void sh_on_parse_err(ps_err_ctx *ctx, const void *user) {
         );
     }
 
-    fprintf(stderr, "\n");
+    fprintf(stderr, (env.tty_fd == NOTTY) ? "\n" : "\x1b[m\n");
 }
 
 sh_status sh_run(const char *src, size_t n, ps_opt popts) {

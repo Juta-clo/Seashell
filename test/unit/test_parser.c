@@ -32,14 +32,30 @@ ps_source *source;
 
 /******************** ATOMS ********************/
 
-#define ATOM_TEXT(_text) \
-    ((ps_atom){ .type = PS_ATOM_TEXT, .text = _text })
+#define SPAN(_i, _n) \
+    ({ \
+        TEST_ASSERT_NOT_NULL(source); \
+        TEST_ASSERT_NOT_NULL(source->data); \
+        TEST_ASSERT_LESS_OR_EQUAL(strlen(source->data), _i + _n); \
+        (ps_span){ \
+            .start = &source->data[_i], \
+            .end = &source->data[_i + _n], \
+            .i = _i, \
+            .n = _n, \
+        }; \
+    })
 
-#define ATOM_ESC(_text) \
-    ((ps_atom){ .type = PS_ATOM_ESCAPE, .text = _text })
+#define ATOM_TEXT(_i, _n, _text) \
+    ((ps_atom){ .type = PS_ATOM_TEXT, .text = SPAN(_i, _n) })
 
-#define ATOM_VAR(_name) \
-    ((ps_atom){ .type = PS_ATOM_VAR, .var.name = _name })
+#define ATOM_ESC(_i, _n, _esc) \
+    ((ps_atom){ .type = PS_ATOM_ESCAPE, .esc = SPAN(_i, _n) })
+
+#define ATOM_VAR(_i, _n, _var) \
+    ((ps_atom){ \
+        .type = PS_ATOM_VAR, \
+        .var.span = SPAN(_i, _n), \
+    })
 
 #define ATOM_HOME() \
     ((ps_atom){ .type = PS_ATOM_HOME })
@@ -57,8 +73,7 @@ ps_source *source;
         TEST_ASSERT_NOT_NULL(source); \
         TEST_ASSERT_LESS_OR_EQUAL(strlen(source->data), _i + _n); \
         ((ps_part){ \
-            .start = &source->data[_i], \
-            .end = &source->data[_i + _n], \
+            .span = SPAN(_i, _n), \
             .quote = _quote, \
             .atoms = ATOMS(__VA_ARGS__) \
         }); \
@@ -67,16 +82,21 @@ ps_source *source;
 #define PART(_i, _n, _quote, ...) \
     PART_IMP(_i, _n, _quote, __VA_ARGS__)
 
-#define PART_SMPL(_i, _n, _raw, _quote, ...) \
-    PART_IMP(_i, _n, _quote, ATOM_TEXT(_raw))
+#define PART_SMPL(_i, _n, _raw, _quote) \
+    PART_IMP(_i, _n, _quote, \
+        ATOM_TEXT( \
+            ((_quote != PS_Q_NONE) ? (_i + 1) : _i), \
+            ((_quote != PS_Q_NONE) ? (_n - 2) : _n), \
+            _raw \
+        ) \
+    )
 
 #define WORD_IMPL(_i, _n, ...) \
     ({ \
         TEST_ASSERT_NOT_NULL(source); \
         TEST_ASSERT_LESS_OR_EQUAL(strlen(source->data), _i + _n); \
         ((ps_word){ \
-            .start = &source->data[_i], \
-            .end = &source->data[_i + _n], \
+            .span = SPAN(_i, _n), \
             .parts = PARTS(__VA_ARGS__), \
         }); \
     })
@@ -93,10 +113,10 @@ ps_source *source;
 #define WORD_SGLQ(_i, _n, _raw) \
     WORD_IMPL(_i, _n, PART_SMPL(_i, _n, _raw, PS_Q_SINGLE))
 
-#define HDOC(_body, _delim) \
+#define HDOC(_delim, _lines) \
     ((ps_hdoc){ \
-        .body = _body, \
         .delim = _delim, \
+        .lines = _lines, \
     })
 
 #define REDIR_IMP(_target, _hdoc, _is_hdoc, \
@@ -117,10 +137,10 @@ ps_source *source;
 #define REDIR_FD(_target, _io_num, _append, _rdr_in) \
     REDIR_IMP(_target, &(ps_hdoc){0}, false, _io_num, _append, _rdr_in, true)
 
-#define REDIR_HDOC(_delim, _body, _io_num) \
+#define REDIR_HDOC(_delim, _io_num, ...) \
     REDIR_IMP( \
         (ps_word){0}, \
-        &HDOC(_delim, _body), \
+        &HDOC(_delim, ATOMS(__VA_ARGS__)), \
         true, \
         _io_num, \
         false, \
@@ -300,15 +320,26 @@ static void set(const char *s) {
     source = ast_src_create(s, strlen(s));
 }
 
+static void validate_span(const ps_span *exp, const ps_span *act) {
+    TEST_ASSERT_EQUAL_size_t(exp->i, act->i);
+    TEST_ASSERT_EQUAL_size_t(exp->n, act->n);
+    TEST_ASSERT_EQUAL_PTR(exp->start, act->start);
+    TEST_ASSERT_EQUAL_PTR(exp->end, act->end);
+}
+
+static void validate_var(const ps_var *exp, const ps_var *act) {
+    validate_span(&exp->span, &act->span);
+}
+
 static void validate_atom(const ps_atom *exp, const ps_atom *act) {
     TEST_ASSERT_EQUAL_INT(exp->type, act->type);
 
     if (exp->type == PS_ATOM_TEXT) {
-        TEST_ASSERT_EQUAL_STRING(exp->text, act->text);
+        validate_span(&exp->text, &act->text);
     } else if (exp->type == PS_ATOM_ESCAPE) {
-        TEST_ASSERT_EQUAL_STRING(exp->text, act->text);
+        validate_span(&exp->esc, &act->esc);
     } else if (exp->type == PS_ATOM_VAR) {
-        TEST_ASSERT_EQUAL_STRING(exp->var.name, act->var.name);
+        validate_var(&exp->var, &act->var);
     } else if (exp->type == PS_ATOM_CMDSUB) {
         validate_ast(&exp->cmdsub, &act->cmdsub);
     } else if (exp->type == PS_ATOM_PROCSUB) {
@@ -327,8 +358,7 @@ static void validate_atoms(const da_atom *exp, const da_atom *act) {
 }
 
 static void validate_part(const ps_part *exp, const ps_part *act) {
-    TEST_ASSERT_EQUAL_PTR(exp->start, act->start);
-    TEST_ASSERT_EQUAL_PTR(exp->end, act->end);
+    validate_span(&exp->span, &act->span);
     TEST_ASSERT_EQUAL(exp->quote, act->quote);
     validate_atoms(&exp->atoms, &act->atoms);
 }
@@ -344,8 +374,7 @@ static void validate_parts(const da_part *exp, const da_part *act) {
 }
 
 static void validate_word(const ps_word *exp, const ps_word *act) {
-    TEST_ASSERT_EQUAL_PTR(exp->start, act->start);
-    TEST_ASSERT_EQUAL_PTR(exp->end, act->end);
+    validate_span(&exp->span, &act->span);
     validate_parts(&exp->parts, &act->parts);
 }
 
@@ -358,7 +387,7 @@ static void validate_redir(const ps_redir *exp, const ps_redir *act) {
 
     if (exp->is_hdoc) {
         validate_word(&exp->hdoc->delim, &act->hdoc->delim);
-        TEST_ASSERT_EQUAL_STRING(exp->hdoc->body, act->hdoc->body);
+        validate_atoms(&exp->hdoc->lines, &act->hdoc->lines);
     }
 
     validate_word(&exp->target, &act->target);
@@ -1722,14 +1751,14 @@ void test_word_with_escapes(void) {
         CMD(I(0),
             WORD(I(0), N(16),
                 PART(I(0), N(7), PS_Q_NONE,
-                    ATOM_TEXT("foo"),
-                    ATOM_ESC("b"),
-                    ATOM_TEXT("ar")
+                    ATOM_TEXT(I(0), N(3), "foo"),
+                    ATOM_ESC(I(3), N(2), "\\b"),
+                    ATOM_TEXT(I(5), N(2), "ar")
                 ),
                 PART(I(7), N(9), PS_Q_DOUBLE,
-                    ATOM_TEXT("bee"),
-                    ATOM_ESC("b"),
-                    ATOM_TEXT("az")
+                    ATOM_TEXT(I(8), N(3), "bee"),
+                    ATOM_ESC(I(11), N(2), "\\b"),
+                    ATOM_TEXT(I(13), N(2), "az")
                 )
             )
         )
@@ -1745,21 +1774,19 @@ void test_word_with_cmdsub(void) {
         CMD(I(0),
             WORD(I(0), N(14),
                 PART(I(0), N(5), PS_Q_NONE,
-                    ATOM_TEXT("a"),
+                    ATOM_TEXT(I(0), N(1), "a"),
                     ATOM_CMDSUB(
                         AST_SMPL(I(3), SYNC, CMD_SMPL(I(3), N(1), "b"))
                     )
                 ),
                 PART(I(5), N(8), PS_Q_DOUBLE,
-                    ATOM_TEXT("c"),
+                    ATOM_TEXT(I(6), N(1), "c"),
                     ATOM_CMDSUB(
                         AST_SMPL(I(9), SYNC, CMD_SMPL(I(9), N(1), "d"))
                     ),
-                    ATOM_TEXT("e")
+                    ATOM_TEXT(I(11), N(1), "e")
                 ),
-                PART(I(13), N(1), PS_Q_NONE,
-                    ATOM_TEXT("f")
-                )
+                PART_SMPL(I(13), N(1), "f", PS_Q_NONE)
             )
         )
     );
@@ -1773,12 +1800,12 @@ void test_word_with_complex_cmdsub(void) {
     ps_ast cmdsub = AST_SMPL(I(3), SYNC,
         CMD(I(3),
             WORD(I(3), N(1),
-                PART(I(3), N(1), PS_Q_NONE, ATOM_TEXT("a"))
+                PART_SMPL(I(3), N(1), "a", PS_Q_NONE)
             ),
             WORD(I(5), N(11),
-                PART(I(5), N(3), PS_Q_DOUBLE, ATOM_TEXT("b")),
-                PART(I(8), N(4), PS_Q_SINGLE, ATOM_TEXT("$(")),
-                PART(I(12), N(4), PS_Q_DOUBLE, ATOM_ESC("$"))
+                PART(I(5), N(3), PS_Q_DOUBLE, ATOM_TEXT(I(6), N(1), "b")),
+                PART(I(8), N(4), PS_Q_SINGLE, ATOM_TEXT(I(9), N(2), "$(")),
+                PART(I(12), N(4), PS_Q_DOUBLE, ATOM_ESC(I(13), N(2), "\\$"))
             )
         )
     );
@@ -1788,10 +1815,10 @@ void test_word_with_complex_cmdsub(void) {
             WORD(I(0), N(20),
                 PART(I(0), N(19), PS_Q_DOUBLE,
                     ATOM_CMDSUB(cmdsub),
-                    ATOM_TEXT("c")
+                    ATOM_TEXT(I(17), N(1), "c")
                 ),
                 PART(I(19), N(1), PS_Q_NONE,
-                    ATOM_TEXT("d")
+                    ATOM_TEXT(I(19), N(1), "d")
                 )
             ),
             WORD_SMPL(I(21), N(1), "e")
@@ -1808,20 +1835,20 @@ void test_word_with_procsub(void) {
         CMD(I(0),
             WORD(I(0), N(14),
                 PART(I(0), N(5), PS_Q_NONE,
-                    ATOM_TEXT("a"),
+                    ATOM_TEXT(I(0), N(1), "a"),
                     ATOM_PROCSUB(
                         AST_SMPL(I(3), SYNC, CMD_SMPL(I(3), N(1), "b"))
                     )
                 ),
                 PART(I(5), N(8), PS_Q_DOUBLE,
-                    ATOM_TEXT("c"),
+                    ATOM_TEXT(I(6), N(1), "c"),
                     ATOM_PROCSUB(
                         AST_SMPL(I(9), SYNC, CMD_SMPL(I(9), N(1), "d"))
                     ),
-                    ATOM_TEXT("e")
+                    ATOM_TEXT(I(11), N(1), "e")
                 ),
                 PART(I(13), N(1), PS_Q_NONE,
-                    ATOM_TEXT("f")
+                    ATOM_TEXT(I(13), N(1), "f")
                 )
             )
         )
@@ -1837,14 +1864,14 @@ void test_word_with_variable(void) {
         CMD(I(0),
             WORD(I(0), N(17),
                 PART(I(0), N(5), PS_Q_NONE,
-                    ATOM_TEXT("a"),
-                    ATOM_VAR("foo")
+                    ATOM_TEXT(I(0), N(1), "a"),
+                    ATOM_VAR(I(1), N(4), "$foo")
                 ),
                 PART(I(5), N(6), PS_Q_DOUBLE,
-                    ATOM_VAR("bar")
+                    ATOM_VAR(I(6), N(4), "$bar")
                 ),
                 PART(I(11), N(6), PS_Q_SINGLE,
-                    ATOM_TEXT("$bee")
+                    ATOM_TEXT(I(12), N(4), "$bee")
                 )
             )
         )
@@ -1860,12 +1887,12 @@ void test_word_with_consecutive_variables(void) {
         CMD(I(0),
             WORD(I(0), N(20),
                 PART(I(0), N(9), PS_Q_NONE,
-                    ATOM_VAR("foo"),
-                    ATOM_VAR("boom")
+                    ATOM_VAR(I(0), N(4), "$foo"),
+                    ATOM_VAR(I(4), N(5), "$boom")
                 ),
                 PART(I(9), N(11), PS_Q_DOUBLE,
-                    ATOM_VAR("bar"),
-                    ATOM_VAR("bomb")
+                    ATOM_VAR(I(10), N(4), "$bar"),
+                    ATOM_VAR(I(14), N(5), "$bomb")
                 )
             )
         )
@@ -1881,7 +1908,7 @@ void test_unterminated_quote_fails(void) {
         CMD(I(1),
             WORD(I(1), N(4),
                 PART(I(1), N(4), PS_Q_SINGLE,
-                    ATOM_TEXT("foo")
+                    ATOM_TEXT(I(2), N(3), "foo")
                 )
             )
         )
@@ -1979,12 +2006,12 @@ void test_escaping_atom_types(void) {
         CMD(I(0),
             WORD(I(0), N(14),
                 PART(I(0), N(14), PS_Q_NONE,
-                    ATOM_ESC("$"),
-                    ATOM_TEXT("foo"),
-                    ATOM_ESC("\""),
-                    ATOM_ESC(" "),
-                    ATOM_ESC("\\"),
-                    ATOM_TEXT("bar")
+                    ATOM_ESC(I(0), N(2), "\\$"),
+                    ATOM_TEXT(I(2), N(3), "foo"),
+                    ATOM_ESC(I(5), N(2), "\\\""),
+                    ATOM_ESC(I(7), N(2), "\\ "),
+                    ATOM_ESC(I(9), N(2), "\\\\"),
+                    ATOM_TEXT(I(11), N(3), "bar")
                 )
             )
         )
@@ -2019,7 +2046,7 @@ void test_delim_after_cmdsub_syntax_error(void) {
                             CMD_SMPL(I(3), N(3), "pwd")
                         )
                     ),
-                    ATOM_TEXT("|hello")
+                    ATOM_TEXT(I(7), N(6), "|hello")
                 )
             )
         )
@@ -2041,8 +2068,13 @@ void test_simple_hdoc(void) {
                 CMD_R(I(0),
                     WORDS(WORD_SMPL(I(0), N(3), "cat")),
                     REDIR_HDOC(
-                        "foo\nbar\n", WORD_SMPL(I(6), N(3), "EOF"),
-                        IO(0)
+                        WORD_SMPL(I(6), N(3), "EOF"),
+                        IO(0),
+                        ATOM_TEXT(I(10), N(3), "foo"),
+                        ATOM_TEXT(I(13), N(1), "\n"),
+                        ATOM_TEXT(I(14), N(3), "bar"),
+                        ATOM_TEXT(I(17), N(1), "\n"),
+                        ATOM_TEXT(I(18), N(3), "EOF")
                     )
                 )
             )
@@ -2066,8 +2098,20 @@ void test_multiple_hdocs(void) {
             NOIF(I(0),
                 CMD_R(I(0),
                     WORDS(WORD_SMPL(I(0), N(3), "cat")),
-                    REDIR_HDOC(" a b\n", WORD_SMPL(I(6), N(3), "EOF"), IO(0)),
-                    REDIR_HDOC("| > '\n", WORD_SMPL(I(12), N(4), "EOF2"), IO(0))
+                    REDIR_HDOC(
+                        WORD_SMPL(I(6), N(3), "EOF"),
+                        IO(0),
+                        ATOM_TEXT(I(17), N(4), " a b"),
+                        ATOM_TEXT(I(21), N(1), "\n"),
+                        ATOM_TEXT(I(22), N(3), "EOF")
+                    ),
+                    REDIR_HDOC(
+                        WORD_SMPL(I(12), N(4), "EOF2"),
+                        IO(0),
+                        ATOM_TEXT(I(26), N(5), "| > '"),
+                        ATOM_TEXT(I(31), N(1), "\n"),
+                        ATOM_TEXT(I(32), N(4), "EOF2")
+                    )
                 )
             )
         ),
@@ -2088,7 +2132,13 @@ void test_hdoc_delim_with_leading_white_space(void) {
             NOIF(I(0),
                 CMD_R(I(0),
                     WORDS(WORD_SMPL(I(0), N(3), "cat")),
-                    REDIR_HDOC("foo\n", WORD_SMPL(I(9), N(3), "EOF"), IO(0))
+                    REDIR_HDOC(
+                        WORD_SMPL(I(9), N(3), "EOF"),
+                        IO(0),
+                        ATOM_TEXT(I(13), N(3), "foo"),
+                        ATOM_TEXT(I(16), N(1), "\n"),
+                        ATOM_TEXT(I(17), N(3), "EOF")
+                    )
                 )
             )
         ),
@@ -2110,12 +2160,14 @@ void test_hdoc_delim_with_quoted_whitespace(void) {
                 CMD_R(I(0),
                     WORDS(WORD_SMPL(I(0), N(3), "cat")),
                     REDIR_HDOC(
-                        "foo\n",
                         WORD(I(6), N(10),
                             PART_SMPL(I(6), N(5), "   ", PS_Q_SINGLE),
                             PART_SMPL(I(11), N(5), "   ", PS_Q_DOUBLE)
                         ),
-                        IO(0)
+                        IO(0),
+                        ATOM_TEXT(I(17), N(3), "foo"),
+                        ATOM_TEXT(I(20), N(1), "\n"),
+                        ATOM_TEXT(I(21), N(10), "'   '\"   \"")
                     )
                 )
             )
@@ -2140,15 +2192,17 @@ void test_hdoc_delim_with_cmdsub(void) {
                 CMD_R(I(0),
                     WORDS(WORD_SMPL(I(0), N(3), "cat")),
                     REDIR_HDOC(
-                        "foo\n",
                         WORD(I(6), N(8),
                             PART(I(6), N(8), PS_Q_NONE,
-                                ATOM_TEXT("a"),
+                                ATOM_TEXT(I(6), N(1), "a"),
                                 ATOM_CMDSUB(cmdsub),
-                                ATOM_TEXT("c")
+                                ATOM_TEXT(I(13), N(1), "c")
                             )
                         ),
-                        IO(0)
+                        IO(0),
+                        ATOM_TEXT(I(15), N(3), "foo"),
+                        ATOM_TEXT(I(18), N(1), "\n"),
+                        ATOM_TEXT(I(19), N(8), "a$( b )c")
                     )
                 )
             )
@@ -2170,7 +2224,13 @@ void test_continue_parsing_line_after_hdoc(void) {
             NOIF(I(0),
                 CMD_R(I(0),
                     WORDS(WORD_SMPL(I(0), N(3), "cat")),
-                    REDIR_HDOC("bar\n", WORD_SMPL(I(6), N(3), "EOF"), IO(0))
+                    REDIR_HDOC(
+                        WORD_SMPL(I(6), N(3), "EOF"),
+                        IO(0),
+                        ATOM_TEXT(I(15), N(3), "bar"),
+                        ATOM_TEXT(I(18), N(1), "\n"),
+                        ATOM_TEXT(I(19), N(3), "EOF")
+                    )
                 )
             )
         ),

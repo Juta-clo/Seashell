@@ -7,6 +7,33 @@ about the accuracy or up to date-ness of the information.
 
 ---
 
+## 2026-12-29
+
+An invariant I think is useful is limiting the ast data to stuff that
+references source. So structural information, source refernces, but nohting
+more processed then that. I was concatenating hdocs in the parser and it was
+fine but really thats an expansion concern and we techincally lose the source
+reference to those body lines. If we wanted to highlight it we would have to
+somehow find it. So instead the parser now just makes an array of the text
+tokens that lexer produced during hdoc body parsing and stores those. The
+expander now has to do the concatenation itself but thats easy and it'll make
+highlighting much easier.
+
+Add expansion to hdocs are annoying becuase of the fact that it would be able
+to fail. I would either have to propagate the error from `tok_advance()` or
+defer the handling of it. Don't want to think about it right now so will handle
+later.
+
+Also a potential limitaiton showed up of the lexer tries. If there is a token
+that should not be accepted like `$(`, but you don't have it in your lexical
+mode but you do have `$`, there is no way for the lexer to reject it. But this
+might be rare enough to not need a solution. The reason It came up was I was
+trying to just add variable expansion to here docs because parsing those can't
+fail, but the final feature would actually includ `$(` anyways so it wouldn't
+matter.
+
+---
+
 ## 2026-12-27
 
 Long term the goal for parser/src/ast lifetimes should be that each ast owns

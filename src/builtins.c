@@ -1062,6 +1062,9 @@ static void parse_trace_cb(ps_node_ctx *ctx, void *user) {
     case LX_M_LINES:
         printf("%s", " in LINES\n");
         break;
+    case LX_M_HDOC:
+        printf("%s", " in HDOC\n");
+        break;
     default:
         break;
     }

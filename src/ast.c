@@ -109,7 +109,7 @@ char *ast_word_str(ps_word *word) {
 
     for (size_t i = 0; i < word->parts.size; ++i) {
         ps_part *part = &word->parts.data[i];
-        linc_string_append_n(&out, part->start, part->end - part->start);
+        linc_string_append_n(&out, part->span.start, part->span.n);
     }
 
     char *word_str = xstrdup(out.cstr);

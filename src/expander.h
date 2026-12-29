@@ -18,7 +18,7 @@ typedef struct {
     bool in_out;
     bool is_hdoc;
     char *target;
-    const char *hdoc;
+    char *hdoc_body;
 } ex_redir;
 
 typedef struct {

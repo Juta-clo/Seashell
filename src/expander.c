@@ -43,16 +43,20 @@ static void expand_part_input(ps_part *part, linc_string *out) {
 
         switch (atom->type) {
         case PS_ATOM_TEXT:
-            linc_string_append(out, atom->text);
+            linc_string_append_n(out, atom->text.start, atom->text.n);
             break;
         case PS_ATOM_ESCAPE:
-            linc_string_append(out, atom->esc);
+            linc_string_append_n(out, &atom->esc.start[1], atom->esc.n - 1);
             break;
         case PS_ATOM_VAR:
         case PS_ATOM_HOME:
-            sh_var *var = var_lookup(&env.vars, (atom->type == PS_ATOM_HOME)
-                ? "HOME"
-                : atom->var.name
+            sh_var *var = var_lookup_n(&env.vars,
+                (atom->type == PS_ATOM_HOME)
+                    ? "HOME"
+                    : &atom->var.span.start[1],
+                (atom->type == PS_ATOM_HOME)
+                    ? 4
+                    : atom->var.span.n - 1
             );
             if (var)
                 linc_string_append(out, var->value);
@@ -78,7 +82,10 @@ char *expand_word_input(ps_word *word) {
 
         if (part->quote == PS_Q_SINGLE) {
             if (part->atoms.size == 1)
-                linc_string_append(&arg, part->atoms.data[0].text);
+                linc_string_append_n(&arg,
+                    part->atoms.data[0].text.start,
+                    part->atoms.data[0].text.n
+                );
         } else {
             expand_part_input(part, &exp_part);
             linc_string_append(&arg, exp_part.cstr);
@@ -149,17 +156,22 @@ static int expand_part(ps_part *part, da_word_part *parts, ex_res *res) {
 
         switch (atom->type) {
         case PS_ATOM_TEXT:
-            add_part(parts, atom->text, strlen(atom->text), true,
+            add_part(parts, atom->text.start, atom->text.n, true,
                     (part->quote == PS_Q_NONE));
             break;
         case PS_ATOM_ESCAPE:
-            add_part(parts, atom->esc, strlen(atom->esc), true, false);
+            add_part(parts, &atom->esc.start[1], atom->esc.n - 1, true, false);
             break;
         case PS_ATOM_VAR:
         case PS_ATOM_HOME:
-            sh_var *var = var_lookup(
+            sh_var *var = var_lookup_n(
                 &env.vars,
-                (atom->type == PS_ATOM_HOME) ? "HOME" : atom->var.name
+                (atom->type == PS_ATOM_HOME)
+                    ? "HOME"
+                    : &atom->var.span.start[1],
+                (atom->type == PS_ATOM_HOME)
+                    ? 4
+                    : atom->var.span.n - 1
             );
             if (var)
                 add_part(parts, var->value, strlen(var->value), true,
@@ -239,8 +251,8 @@ static int get_word_parts(ps_word *word, da_word_part *parts, ex_res *res) {
 
         if (part->quote == PS_Q_SINGLE) {
             if (part->atoms.size == 1)
-                add_part(parts, part->atoms.data[0].text,
-                        strlen(part->atoms.data[0].text), true, false);
+                add_part(parts, part->atoms.data[0].text.start,
+                        part->atoms.data[0].text.n, true, false);
             else
                 add_part(parts, "", 0, true, false);
         } else if (part->quote == PS_Q_DOUBLE) {
@@ -344,6 +356,23 @@ cleanup:
     return rv;
 }
 
+void expand_hdoc(ex_redir *redir, ps_hdoc *hdoc) {
+    linc_string hdoc_body = LINC_STRING_INIT;
+
+    size_t end = (hdoc->delim_found)
+        ? hdoc->lines.size - 1
+        : hdoc->lines.size;
+
+    for (size_t i = 0; i < end; ++i) {
+        ps_atom *atom = &hdoc->lines.data[i];
+
+        linc_string_append_n(&hdoc_body, atom->text.start,
+            atom->text.n);
+    }
+
+    redir->hdoc_body = hdoc_body.cstr;
+}
+
 int expand_cmd(ps_cmd *cmd, ex_res *res) {
     *res = (ex_res){ .kind = cmd->kind };
 
@@ -356,7 +385,7 @@ int expand_cmd(ps_cmd *cmd, ex_res *res) {
         res->argc = res->argv.size - 1;
     } else if (cmd->kind == PS_CMD_FOR) {
         ps_atom *index_atom = &cmd->for_st.ind.parts.data[0].atoms.data[0];
-        res->ind = xstrdup(index_atom->text);
+        res->ind = xstrndup(index_atom->text.start, index_atom->text.n);
 
         for (size_t i = 0; i < cmd->for_st.vals.size; ++i)
             if (expand_word(&cmd->for_st.vals.data[i], &res->vals, res) == -1)
@@ -405,11 +434,12 @@ int expand_cmd(ps_cmd *cmd, ex_res *res) {
             .is_hdoc = spec->is_hdoc,
         };
 
-        if (spec->is_hdoc)
-            redir->hdoc = spec->hdoc->body;
-
-        if (expand_target(&spec->target, redir, res) == -1)
+        if (spec->is_hdoc) {
+            expand_hdoc(redir, spec->hdoc);
+        } else {
+            if (expand_target(&spec->target, redir, res) == -1)
             goto fail;
+        }
     }
 
     return 0;
@@ -419,8 +449,10 @@ fail:
 }
 
 void expand_free(ex_res *res) {
-    for (size_t i = 0; i < res->redirs.size; ++i)
+    for (size_t i = 0; i < res->redirs.size; ++i) {
         free(res->redirs.data[i].target);
+        free(res->redirs.data[i].hdoc_body);
+    }
 
     for (size_t i = 0; i < res->proc_sub_fds.size; ++i)
         xclose(res->proc_sub_fds.data[i]);

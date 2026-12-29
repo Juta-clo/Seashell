@@ -70,6 +70,11 @@ struct ps_source {
     ps_source *prev;
 };
 
+typedef struct {
+    const char *start, *end;
+    size_t i, n;
+} ps_span;
+
 typedef enum {
     PS_NO_IF,
     PS_AND_IF,
@@ -115,15 +120,15 @@ struct ps_ast {
 };
 
 struct ps_var {
-    const char *name;
+    ps_span span;
 };
 
 struct ps_atom {
     ps_atom_type type;
 
     union {
-        const char *text;
-        const char *esc;
+        ps_span text;
+        ps_span esc;
         ps_var var;
         ps_ast cmdsub;
         ps_ast procsub;
@@ -131,19 +136,20 @@ struct ps_atom {
 };
 
 struct ps_part {
-    const char *start, *end;
+    ps_span span;
     da_atom atoms;
     ps_quote quote;
 };
 
 struct ps_word {
-    const char *start, *end;
+    ps_span span;
     da_part parts;
 };
 
 struct ps_hdoc {
     ps_word delim;
-    const char *body;
+    da_atom lines;
+    bool delim_found;
 };
 
 struct ps_redir {
