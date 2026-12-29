@@ -16,6 +16,7 @@ eventaully.
 - Store tokens parsed during a parse function, on the node being parsed
 - Use span and tokens to create generic acceptor functions
 - Implement a generic visitor api
+- Remove special input expansion functions
 
 - Remove all parser error presentation from the parser
 - bundle reference counting in ps_free :( lol

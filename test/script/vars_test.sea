@@ -45,6 +45,18 @@ func1() {
 
 echo -n "$0$1"; func1 foo; echo -n "$0$1";
 
+arg_test2() {
+    echo $args
+}
+
+arg_test() {
+    echo $args
+    arg_test2 foo bar
+    echo $args
+}
+
+arg_test bee boo
+
 # For loop index variable
 for i in a b c { echo -n $i }; echo;
 

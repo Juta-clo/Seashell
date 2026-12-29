@@ -614,23 +614,37 @@ done:
 }
 
 void set_param_list(da_charp *params) {
+    linc_string args_param = LINC_STRING_INIT;
+
     for (size_t i = 0; i < params->size; ++i) {
         char *param = params->data[i];
 
         if (var_add(&env.vars, int_to_str(i), param, VAR_PARAM) == -1)
             fatal("add_var() failed to add positional parameter");
+
+        if (i == 0)
+            continue;
+
+        linc_string_appendf(&args_param, "%s", param);
+        if (i != params->size - 1)
+            linc_string_append(&args_param, " ");
+
     }
 
+    if (var_add(&env.vars, "args", args_param.cstr, 0) == -1)
+        fatal("add_var() failed to add positional parameter");
+
+    linc_string_free(&args_param);
     env.cur_params = *params;
 }
 
 void unset_param_list(da_charp *params) {
-    for (size_t i = 0; i < params->size; ++i) {
-        char *param = params->data[i];
-
-        if (var_delete(&env.vars, int_to_str(i), param) == -1)
+    for (size_t i = 0; i < params->size; ++i)
+        if (var_delete(&env.vars, int_to_str(i), true) == -1)
             fatal("add_var() failed to add positional parameter");
-    }
+
+    if (var_delete(&env.vars, "args", false) == -1)
+        fatal("add_var() failed to add positional parameter");
 }
 
 da_charp create_param_list(int argc, char **argv) {
