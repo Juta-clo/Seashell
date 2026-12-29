@@ -22,7 +22,7 @@ ps_source *ast_src_create(const char *s, size_t n) {
 
     for (size_t i = 0; i < n; ++i)
         if (s[i] == '\n')
-            ++src->line_n;
+            ++src->nl_cnt;
 
     src->refs = 1;
     src->prev = src_nd.prev;

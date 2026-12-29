@@ -9,16 +9,15 @@ eventaully.
 ### Scratch
 
 - Store spans on all atom types and everything honestly lol
-- Remove input request callbacks
 - Parser should return PS_INCOMPLETE, define what that means
-- Make alias a wrapper that substitutes alias for the body of a function
-- Store spans on every node type.
+
+- Write a unit_test err_cb that writes to a file or something
 - Store tokens parsed during a parse function, on the node being parsed
+- Store spans on every node type.
 - Use span and tokens to create generic acceptor functions
 - Implement a generic visitor api
 - Remove special input expansion functions
 
-- Remove all parser error presentation from the parser
 - Allow C-d eof?
 - HDOC, unquoted delimiter, expand variables + cmdsub
 - Peek tok in a *specific* mode. based

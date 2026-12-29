@@ -322,7 +322,7 @@ static sh_status run_alias_builtin(int argc, char **argv, shell_env *env) {
     linc_string_appendf(&s, "%s() { %s }", argv[1], argv[2]);
 
     sh_status status = sh_run(s.cstr, s.len, (ps_opt){
-        .print_err = true, .parse_all = true, .err_cb = env->on_ps_err
+        .parse_all = true, .err_cb = env->on_ps_err
     });
 
     linc_string_free(&s);
@@ -353,7 +353,7 @@ static sh_status run_source_builtin(int argc, char **argv, shell_env *env) {
     env->frame->sourcing = true;
 
     sh_status status = sh_run_file(argv[1], (ps_opt){
-        .print_err = true, .parse_all = true, .file = argv[1],
+        .err_user = argv[1], .err_cb = env->on_ps_err
     }, false);
 
     unset_param_list(&env->cur_params);
@@ -960,14 +960,14 @@ static sh_status run_type_builtin(int argc, char **argv, shell_env *env) {
     return status;
 }
 
-static sh_status run_eval_builtin(int argc, char **argv, shell_env *_) {
+static sh_status run_eval_builtin(int argc, char **argv, shell_env *env) {
     if (argc != 2)
         use_err("expected evaluation string");
 
-    env.frame->sourcing = true;
+    env->frame->sourcing = true;
 
     sh_status status = sh_run(argv[1], strlen(argv[1]), (ps_opt){
-        .print_err = true, .interactive = true, .parse_all = true,
+        .parse_all = true, .err_cb = sh_on_parse_err
     });
 
     return status;
@@ -1105,7 +1105,7 @@ static sh_status run_trace_builtin(int argc, char **argv, shell_env *_) {
             : parse_trace_cb,
         .cont_on_err = true,
         .parse_all = true,
-        .user = &trace,
+        .node_user = &trace,
     };
 
     ps_ast *ast;

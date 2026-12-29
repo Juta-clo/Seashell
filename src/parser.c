@@ -59,7 +59,7 @@ static void parse_exit(const char *node_str, ps_node_type node_type,
             .node_type = node_type,
             .node_str = node_str,
             .status = status,
-        }, p->opts.user);
+        }, p->opts.node_user);
     }
 }
 
@@ -74,7 +74,7 @@ static void parse_enter(const char *node_str, ps_node_type node_type,
             .action_type = PS_NODE_ENTER,
             .node_type = node_type,
             .node_str = node_str,
-        }, p->opts.user);
+        }, p->opts.node_user);
     }
 }
 
@@ -88,7 +88,44 @@ static void try_trace_tok(ps_node_action type, ps_parse *p) {
             .tok = PEEK(p),
             .mode = LEX(p).mode,
             .recovering = p->recovering,
-        }, p->opts.user);
+        }, p->opts.node_user);
+    }
+}
+
+static void err_ctx(ps_err_ctx *ctx, ps_parse *p) {
+    assert(p && ctx);
+
+    lx_tok err_tok = PEEK(p);
+    int lines = SRC(p).nl_cnt + 1;
+    lx_lex l = lx_create(LEX(p).src, LEX(p).src_n);
+    lx_tok tp = {0};
+
+    lx_set_mode(&l, LX_M_LINES);
+    *ctx = (ps_err_ctx){0};
+
+    for (int line_n = 1; line_n <= lines;) {
+        lx_tok t = lx_next(&l);
+
+        if (t.kind == LX_TOK_EOF)
+            break;
+
+        if (t.kind == LX_TOK_NL)
+            ++line_n;
+
+        if (t.start <= err_tok.start && t.end >= err_tok.end) {
+            if (t.kind == LX_TOK_NL && tp.kind == LX_TOK_TEXT)
+                t = tp;
+
+            ctx->err_tok = err_tok;
+            ctx->line_tok = t;
+            ctx->line_n = line_n;
+            ctx->col_start = err_tok.i - t.i;
+            ctx->col_end = (err_tok.i + err_tok.n) - t.i;
+
+            break;
+        }
+
+        tp = t;
     }
 }
 
@@ -99,83 +136,11 @@ static void err_tok(ps_parse *p) {
     p->had_err = true;
     p->last_err = true;
 
-    lx_tok err_tok = PEEK(p);
+    ps_err_ctx ctx = {0};
+    err_ctx(&ctx, p);
 
-    if (p->opts.print_err) {
-        linc_string msg = LINC_STRING_INIT;
-
-        if (!p->opts.interactive && p->opts.file) {
-            linc_string_appendf(&msg, "%s:%zu ",
-                    p->opts.file, SRC(p).line_n + 1);
-        } else {
-            linc_string_appendf(&msg, "sea: ");
-        }
-
-        linc_string_append(&msg, "parse error near ");
-
-        if (AT(p, LX_TOK_EOF)) {
-            linc_string_append(&msg, "'eof'");
-        } else if (AT(p, LX_TOK_NL)) {
-            linc_string_append(&msg, "'\\n'");
-        } else {
-            linc_string_appendf(&msg, "'%.*s'", (int)TOKLEN(err_tok),
-                    err_tok.start);
-        }
-
-        fprintf(stderr, "%s\n", msg.cstr);
-        linc_string_free(&msg);
-
-        if (p->opts.err_cb) {
-            int lines = SRC(p).line_n + 1;
-            lx_lex l = lx_create(LEX(p).src, LEX(p).src_n);
-            lx_tok tp = {0};
-
-            lx_set_mode(&l, LX_M_LINES);
-
-            while (lines != 0) {
-                lx_tok t = lx_next(&l);
-
-                if (t.kind == LX_TOK_EOF)
-                    break;
-
-                if (t.kind == LX_TOK_NL)
-                    --lines;
-
-                if (t.start <= err_tok.start && t.end >= err_tok.end) {
-                    if (t.kind == LX_TOK_NL && tp.kind == LX_TOK_TEXT)
-                        t = tp;
-
-                    linc_string_appendf(&msg, "%.*s", (int)t.n, t.start);
-
-                    size_t msg_n = msg.len;
-
-                    if (t.kind != LX_TOK_NL)
-                        linc_string_append(&msg, "\n");
-
-                    linc_string_appendf(&msg, "%*s",
-                        (int)MIN((size_t)(err_tok.start - t.start), t.n), "");
-
-                    int marker_n = MAX((int)err_tok.n, 1);
-
-                    for (int i = 0; i < marker_n; ++i) {
-                        if (i == 0 || i == marker_n - 1) {
-                            linc_string_appendf(&msg, "^");
-                        } else {
-                            linc_string_appendf(&msg, "~");
-                        }
-                    }
-
-                    p->opts.err_cb(msg.cstr, msg_n);
-
-                    break;
-                }
-
-                tp = t;
-            }
-        }
-
-        linc_string_free(&msg);
-    }
+    if (p->opts.err_cb)
+        p->opts.err_cb(&ctx, p->opts.err_user);
 }
 
 [[nodiscard]]

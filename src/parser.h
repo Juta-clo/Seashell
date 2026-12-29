@@ -57,6 +57,11 @@ typedef enum {
 LINC_ARRAY_TYPE(da_node_type, ps_node_type);
 
 typedef struct {
+    const char *start;
+    const char *end;
+} ps_span;
+
+typedef struct {
     ps_node_action action_type;
     ps_node_type node_type;
     lx_tok tok;
@@ -66,19 +71,26 @@ typedef struct {
     int status;
 } ps_node_ctx;
 
+typedef struct {
+    int line_n;
+    int col_start;
+    int col_end;
+    lx_tok err_tok;
+    lx_tok line_tok;
+    void *user;
+} ps_err_ctx;
+
 typedef char *(ps_input_cb)(const char *construct, size_t n);
-typedef void (ps_err_cb)(const char *msg, size_t src_n);
+typedef void (ps_err_cb)(ps_err_ctx *ctx, const void *user);
 typedef void (ps_node_cb)(ps_node_ctx *ctx, void *user);
 
 typedef struct {
-    bool print_err;
     bool cont_on_err;
     bool parse_all;
-    bool interactive;
-    const char *file;
-    ps_err_cb *err_cb;
     ps_node_cb *node_cb;
-    void *user;
+    void *node_user;
+    ps_err_cb *err_cb;
+    const void *err_user;
 } ps_opt;
 
 typedef struct {

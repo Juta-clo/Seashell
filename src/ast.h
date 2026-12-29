@@ -63,7 +63,7 @@ struct ps_source {
     lx_lex l;
     char *data;
     size_t data_n;
-    size_t line_n;
+    size_t nl_cnt;
 
     int refs;
     ps_source *next;

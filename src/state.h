@@ -14,6 +14,7 @@
 #include "utils.h"
 
 #define NOFG 0
+#define NOTTY -1
 
 #define SUBSH_ASYNC   2
 #define SUBSH_CAPTURE 4

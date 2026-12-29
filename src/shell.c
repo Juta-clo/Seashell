@@ -187,7 +187,9 @@ void sh_get_prompt(linc_string *prompt) {
     env.log_fd = -1;
 
     ps_ast *ast = nullptr;
-    ps_parse p = ps_create(PFUNC, PFUNC_LEN, (ps_opt){ .print_err = true });
+    ps_parse p = ps_create(PFUNC, PFUNC_LEN, (ps_opt){
+        .err_cb = sh_on_parse_err
+    });
 
     if (ps_next(&p, &ast) == PS_ERROR)
         goto cleanup;
@@ -211,9 +213,8 @@ cleanup:
 }
 
 void sh_config_init(void) {
-    /* sourcing? */
     env.func_level += 1;
-    ps_opt popts = { .print_err = true, };
+    ps_opt popts = { .err_cb = sh_on_parse_err };
 
     if (sh_opts[OPT_CONFIG].found) {
         sh_run_file(sh_opts[OPT_CONFIG].val_str, popts, false);
@@ -266,6 +267,24 @@ static bool same_ev_type(const proc_view *p1, const proc_view *p2) {
         (p1->stat == PROC_STOP && p1->stop_sig == p2->stop_sig));
 }
 
+static void hl_print(const char *src, size_t src_n, bool err, bool mline) {
+    if (env.tty_fd == NOTTY) {
+        fprintf((err) ? stderr : stdout, "%.*s", (int)src_n, src);
+        return;
+    }
+
+    char *s = xstrndup(src, src_n);
+    input_buf ibuf = input_get_cells(s, 0);
+
+    if (env.interactive)
+        input_highlight(&ibuf, s, src_n);
+    for (size_t i = 0; i < ibuf.cells.size; ++i)
+        input_draw_cell(&ibuf.cells.data[i], nullptr, err, mline);
+
+    input_free_cells(&ibuf);
+    free(s);
+}
+
 void print_job_event(const job_event *jev, bool verbose) {
     if (env.input || jev->intr_sig)
         printf("\n");
@@ -301,26 +320,11 @@ void print_job_event(const job_event *jev, bool verbose) {
         if (verbose)
             printf("%d ", pview->pid);
 
-        input_buf ibuf = input_get_cells(pview->cmd, 0);
-
-        if (env.interactive)
-            input_highlight(&ibuf, pview->cmd, strlen(pview->cmd));
-        for (size_t i = 0; i < ibuf.cells.size; ++i)
-            input_draw_cell(&ibuf.cells.data[i], nullptr, false, true);
-
-        input_free_cells(&ibuf);
+        hl_print(pview->cmd, strlen(pview->cmd), false, true);
 
         if (i != jev->pviews.size - 1) {
             printf (" ");
-
-            input_buf ibuf = input_get_cells("|", 0);
-
-            if (env.interactive)
-                input_highlight_tok(0, 0, LX_TOK_PIPE, &ibuf);
-            for (size_t i = 0; i < ibuf.cells.size; ++i)
-                input_draw_cell(&ibuf.cells.data[i], nullptr, false, true);
-
-            input_free_cells(&ibuf);
+            hl_print("|", 1, false, true);
 
             if (!verbose && same_ev_type(pview, &pview[1])) {
                 printf(" ");
@@ -1105,7 +1109,7 @@ void try_run_trap(int trap) {
     char *trap_str = xstrdup(sh_traps[trap].trap.cstr);
     size_t trap_len = sh_traps[trap].trap.len;
 
-    sh_run( trap_str, trap_len, (ps_opt){ .print_err = true });
+    sh_run( trap_str, trap_len, (ps_opt){ .err_cb = sh_on_parse_err });
     free(trap_str);
 
     env.trapping = false;
@@ -1125,7 +1129,7 @@ void seashell_exit(int status) {
         sh_run(
             sh_traps[TRAP_EXIT].trap.cstr,
             sh_traps[TRAP_EXIT].trap.len,
-            (ps_opt){ .print_err = true }
+            (ps_opt){ .err_cb = sh_on_parse_err }
         );
     }
 
@@ -1202,22 +1206,57 @@ sh_status sh_run_ast(const ps_ast *ast) {
     return status;
 }
 
-void sh_on_parse_err(const char *msg, size_t src_n) {
-    input_buf ibuf = input_get_cells(msg, 0);
+void sh_on_parse_err(ps_err_ctx *ctx, const void *user) {
+    const char *file = user;
 
-    if (env.interactive)
-        input_highlight(&ibuf, msg, src_n);
-    for (size_t i = 0; i < ibuf.cells.size; ++i)
-        input_draw_cell(&ibuf.cells.data[i], nullptr, true, true);
+    if (env.tty_fd != NOTTY)
+        cursor_left_anchor();
 
-    input_free_cells(&ibuf);
+    if (file) {
+        fprintf(stderr, "%s:%d:%d:",
+            file,
+            ctx->line_n,
+            ctx->col_start + 1
+        );
+    } else {
+        fprintf(stderr, "sea: ");
+    }
+
+    fprintf(stderr, "parse error near ");
+
+    switch (ctx->err_tok.kind) {
+    case LX_TOK_EOF:
+        fprintf(stderr, "'eof'");
+        break;
+    case LX_TOK_NL:
+        fprintf(stderr, "'\\n'");
+        break;
+    default:
+        fprintf(stderr, "'%.*s'", (int)ctx->err_tok.n,
+                ctx->err_tok.start);
+        break;
+    }
+
+    fprintf(stderr, "\n");
+    hl_print(ctx->line_tok.start, ctx->line_tok.n, true, false);
+    fprintf(stderr, "\n%*s", ctx->col_start, "");
+
+    /* EOF is a zero length span */
+    int end = (ctx->col_end > ctx->col_start)
+        ? ctx->col_end
+        : ctx->col_end + 1;
+
+    for (int i = ctx->col_start; i < end; ++i) {
+        fprintf(stderr,
+            (i == ctx->col_start || i == ctx->col_end - 1)
+            ? "^" : "~"
+        );
+    }
+
     fprintf(stderr, "\n");
 }
 
 sh_status sh_run(const char *src, size_t n, ps_opt popts) {
-    if (popts.print_err == true)
-        popts.err_cb = env.on_ps_err;
-
     sh_status status = STATUS_SUCCESS;
     int ps_rv;
     ps_ast *ast = nullptr;
@@ -1260,7 +1299,7 @@ sh_status sh_run_file(const char *path, ps_opt popts, bool silent) {
 
     xclose(fd);
 
-    popts.file = path;
+    popts.err_user = path;
 
     sh_status out = sh_run(file_content.cstr, file_content.len, popts);
     linc_string_free(&file_content);

@@ -8,7 +8,7 @@ int main(int argc, char *const *argv) {
     env_init(argc, argv);
     xatexit(input_deinit);
 
-    ps_opt popts = { .print_err = true };
+    ps_opt popts = { .err_cb = env.on_ps_err };
 
     if (sh_opts[OPT_INIT_CMD].found) {
         char *cmd = sh_opts[OPT_INIT_CMD].val_str;
@@ -21,12 +21,11 @@ int main(int argc, char *const *argv) {
     }
 
     if (script_file) {
+        popts.err_user = script_file;
         sh_status status = sh_run_file(script_file, popts, false);
         seashell_exit(status.val);
     }
 
-    popts.parse_all = false;
-    popts.interactive = true;
     env.interactive = true;
 
     while (true) {
@@ -36,10 +35,8 @@ int main(int argc, char *const *argv) {
         sh_get_prompt(&prompt);
 
         env.input = true;
-
         if (!(line = input_get_line(prompt.cstr)))
             fatal("input_get_line: EOF/Error");
-
         env.input = false;
 
         sh_run(line, strlen(line), popts);

@@ -80,7 +80,7 @@ typedef struct sh_status sh_status;
 
 LINC_ARRAY_TYPE(da_sh_proc, sh_proc);
 
-#define STATUS_ERROR    (sh_status){ .val = EXIT_FAILURE, .err = true }
+#define STATUS_ERROR   (sh_status){ .val = EXIT_FAILURE, .err = true }
 #define STATUS_FAIL    (sh_status){ .val = EXIT_FAILURE }
 #define STATUS_SUCCESS (sh_status){0}
 
@@ -101,7 +101,7 @@ struct sh_proc {
     char *cmd;
 };
 
-void sh_on_parse_err(const char *msg, size_t src_n);
+void sh_on_parse_err(ps_err_ctx *ctx, const void *user);
 int sh_fd_dup(int fd, bool cloexec);
 int sh_fd_move(int fd1, int fd2, uint64_t flags);
 int sh_open_sea_file(const char *file, int flags, mode_t mode);

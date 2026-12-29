@@ -165,6 +165,7 @@ void env_init(int argc, char *const *argv) {
 
     script_file = argv[optind];
     env.on_ps_err = sh_on_parse_err;
+    env.tty_fd = NOTTY;
 
     if (!sh_opts[OPT_SCRIPT].found && argv[optind] == nullptr)
         env.job_ctrl = true;

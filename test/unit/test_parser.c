@@ -548,7 +548,7 @@ static void validate_all(ps_ast *exp) {
     ps_ast *asts[] = { exp };
 
     int rv = validate(asts, 1,
-            (ps_opt){ .print_err = true, .parse_all = true },
+            (ps_opt){ .parse_all = true },
             PS_OK, true, (da_tok){0});
 
     TEST_ASSERT_EQUAL_INT(0, rv);
@@ -558,14 +558,14 @@ static void validate_ok(ps_ast *exp) {
     ps_ast *asts[] = { exp };
 
     int rv = validate(asts, 1,
-            (ps_opt){ .print_err = true }, PS_OK, true, (da_tok){0});
+            (ps_opt){0}, PS_OK, true, (da_tok){0});
 
     TEST_ASSERT_EQUAL_INT(0, rv);
 }
 
 static void validate_list(ps_ast *exp[], size_t n) {
     int rv = validate(exp, n,
-            (ps_opt){ .print_err = true }, PS_OK, true, (da_tok){0});
+            (ps_opt){0}, PS_OK, true, (da_tok){0});
 
     TEST_ASSERT_EQUAL_INT(0, rv);
 }
