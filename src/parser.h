@@ -90,9 +90,12 @@ typedef struct {
     bool recovering;
     bool need_tok;
     da_node_type node_stack;
+    ps_source *source;
 } ps_parse;
 
-ps_parse ps_create(ps_opt opts);
-[[nodiscard]] int ps_next(ps_parse *p, ps_source *source, ps_ast **ast);
+[[nodiscard]]
+int ps_next(ps_parse *p, ps_ast **ast);
+ps_parse ps_create(const char *src, size_t src_n, ps_opt opts);
+void ps_destroy(ps_parse *p);
 
 #endif

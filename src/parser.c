@@ -1222,11 +1222,17 @@ fail:
     return -1;
 }
 
-ps_parse ps_create(ps_opt popts) {
+ps_parse ps_create(const char *src, size_t src_n, ps_opt popts) {
     return (ps_parse){
         .opts = popts,
         .need_tok = true,
+        .source = ast_src_create(src, src_n),
     };
+}
+
+void ps_destroy(ps_parse *p) {
+    ast_src_unref(p->source);
+    *p = (ps_parse){0};
 }
 
 [[nodiscard]]
@@ -1286,11 +1292,11 @@ static int parse_all(ps_parse *p) {
     return PS_OK;
 }
 
-int ps_next(ps_parse *p, ps_source *source, ps_ast **ast) {
+int ps_next(ps_parse *p, ps_ast **ast) {
     assert(p && ast);
 
     *ast = nullptr;
-    p->ast = ast_create(source);
+    p->ast = ast_create(p->source);
 
     p->pend_hdocs = (da_hdocp){ .allo = p->ast->allo };
     p->node_stack = (da_node_type){ .allo = p->ast->allo };
@@ -1304,7 +1310,7 @@ int ps_next(ps_parse *p, ps_source *source, ps_ast **ast) {
     eat_newlines(p, 0);
 
     if (p->ntok.kind == LX_TOK_EOF) {
-        ast_release(p->ast);
+        ast_unref(p->ast);
         return PS_NONE;
     }
 
@@ -1321,7 +1327,7 @@ int ps_next(ps_parse *p, ps_source *source, ps_ast **ast) {
 
 fail:
     if (!p->opts.cont_on_err) {
-        ast_release(p->ast);
+        ast_unref(p->ast);
         return PS_ERROR;
     } else {
         *ast = p->ast;

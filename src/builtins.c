@@ -1108,18 +1108,18 @@ static sh_status run_trace_builtin(int argc, char **argv, shell_env *_) {
     };
 
     ps_ast *ast;
-    ps_parse p = ps_create(popts);
-    ps_source *source = ast_src_create(argv[optind], strlen(argv[optind]));
+    ps_parse p = ps_create(argv[optind], strlen(argv[optind]), popts);
 
     if (opts[RECONSTRUCT].found)
         printf("[");
 
-    if (ps_next(&p, source, &ast) == PS_OK)
-        ast_release(ast);
+    if (ps_next(&p, &ast) == PS_OK)
+        ast_unref(ast);
 
     if (opts[RECONSTRUCT].found)
         printf("]\n");
 
+    ps_destroy(&p);
     return STATUS_SUCCESS;
 }
 

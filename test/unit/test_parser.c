@@ -508,11 +508,11 @@ static void validate_ast(const ps_ast *exp, const ps_ast *act) {
 
 static int validate(ps_ast *exp[], size_t n, ps_opt opts, int status,
         bool verify_ast, da_tok err_toks) {
-    p = ps_create(opts);
+    p = (ps_parse){ .need_tok = true, .opts = opts, .source = source };
     ps_ast *ast;
 
     for (size_t i = 0; i < n; ++i) {
-        int ps_rv = ps_next(&p, source, &ast);
+        int ps_rv = ps_next(&p, &ast);
 
         TEST_ASSERT_EQUAL_INT(status, ps_rv);
 
@@ -536,7 +536,7 @@ static int validate(ps_ast *exp[], size_t n, ps_opt opts, int status,
 
             if (verify_ast) {
                 validate_ast(exp[i], ast);
-                ast_release(ast);
+                ast_unref(ast);
             }
         }
     }
@@ -597,11 +597,12 @@ static void validate_fail(const char *s) {
 
 void setUp(void) {
     p = (ps_parse){0};
+    source = nullptr;
 }
 
 void tearDown(void) {
-    if (source)
-        ast_src_unref(source);
+    if (p.source)
+        ps_destroy(&p);
 }
 
 /************ Tests ************/

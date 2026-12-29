@@ -187,14 +187,12 @@ void sh_get_prompt(linc_string *prompt) {
     env.log_fd = -1;
 
     ps_ast *ast = nullptr;
-    ps_parse p = ps_create((ps_opt){ .print_err = true });
-    ps_source *source = ast_src_create(PFUNC, PFUNC_LEN);
+    ps_parse p = ps_create(PFUNC, PFUNC_LEN, (ps_opt){ .print_err = true });
 
-    if (ps_next(&p, source, &ast) == PS_ERROR)
+    if (ps_next(&p, &ast) == PS_ERROR)
         goto cleanup;
 
-    ast_src_unref(source);
-
+    ps_destroy(&p);
     int rfd;
 
     if (sh_capture_internal(ast, &rfd).intr)
@@ -695,7 +693,7 @@ int deregister_func(char *name) {
     size_t name_len = strlen(name);
 
     if (mp_lookup(&env.funcs, name, name_len, &func)) {
-        ast_release(((ps_cmd *)func)->ast);
+        ast_unref(((ps_cmd *)func)->ast);
         mp_delete(&env.funcs, name, name_len, false);
     }
 
@@ -1223,23 +1221,22 @@ sh_status sh_run(const char *src, size_t n, ps_opt popts) {
     sh_status status = STATUS_SUCCESS;
     int ps_rv;
     ps_ast *ast = nullptr;
-    ps_parse p = ps_create(popts);
-    ps_source *source = ast_src_create(src, n);
+    ps_parse p = ps_create(src, n, popts);
 
-    while ((ps_rv = ps_next(&p, source, &ast)) != PS_NONE) {
+    while ((ps_rv = ps_next(&p, &ast)) != PS_NONE) {
         if (ps_rv == PS_ERROR) {
             status = STATUS_ERROR;
             break;
         }
 
         status = sh_run_ast(ast);
-        ast_release(ast);
+        ast_unref(ast);
 
         if (status.intr)
             break;
     }
 
-    ast_src_unref(source);
+    ps_destroy(&p);
     return status;
 }
 

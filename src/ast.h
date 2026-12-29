@@ -262,7 +262,7 @@ void ast_src_unref(ps_source *src);
 
 void ast_ref(ps_ast *ast);
 ps_ast *ast_create(ps_source *src);
-void ast_release(ps_ast *ast);
+void ast_unref(ps_ast *ast);
 
 void ast_visitor(ps_ast *ast, ast_node_cb *cb, void *ctx);
 

@@ -84,7 +84,7 @@ ps_ast *ast_create(ps_source *source) {
     return ast;
 }
 
-void ast_release(ps_ast *ast) {
+void ast_unref(ps_ast *ast) {
     assert(ast && ast->refs > 0);
 
     if (--ast->refs == 0) {

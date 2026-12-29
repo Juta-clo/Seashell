@@ -8,7 +8,7 @@ eventaully.
 
 ### Scratch
 
-- **NEXT**: HDOC requests, Initialize source on ps_parse
+- **NEXT**: Decouple token advancement from token requests.
 - Remove input request callbacks
 - Parser should return PS_INCOMPLETE, define what that means
 - Make alias a wrapper that substitutes alias for the body of a function
@@ -19,10 +19,6 @@ eventaully.
 - Remove special input expansion functions
 
 - Remove all parser error presentation from the parser
-- bundle reference counting in ps_free :( lol
-- Tests for multi line aliases
-- Script test file for trace (HDOC tests, shouldn't return double EOF)
-- Decouple token advancement from token requests.
 - Allow C-d eof?
 - HDOC, unquoted delimiter, expand variables + cmdsub
 - Peek tok in a *specific* mode. based

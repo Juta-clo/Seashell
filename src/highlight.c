@@ -222,13 +222,12 @@ void input_highlight(input_buf *ibuf, const char *line, size_t n) {
 
     ps_ast *ast;
     ps_opt popts = { .cont_on_err = true, .parse_all = true, };
-    ps_parse p = ps_create(popts);
-    ps_source *source = ast_src_create(line, n);
+    ps_parse p = ps_create(line, n, popts);
 
-    if (ps_next(&p, source, &ast) != PS_OK)
+    if (ps_next(&p, &ast) != PS_OK)
         return;
 
-    ast_src_unref(source);
+    ps_destroy(&p);
     ast_visitor(ast, node_higlight, ibuf);
-    ast_release(ast);
+    ast_unref(ast);
 }
