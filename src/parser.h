@@ -76,7 +76,6 @@ typedef struct {
     bool parse_all;
     bool interactive;
     const char *file;
-    ps_input_cb *input_cb;
     ps_err_cb *err_cb;
     ps_node_cb *node_cb;
     void *user;

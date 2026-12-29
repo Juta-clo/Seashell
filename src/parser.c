@@ -179,7 +179,7 @@ static bool is_func(ps_parse *p) {
     return true;
 }
 
-static void read_hdoc_script(ps_parse *p) {
+static void read_hdoc(ps_parse *p) {
     ps_hdoc *hdoc = p->pend_hdocs.data[0];
     const char *delim = hdoc->delim.start;
     linc_string out = LINC_STRING_INIT;
@@ -215,40 +215,10 @@ static void read_hdoc_script(ps_parse *p) {
         tok_advance(p, 0);
 }
 
-static void read_hdoc_input(ps_parse *p) {
-    ps_hdoc *hdoc = p->pend_hdocs.data[0];
-    const char *delim = hdoc->delim.start;
-    linc_string out = LINC_STRING_INIT;
-
-    out.allo = p->ast->allo;
-
-    while (true) {
-        char *line = p->opts.input_cb(delim, SPANLEN(&hdoc->delim));
-        if (!line)
-            break;
-
-        if (strlen(line) == SPANLEN(&hdoc->delim) &&
-            strncmp(line, delim, SPANLEN(&hdoc->delim)) == 0) {
-            free(line);
-            break;
-        }
-
-        linc_string_appendf(&out, "%s\n", line);
-        free(line);
-    }
-
-    hdoc->body = out.cstr;
-}
-
 static void tok_advance(ps_parse *p, uint64_t flags) {
     if (p->ntok.kind == LX_TOK_NL && CUR_LEX(p).mode != LX_M_LINES) {
         while (p->pend_hdocs.size > 0) {
-            if (p->opts.input_cb) {
-                read_hdoc_input(p);
-            } else {
-                read_hdoc_script(p);
-            }
-
+            read_hdoc(p);
             linc_array_delete(&p->pend_hdocs, 0, 1);
         }
     }

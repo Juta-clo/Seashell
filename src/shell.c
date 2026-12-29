@@ -1204,29 +1204,6 @@ sh_status sh_run_ast(const ps_ast *ast) {
     return status;
 }
 
-static char *on_input_request(const char *construct, size_t n) {
-    linc_string prompt = LINC_STRING_INIT;
-
-    env.input = true;
-    input_syntax_hl = false;
-
-    linc_string_appendf(&prompt, "%.*s> ", (int)n, construct);
-    char *line = input_get_line(prompt.cstr);
-    linc_string_free(&prompt);
-
-    input_syntax_hl = true;
-    env.input = false;
-
-    if (!line)
-        return nullptr;
-
-    size_t len = strlen(line);
-    if (len > 0 && line[len - 1] == '\n')
-        line[len - 1] = '\0';
-
-    return line;
-}
-
 void sh_on_parse_err(const char *msg, size_t src_n) {
     input_buf ibuf = input_get_cells(msg, 0);
 
@@ -1240,8 +1217,6 @@ void sh_on_parse_err(const char *msg, size_t src_n) {
 }
 
 sh_status sh_run(const char *src, size_t n, ps_opt popts) {
-    if (env.interactive && !env.frame->sourcing)
-        popts.input_cb = on_input_request;
     if (popts.print_err == true)
         popts.err_cb = env.on_ps_err;
 
