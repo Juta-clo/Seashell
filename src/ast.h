@@ -23,11 +23,18 @@ typedef struct ps_for ps_for;
 typedef struct ps_func ps_func;
 typedef struct ps_switch ps_switch;
 typedef struct ps_case ps_case;
+typedef struct ps_bgroup ps_bgroup;
+typedef struct ps_subsh ps_subsh;
 /* word parts */
 typedef struct ps_word ps_word;
 typedef struct ps_part ps_part;
 typedef struct ps_atom ps_atom;
 typedef struct ps_var ps_var;
+typedef struct ps_text ps_text;
+typedef struct ps_home ps_home;
+typedef struct ps_esc ps_esc;
+typedef struct ps_cmdsub ps_cmdsub;
+typedef struct ps_procsub ps_procsub;
 
 LINC_ARRAY_TYPE(da_tok_info, ps_tok_info);
 LINC_ARRAY_TYPE(da_part, ps_part);
@@ -123,15 +130,38 @@ struct ps_var {
     ps_span span;
 };
 
+struct ps_text {
+    ps_span span;
+};
+
+struct ps_home {
+    ps_span span;
+};
+
+struct ps_esc {
+    ps_span span;
+};
+
+struct ps_cmdsub {
+    ps_span span;
+    ps_ast body;
+};
+
+struct ps_procsub {
+    ps_span span;
+    ps_ast body;
+};
+
 struct ps_atom {
     ps_atom_type type;
 
     union {
-        ps_span text;
-        ps_span esc;
+        ps_text text;
+        ps_home home;
+        ps_esc esc;
         ps_var var;
-        ps_ast cmdsub;
-        ps_ast procsub;
+        ps_cmdsub cmdsub;
+        ps_procsub procsub;
     };
 };
 
@@ -147,12 +177,14 @@ struct ps_word {
 };
 
 struct ps_hdoc {
+    ps_span span;
     ps_word delim;
     da_atom lines;
     bool delim_found;
 };
 
 struct ps_redir {
+    ps_span span;
     int io_num;
     bool append;
     bool rdr_in;
@@ -165,54 +197,73 @@ struct ps_redir {
 };
 
 struct ps_simple {
+    ps_span span;
     da_word words;
 };
 
 struct ps_if_part {
+    ps_span span;
     bool has_cond;
     ps_ast cond;
     ps_ast body;
 };
 
 struct ps_if {
+    ps_span span;
     da_if_part parts;
 };
 
 struct ps_while {
+    ps_span span;
     ps_ast cond;
     ps_ast body;
 };
 
 struct ps_for {
-    ps_word ind;
+    ps_span span;
+    ps_atom ind;
     da_word vals;
     ps_ast body;
 };
 
 struct ps_func {
-    char *name;
+    ps_span span;
+    ps_atom name;
     ps_ast body;
 };
 
 struct ps_case {
+    ps_span span;
     da_word patterns;
     ps_ast body;
 };
 
 struct ps_switch {
+    ps_span span;
     ps_word expr;
     da_case cases;
 };
 
+struct ps_bgroup {
+    ps_span span;
+    ps_ast body;
+};
+
+struct ps_subsh {
+    ps_span span;
+    ps_ast body;
+};
+
 struct ps_cmd {
+    ps_span span;
     ps_cmd_kind kind;
     da_redir redirs;
     int i;
 
     union {
         ps_simple simple;
-        ps_ast subsh;
-        ps_ast bgroup;
+        ps_subsh subsh;
+        ps_bgroup bgroup;
         ps_if if_st;
         ps_while while_st;
         ps_for for_st;
@@ -226,18 +277,21 @@ struct ps_cmd {
 };
 
 struct ps_pline {
+    ps_span span;
     da_cmd cmds;
     int i;
     bool negated;
 };
 
 struct ps_andor {
+    ps_span span;
     ps_pline pline;
     ps_andor_op op;
     int i;
 };
 
 struct ps_chain {
+    ps_span span;
     da_andor andors;
     int bg;
     int i;

@@ -10,6 +10,25 @@
 #define PS_OK    0
 #define PS_NONE  1
 
+typedef enum {
+    PS_STATUS_OK,
+    PS_STATUS_ERROR,
+    PS_STATUS_MORE,
+    PS_STATUS_NONE,
+} ps_status;
+
+typedef struct {
+    ps_status status;
+
+    union {
+        /* ERROR */
+        struct {
+            lx_tok exp;
+            const char *msg;
+        };
+    };
+} ps_result;
+
 LINC_ARRAY_TYPE(da_redirp, ps_redir *);
 
 typedef enum {
@@ -57,9 +76,17 @@ typedef enum {
 LINC_ARRAY_TYPE(da_node_type, ps_node_type);
 
 typedef struct {
+    ps_node_type node_type;
+    const char *node_str;
+    ps_result result;
+    ps_span *span;
+} ps_instr_ctx;
+
+typedef struct {
     ps_node_action action_type;
     ps_node_type node_type;
     lx_tok tok;
+    lx_tok ntok;
     lx_mode mode;
     bool recovering;
     const char *node_str;

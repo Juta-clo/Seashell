@@ -114,7 +114,7 @@ void process_signals(void);
 void on_input_sig(void);
 void print_job_event(const job_event *jev, bool verbose);
 
-int deregister_func(char *name);
+int deregister_func(const char *name, size_t n);
 int register_func(ps_cmd *cmd);
 [[noreturn]] void seashell_exit(int status);
 void set_param_list(da_charp *params);

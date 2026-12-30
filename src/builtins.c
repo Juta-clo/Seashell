@@ -304,7 +304,7 @@ static sh_status run_unset_builtin(int argc, char **argv, shell_env *env) {
         use_err("missing target");
 
     if (opts[FUNC].found) {
-        if (deregister_func(argv[optind]) == -1)
+        if (deregister_func(argv[optind], strlen(argv[optind])) == -1)
             return STATUS_FAIL;
     } else {
         if (var_delete(&env->vars, argv[optind], false) == -1)
@@ -333,7 +333,7 @@ static sh_status run_unalias_builtin(int argc, char **argv, shell_env *_) {
     if (validate_argc(argv[0], argc, 1, 1) == -1)
         return STATUS_FAIL;
 
-    if (deregister_func(argv[1]) == -1)
+    if (deregister_func(argv[1], strlen(argv[1])) == -1)
         return STATUS_FAIL;
 
     return STATUS_SUCCESS;
@@ -1007,6 +1007,38 @@ typedef struct {
     int parse_depth;
 } trace_ctx;
 
+static void print_tok(lx_tok tok) {
+    if (!TOKIN(tok.kind, LX_TOK_EOF, LX_TOK_SPACE)) {
+        printf("[%.*s]", (int)tok.n, tok.start);
+    } else if (tok.kind == LX_TOK_EOF) {
+        printf("EOF");
+    } else {
+        printf("[ ]");
+    }
+}
+
+static void print_mode(lx_mode mode) {
+    switch (mode) {
+    case LX_M_DBLQ:
+        printf("%s", " in DBLQ");
+        break;
+    case LX_M_SGLQ:
+        printf("%s", " in SGLQ");
+        break;
+    case LX_M_NOQ:
+        printf("%s", " in NOQ");
+        break;
+    case LX_M_LINES:
+        printf("%s", " in LINES");
+        break;
+    case LX_M_HDOC:
+        printf("%s", " in HDOC");
+        break;
+    default:
+        break;
+    }
+}
+
 static void parse_trace_cb(ps_node_ctx *ctx, void *user) {
     trace_ctx *trace = (trace_ctx *)user;
 
@@ -1027,47 +1059,32 @@ static void parse_trace_cb(ps_node_ctx *ctx, void *user) {
     switch (ctx->action_type) {
     case PS_NODE_ERROR:
         printf("\x1b[31merror\x1b[m ");
+        print_tok(ctx->tok);
         break;
     case PS_NODE_ADVANCE:
-        if (ctx->recovering)
+        if (ctx->recovering) {
             printf("\x1b[33mrecover\x1b[m ");
-        else
+        } else {
             printf("\x1b[34madvance\x1b[m ");
+        }
+        print_tok(ctx->tok);
+        printf(" to ");
+        print_tok(ctx->ntok);
         break;
     case PS_NODE_ENTER:
-        printf("\x1b[37menter\x1b[m %s\n", ctx->node_str);
+        printf("\x1b[37menter(%s)\x1b[m at ", ctx->node_str);
+        print_tok(ctx->tok);
         ++trace->parse_depth;
-        return;
+        break;
     case PS_NODE_EXIT:
-        printf("\x1b[37mexit\x1b[m %s status %s\n", ctx->node_str,
-                (ctx->status == PS_OK) ? "OK" : "FAIL");
-        return;
-    }
-
-    printf("%s", lx_tok_kind_str(ctx->tok.kind));
-
-    if (!TOKIN(ctx->tok.kind, LX_TOK_EOF, LX_TOK_SPACE))
-        printf(" [%.*s]", (int)ctx->tok.n, ctx->tok.start);
-
-    switch (ctx->mode) {
-    case LX_M_DBLQ:
-        printf("%s", " in DBLQ\n");
-        break;
-    case LX_M_SGLQ:
-        printf("%s", " in SGLQ\n");
-        break;
-    case LX_M_NOQ:
-        printf("%s", " in NOQ\n");
-        break;
-    case LX_M_LINES:
-        printf("%s", " in LINES\n");
-        break;
-    case LX_M_HDOC:
-        printf("%s", " in HDOC\n");
-        break;
-    default:
+        printf("\x1b[37mexit(%s)\x1b[m %s at ",
+            ctx->node_str, (ctx->status == PS_OK) ? "OK" : "FAIL");
+        print_tok(ctx->tok);
         break;
     }
+
+    print_mode(ctx->mode);
+    printf("\n");
 }
 
 static void parse_reconstruct_cb(ps_node_ctx *ctx, void *_) {

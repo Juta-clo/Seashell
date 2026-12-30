@@ -46,10 +46,16 @@ ps_source *source;
     })
 
 #define ATOM_TEXT(_i, _n, _text) \
-    ((ps_atom){ .type = PS_ATOM_TEXT, .text = SPAN(_i, _n) })
+    ((ps_atom){ \
+        .type = PS_ATOM_TEXT, \
+        .text.span = SPAN(_i, _n) \
+    })
 
 #define ATOM_ESC(_i, _n, _esc) \
-    ((ps_atom){ .type = PS_ATOM_ESCAPE, .esc = SPAN(_i, _n) })
+    ((ps_atom){ \
+        .type = PS_ATOM_ESCAPE, \
+        .esc.span = SPAN(_i, _n) \
+    })
 
 #define ATOM_VAR(_i, _n, _var) \
     ((ps_atom){ \
@@ -57,14 +63,23 @@ ps_source *source;
         .var.span = SPAN(_i, _n), \
     })
 
-#define ATOM_HOME() \
-    ((ps_atom){ .type = PS_ATOM_HOME })
+#define ATOM_HOME(_i, _n) \
+    ((ps_atom){ \
+        .type = PS_ATOM_HOME, \
+        .home.span = SPAN(_i, _n) \
+    })
 
 #define ATOM_CMDSUB(_ast) \
-    ((ps_atom){ .type = PS_ATOM_CMDSUB, .cmdsub = _ast })
+    ((ps_atom){ \
+        .type = PS_ATOM_CMDSUB, \
+        .cmdsub.body = _ast, \
+    })
 
 #define ATOM_PROCSUB(_ast) \
-    ((ps_atom){ .type = PS_ATOM_PROCSUB, .procsub = _ast })
+    ((ps_atom){ \
+        .type = PS_ATOM_PROCSUB, \
+        .procsub.body = _ast \
+    })
 
 /******************** PARTS ********************/
 
@@ -186,7 +201,7 @@ ps_source *source;
         .i = _i, \
         .kind = PS_CMD_FUNC, \
         .func = (ps_func){ \
-            .name = _name, \
+            .name = ATOM_TEXT(_i, strlen(_name), _name), \
             .body = _body \
         }, \
         .redirs = (REDIRS(__VA_ARGS__)), \
@@ -253,7 +268,7 @@ ps_source *source;
     ((ps_cmd){ \
         .i = _i, \
         .kind = PS_CMD_SUBSH, \
-        .subsh = (_ast), \
+        .subsh.body = (_ast), \
         .redirs = REDIRS(__VA_ARGS__), \
     })
 
@@ -264,7 +279,7 @@ ps_source *source;
     ((ps_cmd){ \
         .i = _i, \
         .kind = PS_CMD_BGROUP, \
-        .subsh = (_ast), \
+        .subsh.body = (_ast), \
         .redirs = (REDIRS(__VA_ARGS__)), \
     })
 
@@ -331,19 +346,41 @@ static void validate_var(const ps_var *exp, const ps_var *act) {
     validate_span(&exp->span, &act->span);
 }
 
+static void validate_text(const ps_text *exp, const ps_text *act) {
+    validate_span(&exp->span, &act->span);
+}
+
+static void validate_home(const ps_home *exp, const ps_home *act) {
+    validate_span(&exp->span, &act->span);
+}
+
+static void validate_esc(const ps_esc *exp, const ps_esc *act) {
+    validate_span(&exp->span, &act->span);
+}
+
+static void validate_cmdsub(const ps_cmdsub *exp, const ps_cmdsub *act) {
+    validate_ast(&exp->body, &act->body);
+}
+
+static void validate_procsub(const ps_procsub *exp, const ps_procsub *act) {
+    validate_ast(&exp->body, &act->body);
+}
+
 static void validate_atom(const ps_atom *exp, const ps_atom *act) {
     TEST_ASSERT_EQUAL_INT(exp->type, act->type);
 
     if (exp->type == PS_ATOM_TEXT) {
-        validate_span(&exp->text, &act->text);
+        validate_text(&exp->text, &act->text);
+    } else if (exp->type == PS_ATOM_HOME) {
+        validate_home(&exp->home, &act->home);
     } else if (exp->type == PS_ATOM_ESCAPE) {
-        validate_span(&exp->esc, &act->esc);
+        validate_esc(&exp->esc, &act->esc);
     } else if (exp->type == PS_ATOM_VAR) {
         validate_var(&exp->var, &act->var);
     } else if (exp->type == PS_ATOM_CMDSUB) {
-        validate_ast(&exp->cmdsub, &act->cmdsub);
+        validate_cmdsub(&exp->cmdsub, &act->cmdsub);
     } else if (exp->type == PS_ATOM_PROCSUB) {
-        validate_ast(&exp->procsub, &act->procsub);
+        validate_procsub(&exp->procsub, &act->procsub);
     }
 }
 
@@ -443,6 +480,13 @@ static void validate_cases(const da_case *exp, const da_case *act) {
         validate_case(exp_case, case_st);
     }
 }
+static void validate_bgroup(const ps_bgroup *exp, const ps_bgroup *act) {
+    validate_ast(&exp->body, &act->body);
+}
+
+static void validate_subsh(const ps_subsh *exp, const ps_subsh *act) {
+    validate_ast(&exp->body, &act->body);
+}
 
 static void validate_cmd(const ps_cmd *exp, const ps_cmd *act) {
     TEST_ASSERT_EQUAL_INT(exp->i, act->i);
@@ -460,18 +504,18 @@ static void validate_cmd(const ps_cmd *exp, const ps_cmd *act) {
         validate_ast(&exp->while_st.body, &act->while_st.body);
     } else if (exp->kind == PS_CMD_SUBSH) {
         TEST_ASSERT_EQUAL(PS_CMD_SUBSH, act->kind);
-        validate_ast(&exp->subsh, &act->subsh);
+        validate_subsh(&exp->subsh, &act->subsh);
     } else if (exp->kind == PS_CMD_BGROUP) {
         TEST_ASSERT_EQUAL(PS_CMD_BGROUP, act->kind);
-        validate_ast(&exp->bgroup, &act->bgroup);
+        validate_bgroup(&exp->bgroup, &act->bgroup);
     } else if (exp->kind == PS_CMD_FOR) {
         TEST_ASSERT_EQUAL(PS_CMD_FOR, act->kind);
         validate_ast(&exp->for_st.body, &act->for_st.body);
-        validate_word(&exp->for_st.ind, &act->for_st.ind);
+        validate_atom(&exp->for_st.ind, &act->for_st.ind);
         validate_words(&exp->for_st.vals, &act->for_st.vals);
     } else if (exp->kind == PS_CMD_FUNC) {
         TEST_ASSERT_EQUAL(PS_CMD_FUNC, act->kind);
-        TEST_ASSERT_EQUAL_STRING(exp->func.name, act->func.name);
+        validate_atom(&exp->func.name, &act->func.name);
         validate_ast(&exp->func.body, &act->func.body);
     } else if (exp->kind == PS_CMD_SWITCH) {
         TEST_ASSERT_EQUAL(PS_CMD_SWITCH, act->kind);
@@ -1501,7 +1545,7 @@ void test_parsing_for_statement(void) {
 
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD_FOR(I(0),
-            WORD_SMPL(I(4), N(1), "i"),
+            ATOM_TEXT(I(4), N(1), "i"),
             WORD_SMPL(I(9), N(1), "a"),
             body
         )
@@ -2247,7 +2291,7 @@ void test_parsing_home_atom(void) {
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD(I(0), WORD(I(0), N(1),
             PART(I(0), N(1), PS_Q_NONE,
-                ATOM_HOME()
+                ATOM_HOME(I(0), N(1))
             )
         ))
     );

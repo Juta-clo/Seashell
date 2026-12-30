@@ -7,6 +7,73 @@ about the accuracy or up to date-ness of the information.
 
 ---
 
+## 2026-12-30
+
+A parse failing because the precondition is false is not the same thing as a
+parse failing during a valid parse. I think thats a good invariant to maintain
+espeically with instrumentation.
+
+What this means is that there will be no calling of parse functions as a way to
+validate the precondtion. All parse functions will assume that the precondtion
+is valid, and assert if it's not.
+
+When centralizing error handling, an unexpected word in a compound command
+should not fail in the `parse_word` instrumentation context. It should fail in
+the outer commands context.
+
+With generic error diagnostics and the current instrumentation, our current
+implementation would product the output `error while parsing word: unexpected
+token 'x'`
+
+```
+/* in parse_switch() */
+
+if (get_special(p) != LX_SP_SWITCH)
+    return -1;
+
+tok_advance(p, 0);
+
+if (parse_word(&cmd->switch_st.expr, p) == -1)
+    return -1;
+```
+
+This is becuase we are entering the `parse_word()` context, so when
+`parse_word()` fails on the precondition, the generic diagnostic would have to
+interpret that as a word parsing failure. But that's confusing, the word is
+perfectly valid, it's the outer switch's grammer rule that forbids it.
+
+Instead we should do the following, which would correctly product the diagnostic
+`error while parsing switch: unexpected token 'x'`
+
+```
+if (!lx_is_word(PEEK(p).kind))
+    return -1;
+
+/* Parse word asserts on invalid precondition */
+if (parse_word(&cmd->switch_st.expr, p) == -1)
+    return -1;
+```
+
+This would also be more natural for more sophisticated context dependent
+failure messages.
+
+```
+if (!lx_is_word(PEEK(p).kind))
+    return (ps_result){ .status = -1, .expected = "switch pattern" };
+```
+
+We could even centralize this at the instrumentation boundary. Instead of
+having every parse function do this instrumentation could preface every attempt
+to enter a parse function with a validation. Trying to parse a word? First let
+me check the precondtion. If it's false, well, we know the earlier context
+because we haven't changed it yet, and I know what was expected versus what it
+actually was.
+
+Another simplification is that span tracking can be handled entirely by
+instrumentation. Every construct has a start and end token. As long as we
+define clear rules on how token advancement at the boundaries works, it can be
+fully delegated to an external observer.
+
 ## 2026-12-29
 
 An invariant I think is useful is limiting the ast data to stuff that

@@ -43,10 +43,14 @@ static void expand_part_input(ps_part *part, linc_string *out) {
 
         switch (atom->type) {
         case PS_ATOM_TEXT:
-            linc_string_append_n(out, atom->text.start, atom->text.n);
+            linc_string_append_n(out, atom->text.span.start, atom->text.span.n);
             break;
         case PS_ATOM_ESCAPE:
-            linc_string_append_n(out, &atom->esc.start[1], atom->esc.n - 1);
+            linc_string_append_n(
+                out,
+                &atom->esc.span.start[1],
+                atom->esc.span.n - 1
+            );
             break;
         case PS_ATOM_VAR:
         case PS_ATOM_HOME:
@@ -83,8 +87,8 @@ char *expand_word_input(ps_word *word) {
         if (part->quote == PS_Q_SINGLE) {
             if (part->atoms.size == 1)
                 linc_string_append_n(&arg,
-                    part->atoms.data[0].text.start,
-                    part->atoms.data[0].text.n
+                    part->atoms.data[0].text.span.start,
+                    part->atoms.data[0].text.span.n
                 );
         } else {
             expand_part_input(part, &exp_part);
@@ -156,11 +160,15 @@ static int expand_part(ps_part *part, da_word_part *parts, ex_res *res) {
 
         switch (atom->type) {
         case PS_ATOM_TEXT:
-            add_part(parts, atom->text.start, atom->text.n, true,
+            add_part(parts, atom->text.span.start, atom->text.span.n, true,
                     (part->quote == PS_Q_NONE));
             break;
         case PS_ATOM_ESCAPE:
-            add_part(parts, &atom->esc.start[1], atom->esc.n - 1, true, false);
+            add_part(parts,
+                &atom->esc.span.start[1],
+                atom->esc.span.n - 1,
+                true, false
+            );
             break;
         case PS_ATOM_VAR:
         case PS_ATOM_HOME:
@@ -178,7 +186,7 @@ static int expand_part(ps_part *part, da_word_part *parts, ex_res *res) {
                         (part->quote == PS_Q_NONE));
             break;
         case PS_ATOM_CMDSUB:
-            if (sh_capture_internal(&atom->cmdsub, &rfd).intr) {
+            if (sh_capture_internal(&atom->cmdsub.body, &rfd).intr) {
                 res->interrupted = true;
                 return -1;
             }
@@ -212,7 +220,7 @@ static int expand_part(ps_part *part, da_word_part *parts, ex_res *res) {
 
             break;
         case PS_ATOM_PROCSUB:
-            sh_run_capture(&atom->procsub, &rfd);
+            sh_run_capture(&atom->procsub.body, &rfd);
 
             linc_string path = LINC_STRING_INIT;
             linc_string_appendf(&path, "/dev/fd/%d", rfd);
@@ -251,8 +259,8 @@ static int get_word_parts(ps_word *word, da_word_part *parts, ex_res *res) {
 
         if (part->quote == PS_Q_SINGLE) {
             if (part->atoms.size == 1)
-                add_part(parts, part->atoms.data[0].text.start,
-                        part->atoms.data[0].text.n, true, false);
+                add_part(parts, part->atoms.data[0].text.span.start,
+                        part->atoms.data[0].text.span.n, true, false);
             else
                 add_part(parts, "", 0, true, false);
         } else if (part->quote == PS_Q_DOUBLE) {
@@ -366,8 +374,8 @@ void expand_hdoc(ex_redir *redir, ps_hdoc *hdoc) {
     for (size_t i = 0; i < end; ++i) {
         ps_atom *atom = &hdoc->lines.data[i];
 
-        linc_string_append_n(&hdoc_body, atom->text.start,
-            atom->text.n);
+        linc_string_append_n(&hdoc_body, atom->text.span.start,
+            atom->text.span.n);
     }
 
     redir->hdoc_body = hdoc_body.cstr;
@@ -384,8 +392,8 @@ int expand_cmd(ps_cmd *cmd, ex_res *res) {
         *linc_array_push(&res->argv) = nullptr;
         res->argc = res->argv.size - 1;
     } else if (cmd->kind == PS_CMD_FOR) {
-        ps_atom *index_atom = &cmd->for_st.ind.parts.data[0].atoms.data[0];
-        res->ind = xstrndup(index_atom->text.start, index_atom->text.n);
+        ps_atom *index_atom = &cmd->for_st.ind;
+        res->ind = xstrndup(index_atom->text.span.start, index_atom->text.span.n);
 
         for (size_t i = 0; i < cmd->for_st.vals.size; ++i)
             if (expand_word(&cmd->for_st.vals.data[i], &res->vals, res) == -1)

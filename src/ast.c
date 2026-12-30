@@ -177,11 +177,11 @@ char *ast_cmd_str(ps_cmd *cmd) {
     linc_string out = LINC_STRING_INIT;
 
     if (cmd->kind == PS_CMD_SUBSH) {
-        char *ast_str = ast_ast_str(&cmd->subsh);
+        char *ast_str = ast_ast_str(&cmd->subsh.body);
         linc_string_appendf(&out, "(%s)", ast_str);
         free(ast_str);
     } else if (cmd->kind == PS_CMD_BGROUP) {
-        char *ast_str = ast_ast_str(&cmd->bgroup);
+        char *ast_str = ast_ast_str(&cmd->bgroup.body);
         linc_string_appendf(&out, "{ %s }", ast_str);
         free(ast_str);
     } else if (cmd->kind == PS_CMD_IF) {
@@ -208,9 +208,8 @@ char *ast_cmd_str(ps_cmd *cmd) {
         free(cond_str);
         free(body_str);
     } else if (cmd->kind == PS_CMD_FOR) {
-        char *ind_str = ast_word_str(&cmd->for_st.ind);
-        linc_string_appendf(&out, "for %s in ", ind_str);
-        free(ind_str);
+        ps_span *ind = &cmd->for_st.ind.text.span;
+        linc_string_appendf(&out, "for %.*s in ", (int)ind->n, ind->start);
 
         for (size_t i = 0; i < cmd->for_st.vals.size; ++i) {
             char *val_str = ast_word_str(&cmd->for_st.vals.data[i]);
@@ -232,7 +231,11 @@ char *ast_cmd_str(ps_cmd *cmd) {
         }
     } else if (cmd->kind == PS_CMD_FUNC) {
         char *ast_str = ast_ast_str(&cmd->func.body);
-        linc_string_appendf(&out, "%s() { %s }", cmd->func.name, ast_str);
+        linc_string_appendf(&out, "%.*s() { %s }",
+            (int)cmd->func.name.text.span.n,
+            cmd->func.name.text.span.start,
+            ast_str
+        );
         free(ast_str);
     } else if (cmd->kind == PS_CMD_SWITCH) {
         char *word_str = ast_word_str(&cmd->switch_st.expr);

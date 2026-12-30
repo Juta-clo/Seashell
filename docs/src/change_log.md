@@ -8,11 +8,12 @@ eventaully.
 
 ### Scratch
 
-- **NEXT** Store spans on structures so err call back can pass the span
-- **NEXT** Return structured object from parse functions, including expected
-  token, err msg, incomplete vs error vs ok, span for your structure
-- **NEXT** Centralize recovery in error handling in wrapper functions
+- ***NEXT*** Generic span tracking, token colleciton, and error recovery. don't
+  advance past the last token of a construct.
 
+- change for ind and func name to ps_text
+- add spans in parser unit tests to cmdsub and procsub atoms
+- add run time checking tagged union accessors
 - $args needs to expand expand to multiple args (wait for arrays?)
 - job control message bug, highlighting pipe like syntax
 - While temporarily job control mode in captures, we should *defer* events, not
@@ -66,6 +67,18 @@ eventaully.
 - Why is SIGINT flaky in delivery in a spinning out loop? (infer interrupt from
   catching interrupt in main shell is the probably fix)
 - add: ~user -> that users directory
+- Potential array syntax
+```
+# Named member access
+$opts.border             # $opts["border"]
+set opts.border rounded  # set opts["border"] rounded
+
+# Named $argv arguments
+draw file.txt border:rounded color:blue
+$argv[1]       # file.txt
+$argv.border   # rounded
+$argv.color    # blue
+```
 
 ### 0.5.0 - Input
 

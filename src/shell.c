@@ -702,13 +702,12 @@ cleanup:
     return status;
 }
 
-int deregister_func(char *name) {
+int deregister_func(const char *name, size_t n) {
     void *func;
-    size_t name_len = strlen(name);
 
-    if (mp_lookup(&env.funcs, name, name_len, &func)) {
+    if (mp_lookup(&env.funcs, name, n, &func)) {
         ast_unref(((ps_cmd *)func)->ast);
-        mp_delete(&env.funcs, name, name_len, false);
+        mp_delete(&env.funcs, name, n, false);
     }
 
     return 0;
@@ -717,9 +716,11 @@ int deregister_func(char *name) {
 int register_func(ps_cmd *cmd) {
     ASSERT(cmd && cmd->kind == PS_CMD_FUNC);
 
+    ps_span func = cmd->func.name.text.span;
+
     ast_ref(cmd->ast);
-    deregister_func(cmd->func.name);
-    mp_add(&env.funcs, cmd->func.name, strlen(cmd->func.name), cmd, false);
+    deregister_func(func.start, func.n);
+    mp_add(&env.funcs, func.start, func.n, cmd, false);
 
     return EXIT_SUCCESS;
 }
@@ -805,7 +806,7 @@ static int run_pline(ps_pline *pline, bool bg, int jid, bool *intr) {
                     status.val = register_func(cmd);
                     break;
                 case PS_CMD_BGROUP:
-                    status = sh_run_ast(&cmd->bgroup);
+                    status = sh_run_ast(&cmd->bgroup.body);
                     break;
                 case PS_CMD_SWITCH:
                     status = run_switch(&res);
@@ -900,10 +901,10 @@ static int run_pline(ps_pline *pline, bool bg, int jid, bool *intr) {
                 status = run_for(&res, &cmd->for_st);
                 break;
             case PS_CMD_SUBSH:
-                status = sh_run_ast(&cmd->subsh);
+                status = sh_run_ast(&cmd->subsh.body);
                 break;
             case PS_CMD_BGROUP:
-                status = sh_run_ast(&cmd->bgroup);
+                status = sh_run_ast(&cmd->bgroup.body);
                 break;
             case PS_CMD_SWITCH:
                 status = run_switch(&res);
