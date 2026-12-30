@@ -13,11 +13,18 @@ eventaully.
   token, err msg, incomplete vs error vs ok, span for your structure
 - **NEXT** Centralize recovery in error handling in wrapper functions
 
+- $args needs to expand expand to multiple args (wait for arrays?)
+- job control message bug, highlighting pipe like syntax
+- While temporarily job control mode in captures, we should *defer* events, not
+  consume them in the wrong mode. `echo &` doesn't print background
+  notification because sh_get_prompt() consumes the event during its wait
+
 - Make lexer cache some tokens
 - Store tokens parsed during a parse function, on the node being parsed
 - Use span and tokens to create generic acceptor functions
 - Implement a generic visitor api
 - Make Completion, Highlighting, debug dump, and string creation use it
+- Test file for function redefinitions (builtin query for tracked ast count?)
 
 - Allow C-d eof?
 - HDOC, unquoted delimiter, expand variables + cmdsub

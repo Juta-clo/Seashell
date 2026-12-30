@@ -182,6 +182,7 @@ void sh_get_prompt(linc_string *prompt) {
     if (!mp_lookup(&env.funcs, PFUNC, PFUNC_LEN, nullptr))
         return;
 
+    int rfd = -1;
     int saved_status =  var_status_get();
     int saved_log_fd = env.log_fd;
     env.log_fd = -1;
@@ -194,11 +195,11 @@ void sh_get_prompt(linc_string *prompt) {
     if (ps_next(&p, &ast) == PS_ERROR)
         goto cleanup;
 
-    ps_destroy(&p);
-    int rfd;
-
     if (sh_capture_internal(ast, &rfd).intr)
         printf("\n");
+
+    ast_unref(ast);
+    ps_destroy(&p);
 
     linc_string_free(prompt);
 
@@ -210,6 +211,8 @@ void sh_get_prompt(linc_string *prompt) {
 cleanup:
     var_status_update(saved_status);
     env.log_fd = saved_log_fd;
+    if (rfd != -1)
+        xclose(rfd);
 }
 
 void sh_config_init(void) {
@@ -667,6 +670,12 @@ static sh_status run_func(ps_cmd *cmd, const ex_res *res, bool main_shell) {
     da_charp current = create_param_list(res->argc, res->argv.data);
     set_param_list(&current);
 
+    /* If we have a nested declaration of ourself, make sure not to
+     * remove the ast when it exits. Note, expand_cmd() can run asts
+     * in command or process substitutions so we need to reference
+     * before that. */
+    ast_ref(cmd->ast);
+
     if (expand_cmd(cmd, &func_res) == -1) {
         if (func_res.interrupted) {
             status.intr = true;
@@ -685,6 +694,7 @@ static sh_status run_func(ps_cmd *cmd, const ex_res *res, bool main_shell) {
     env.func_level -= 1;
 
 cleanup:
+    ast_unref(cmd->ast);
     expand_free(&func_res);
     unset_param_list(&env.cur_params);
     destroy_param_list(&env.cur_params);
@@ -707,8 +717,9 @@ int deregister_func(char *name) {
 int register_func(ps_cmd *cmd) {
     ASSERT(cmd && cmd->kind == PS_CMD_FUNC);
 
-    mp_add(&env.funcs, cmd->func.name, strlen(cmd->func.name), cmd, false);
     ast_ref(cmd->ast);
+    deregister_func(cmd->func.name);
+    mp_add(&env.funcs, cmd->func.name, strlen(cmd->func.name), cmd, false);
 
     return EXIT_SUCCESS;
 }

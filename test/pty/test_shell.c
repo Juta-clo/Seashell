@@ -2757,6 +2757,56 @@ TEST(shell, hdoc_in_interactive_source_does_not_request_lines) {
     );
 }
 
+TEST(shell, function_that_redefines_itself) {
+    char *str = PROMPT
+        "foo() { "
+            "echo a; "
+            "foo() { "
+                "echo b "
+            "}; "
+            "echo c "
+        "}";
+
+    vt_send_str(&str[2]);
+    vt_send_str("\n");
+    assert_term_clear(1, PROMPT_LEN,
+        str,
+        PROMPT
+    );
+
+    vt_send_str("foo; foo; foo; foo; unset -f foo; foo\n");
+    assert_term_clear(7, PROMPT_LEN,
+        PROMPT "foo; foo; foo; foo; unset -f foo; foo",
+        "a",
+        "c",
+        "b",
+        "b",
+        "b",
+        "sea: command not found: foo",
+        PROMPT
+    );
+}
+
+TEST(shell, simple_procsub_fd_leak_check) {
+    if (memcheck) /* Valgrind allocates fds */
+        return;
+
+    vt_send_str("sea_prompt() { echo '" PROMPT "'; true <(true); } 2><(true)\n");
+    assert_term_clear(1, PROMPT_LEN,
+        PROMPT "sea_prompt() { echo '" PROMPT "'; true <(true); } 2><(true)",
+        PROMPT
+    );
+
+    for (size_t i = 0; i < 10; ++i) {
+        vt_send_str("echo <(echo a) <(echo b) <(echo c)\n");
+        assert_term_clear(2, PROMPT_LEN,
+            PROMPT "echo <(echo a) <(echo b) <(echo c)",
+            "/dev/fd/64 /dev/fd/65 /dev/fd/66",
+            PROMPT
+        );
+    }
+}
+
 // NOLINTEND(bugprone-suspicious-missing-comma)
 
 /************ Test runner ************/
@@ -2933,4 +2983,6 @@ TEST_GROUP_RUNNER(shell) {
     RUN_TEST_CASE(shell, contiguous_semi_colons_are_rejected);
     RUN_TEST_CASE(shell, last_letter_in_double_quotes_is_escaped);
     RUN_TEST_CASE(shell, hdoc_in_interactive_source_does_not_request_lines);
+    RUN_TEST_CASE(shell, function_that_redefines_itself);
+    RUN_TEST_CASE(shell, simple_procsub_fd_leak_check);
 }
