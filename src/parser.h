@@ -36,6 +36,7 @@ typedef enum {
     PS_NODE_ADVANCE,
     PS_NODE_ENTER,
     PS_NODE_EXIT,
+    PS_NODE_MODE,
 } ps_node_action;
 
 typedef enum {

@@ -11,6 +11,8 @@ eventaully.
 - ***NEXT*** Generic span tracking, token colleciton, and error recovery. don't
   advance past the last token of a construct.
 
+- Do we need a node stack or can we use the instrumentation call stack?
+
 - change for ind and func name to ps_text
 - add spans in parser unit tests to cmdsub and procsub atoms
 - add run time checking tagged union accessors

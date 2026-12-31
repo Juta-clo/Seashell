@@ -1020,19 +1020,19 @@ static void print_tok(lx_tok tok) {
 static void print_mode(lx_mode mode) {
     switch (mode) {
     case LX_M_DBLQ:
-        printf("%s", " in DBLQ");
+        printf("DBLQ");
         break;
     case LX_M_SGLQ:
-        printf("%s", " in SGLQ");
+        printf("SGLQ");
         break;
     case LX_M_NOQ:
-        printf("%s", " in NOQ");
+        printf("NOQ");
         break;
     case LX_M_LINES:
-        printf("%s", " in LINES");
+        printf("LINES");
         break;
     case LX_M_HDOC:
-        printf("%s", " in HDOC");
+        printf("HDOC");
         break;
     default:
         break;
@@ -1060,26 +1060,31 @@ static void parse_trace_cb(ps_node_ctx *ctx, void *user) {
     case PS_NODE_ERROR:
         printf("\x1b[31merror\x1b[m ");
         print_tok(ctx->tok);
+        printf(" in ");
         break;
     case PS_NODE_ADVANCE:
         if (ctx->recovering) {
             printf("\x1b[33mrecover\x1b[m ");
         } else {
-            printf("\x1b[34madvance\x1b[m ");
+            printf("\x1b[34madvance\x1b[m past ");
         }
         print_tok(ctx->tok);
-        printf(" to ");
-        print_tok(ctx->ntok);
+        printf(" in ");
         break;
     case PS_NODE_ENTER:
         printf("\x1b[37menter(%s)\x1b[m at ", ctx->node_str);
         print_tok(ctx->tok);
+        printf(" in ");
         ++trace->parse_depth;
         break;
     case PS_NODE_EXIT:
         printf("\x1b[37mexit(%s)\x1b[m %s at ",
             ctx->node_str, (ctx->status == PS_OK) ? "OK" : "FAIL");
         print_tok(ctx->tok);
+        printf(" in ");
+        break;
+    case PS_NODE_MODE:
+        printf("\x1b[36mmode\x1b[m to ");
         break;
     }
 
