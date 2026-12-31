@@ -1047,7 +1047,8 @@ static void parse_trace_cb(ps_node_ctx *ctx, void *user) {
             ctx->node_type == PS_NODE_ANDOR ||
             ctx->node_type == PS_NODE_PLINE ||
             ctx->node_type == PS_NODE_CMD   ||
-            ctx->node_type == PS_NODE_TEXT)
+            ctx->node_type == PS_NODE_TEXT  ||
+            ctx->node_type == PS_NODE_AST)
             return;
 
     if (ctx->action_type == PS_NODE_EXIT)
@@ -1062,12 +1063,13 @@ static void parse_trace_cb(ps_node_ctx *ctx, void *user) {
         print_tok(ctx->tok);
         printf(" in ");
         break;
+    case PS_NODE_RECOVER:
+        printf("\x1b[33mrecover\x1b[m ");
+        print_tok(ctx->tok);
+        printf(" in ");
+        break;
     case PS_NODE_ADVANCE:
-        if (ctx->recovering) {
-            printf("\x1b[33mrecover\x1b[m ");
-        } else {
-            printf("\x1b[34madvance\x1b[m past ");
-        }
+        printf("\x1b[34madvance\x1b[m past ");
         print_tok(ctx->tok);
         printf(" in ");
         break;
@@ -1081,6 +1083,7 @@ static void parse_trace_cb(ps_node_ctx *ctx, void *user) {
         printf("\x1b[37mexit(%s)\x1b[m %s at ",
             ctx->node_str, (ctx->status == PS_OK) ? "OK" : "FAIL");
         print_tok(ctx->tok);
+        printf(" [i=%zu,n=%zu]", ctx->span.i, ctx->span.n);
         printf(" in ");
         break;
     case PS_NODE_MODE:

@@ -5,6 +5,7 @@
 #include <ctype.h>
 
 #include "linc/array.h"
+#include "utils.h"
 
 #define ISSPACE(_c) \
     (isspace((unsigned char)(_c)) && (_c) != '\n')
@@ -12,14 +13,17 @@
 #define TOKLEN(_span) \
     (size_t)((_span).end - (_span).start)
 
+#define T(_name) \
+    LX_TOK_##_name
+#define M(_name) \
+    LX_M_##_name
 #define LXSET(...) \
     (int[]){ __VA_ARGS__, -1 }
 
+#define MODEIN(_kind, ...) \
+    lx_mode_in((_kind), LXSET(__VA_ARGS__))
 #define TOKIN(_kind, ...) \
-    lx_tok_kind_in((_kind), \
-        (lx_kind[]){ __VA_ARGS__ }, \
-        sizeof((lx_kind[]){ __VA_ARGS__ }) / sizeof(lx_kind) \
-    )
+    lx_tok_kind_in((_kind), LXSET(__VA_ARGS__))
 
    /* kind, delim, str, len, default_redir_fd, modes */
 #define TOK_DATA \
@@ -168,7 +172,8 @@ lx_tok lx_peek_tok(const lx_lex *l, size_t n);
 int lx_peek_char(lx_lex *l, size_t n);
 
 uint64_t lx_tok_modes(lx_kind kind);
-bool lx_tok_kind_in(lx_kind kind, lx_kind *vals, size_t n);
+bool lx_mode_in(lx_mode mode, int vals[]);
+bool lx_tok_kind_in(lx_kind kind, int vals[]);
 const char *lx_tok_str(lx_kind kind);
 
 bool lx_is_word(lx_kind kind);

@@ -34,6 +34,7 @@ LINC_ARRAY_TYPE(da_redirp, ps_redir *);
 typedef enum {
     PS_NODE_ERROR,
     PS_NODE_ADVANCE,
+    PS_NODE_RECOVER,
     PS_NODE_ENTER,
     PS_NODE_EXIT,
     PS_NODE_MODE,
@@ -81,6 +82,7 @@ typedef struct {
     const char *node_str;
     ps_result result;
     ps_span *span;
+    int *recover;
 } ps_instr_ctx;
 
 typedef struct {
@@ -89,9 +91,9 @@ typedef struct {
     lx_tok tok;
     lx_tok ntok;
     lx_mode mode;
-    bool recovering;
     const char *node_str;
     int status;
+    ps_span span;
 } ps_node_ctx;
 
 typedef struct {
@@ -122,7 +124,6 @@ typedef struct {
     da_hdocp pend_hdocs;
     da_node_type node_stack;
     ps_source *source;
-    bool recovering;
     bool last_err;
     bool had_err;
     const char *last_end;

@@ -2807,6 +2807,17 @@ TEST(shell, simple_procsub_fd_leak_check) {
     }
 }
 
+TEST(shell, syntax_error_in_quoted_cmdsub) {
+    vt_send_str("echo \"$(|)\"foo\n");
+    assert_term(4, PROMPT_LEN,
+        PROMPT "echo \"$(|)\"foo",
+        "sea: parse error near '|'",
+        "echo \"$(|)\"foo",
+        "        ^",
+        PROMPT
+    );
+}
+
 // NOLINTEND(bugprone-suspicious-missing-comma)
 
 /************ Test runner ************/
@@ -2985,4 +2996,5 @@ TEST_GROUP_RUNNER(shell) {
     RUN_TEST_CASE(shell, hdoc_in_interactive_source_does_not_request_lines);
     RUN_TEST_CASE(shell, function_that_redefines_itself);
     RUN_TEST_CASE(shell, simple_procsub_fd_leak_check);
+    RUN_TEST_CASE(shell, syntax_error_in_quoted_cmdsub);
 }

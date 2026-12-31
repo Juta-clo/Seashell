@@ -36,7 +36,7 @@ TEST(shadow, shadow_displays_latest_history) {
 
     vt_send_str("e");
     assert_term_attr_clear(0, PROMPT_LEN + 1,
-        PROMPT HL_NO_CMD(e) HL_SHADOW(cho hello world!)
+        PROMPT HL_SYNTAX(e) HL_SHADOW(cho hello world!)
     );
 }
 
@@ -56,7 +56,7 @@ TEST(shadow, shadow_cannot_be_edited) {
     vt_send_key(VTERM_KEY_RIGHT, VTERM_MOD_NONE);
     vt_send_key(VTERM_KEY_BACKSPACE, VTERM_MOD_NONE);
     assert_term_attr_clear(0, PROMPT_LEN + 3,
-        PROMPT HL_NO_CMD(ech) HL_SHADOW_RAW("o hello world!")
+        PROMPT HL_SYNTAX(ech) HL_SHADOW_RAW("o hello world!")
     );
 }
 

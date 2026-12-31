@@ -82,9 +82,17 @@ bool lx_is_redir(lx_kind kind) {
     return kind >= LX_TOK_RDR_FIRST && kind <= LX_TOK_RDR_LAST;
 }
 
-bool lx_tok_kind_in(lx_kind kind, lx_kind *vals, size_t n) {
-    for (size_t i = 0; i < n; ++i)
-        if (kind == vals[i])
+bool lx_mode_in(lx_mode mode, int vals[]) {
+    for (size_t i = 0; vals[i] != -1; ++i)
+        if ((int)mode == vals[i])
+            return true;
+
+    return false;
+}
+
+bool lx_tok_kind_in(lx_kind kind, int vals[]) {
+    for (size_t i = 0; vals[i] != -1; ++i)
+        if ((int)kind == vals[i])
             return true;
 
     return false;

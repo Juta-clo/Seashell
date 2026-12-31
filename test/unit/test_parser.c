@@ -181,7 +181,7 @@ ps_source *source;
 
 #define CMD_R(_i, _words, ...) \
     ((ps_cmd){ \
-        .i = _i, \
+        .span.i = _i, \
         .kind = PS_CMD_SIMPLE, \
         .simple.words = _words, \
         .redirs = REDIRS(__VA_ARGS__) \
@@ -198,7 +198,7 @@ ps_source *source;
 
 #define CMD_FUNC(_i, _name, _body, ...) \
     ((ps_cmd){ \
-        .i = _i, \
+        .span.i = _i, \
         .kind = PS_CMD_FUNC, \
         .func = (ps_func){ \
             .name = ATOM_TEXT(_i, strlen(_name), _name), \
@@ -209,7 +209,7 @@ ps_source *source;
 
 #define CMD_FOR(_i, _ind, _vals, _body, ...) \
     ((ps_cmd){ \
-        .i = _i, \
+        .span.i = _i, \
         .kind = PS_CMD_FOR, \
         .for_st = (ps_for){ \
             .ind = _ind, \
@@ -227,7 +227,7 @@ ps_source *source;
 
 #define CMD_SWITCH(_i, _expr, ...) \
     ((ps_cmd) { \
-        .i = _i, \
+        .span.i = _i, \
         .kind = PS_CMD_SWITCH, \
         .switch_st = (ps_switch){ \
             .expr = _expr, \
@@ -250,7 +250,7 @@ ps_source *source;
 
 #define CMD_IF(_i, _parts, ...) \
     ((ps_cmd){ \
-        .i = _i, \
+        .span.i = _i, \
         .kind = PS_CMD_IF, \
         .if_st = (ps_if){ .parts = _parts }, \
         .redirs = (REDIRS(__VA_ARGS__)), \
@@ -258,7 +258,7 @@ ps_source *source;
 
 #define CMD_WHILE(_i, _cond, _body, ...) \
     ((ps_cmd){ \
-        .i = _i, \
+        .span.i = _i, \
         .kind = PS_CMD_WHILE, \
         .while_st = (ps_while){ .cond = _cond, .body = _body }, \
         .redirs = (REDIRS(__VA_ARGS__)), \
@@ -266,7 +266,7 @@ ps_source *source;
 
 #define SUBSH_R(_i, _ast, ...) \
     ((ps_cmd){ \
-        .i = _i, \
+        .span.i = _i, \
         .kind = PS_CMD_SUBSH, \
         .subsh.body = (_ast), \
         .redirs = REDIRS(__VA_ARGS__), \
@@ -277,7 +277,7 @@ ps_source *source;
 
 #define BGROUP(_i, _ast, ...) \
     ((ps_cmd){ \
-        .i = _i, \
+        .span.i = _i, \
         .kind = PS_CMD_BGROUP, \
         .subsh.body = (_ast), \
         .redirs = (REDIRS(__VA_ARGS__)), \
@@ -285,32 +285,32 @@ ps_source *source;
 
 #define PIPELINE(_i, _negated, ...) \
     ((ps_pline){ \
-        .i = _i, .negated = _negated, \
+        .span.i = _i, .negated = _negated, \
         .cmds = CMDS(__VA_ARGS__) \
     })
 
-#define ANDOR_IMP(_i, _op, _negated, ...) \
+#define ANDOR_IMP(_i, _pi, _op, _negated, ...) \
     ((ps_andor){ \
-        .i = _i, \
+        .span.i = _i, \
         .op = _op, \
-        .pline = PIPELINE(_i, _negated, __VA_ARGS__), \
+        .pline = PIPELINE(_pi, _negated, __VA_ARGS__), \
     })
 
-#define NEGATED(_i, ...) \
-    ANDOR_IMP(_i, PS_NO_IF, true, __VA_ARGS__)
+#define NEGATED(_i, _pi, ...) \
+    ANDOR_IMP(_i, _pi, PS_NO_IF, true, __VA_ARGS__)
 
 #define NOIF(_i, ...) \
-    ANDOR_IMP(_i, PS_NO_IF, false, __VA_ARGS__)
+    ANDOR_IMP(_i, _i, PS_NO_IF, false, __VA_ARGS__)
 
-#define ANDIF(_i, ...) \
-    ANDOR_IMP(_i, PS_AND_IF, false, __VA_ARGS__)
+#define ANDIF(_i, _pi, ...) \
+    ANDOR_IMP(_i, _pi, PS_AND_IF, false, __VA_ARGS__)
 
-#define ORIF(_i, ...) \
-    ANDOR_IMP(_i, PS_OR_IF, false, __VA_ARGS__)
+#define ORIF(_i, _pi, ...) \
+    ANDOR_IMP(_i, _pi, PS_OR_IF, false, __VA_ARGS__)
 
 #define CHAIN(_i, _bg, ...) \
     ((ps_chain){ \
-        .i = _i, .bg = _bg, \
+        .span.i = _i, .bg = _bg, \
         .andors = ANDORS(__VA_ARGS__) \
     })
 
@@ -489,7 +489,7 @@ static void validate_subsh(const ps_subsh *exp, const ps_subsh *act) {
 }
 
 static void validate_cmd(const ps_cmd *exp, const ps_cmd *act) {
-    TEST_ASSERT_EQUAL_INT(exp->i, act->i);
+    TEST_ASSERT_EQUAL_INT(exp->span.i, act->span.i);
     validate_redirs(&exp->redirs, &act->redirs);
 
     if (exp->kind == PS_CMD_SIMPLE) {
@@ -537,14 +537,14 @@ static void validate_cmds(const da_cmd *exp, const da_cmd *act) {
 }
 
 static void validate_pipeline(const ps_pline *exp, const ps_pline *act) {
-    TEST_ASSERT_EQUAL_INT(exp->i, act->i);
+    TEST_ASSERT_EQUAL_INT(exp->span.i, act->span.i);
     TEST_ASSERT_EQUAL_INT(exp->negated, act->negated);
 
     validate_cmds(&exp->cmds, &act->cmds);
 }
 
 static void validate_andor(const ps_andor *exp, const ps_andor *act) {
-    TEST_ASSERT_EQUAL_INT(exp->i, act->i);
+    TEST_ASSERT_EQUAL_INT(exp->span.i, act->span.i);
     TEST_ASSERT_EQUAL(exp->op, act->op);
     validate_pipeline(&exp->pline, &act->pline);
 }
@@ -560,7 +560,7 @@ static void validate_andors(const da_andor *exp, const da_andor *act) {
 }
 
 static void validate_chain(const ps_chain *exp, const ps_chain *act) {
-    TEST_ASSERT_EQUAL_INT(exp->i, act->i);
+    TEST_ASSERT_EQUAL_INT(exp->span.i, act->span.i);
     TEST_ASSERT_EQUAL_INT(exp->bg, act->bg);
     validate_andors(&exp->andors, &act->andors);
 }
@@ -770,7 +770,7 @@ void test_two_pipeline_and_if(void) {
         NOIF(I(0),
             CMD_SMPL(I(0), N(1), "a")
         ),
-        ANDIF(I(5),
+        ANDIF(I(2), I(5),
             CMD_SMPL(I(5), N(1), "b")
         )
     ));
@@ -785,7 +785,7 @@ void test_two_pipeline_or_if(void) {
         NOIF(I(0),
             CMD_SMPL(I(0), N(1), "a")
         ),
-        ORIF(I(5),
+        ORIF(I(2), N(5),
             CMD_SMPL(I(5), N(1), "b")
         )
     ));
@@ -809,7 +809,7 @@ void test_container_control_flow(void) {
                 WORD_SMPL(I(22), N(1), "3")
             )
         ),
-        ANDIF(I(27),
+        ANDIF(I(24), N(27),
             CMD(I(27),
                 WORD_SMPL(I(27), N(4), "echo"),
                 WORD(I(32), N(36),
@@ -832,7 +832,7 @@ void test_and_if_with_redirects(void) {
         NOIF(I(0),
             CMD_SMPL(I(0), N(1), "a")
         ),
-        ANDIF(I(5),
+        ANDIF(I(2), I(5),
             CMD_SMPL_R(I(5), N(1), "b",
                 REDIR_SMPL(I(10), N(4), IO(1), APPEND_ON, "file")
             )
@@ -849,10 +849,10 @@ void test_or_if_then_and_if(void) {
         NOIF(I(0),
             CMD_SMPL(I(0), N(1), "a")
         ),
-        ORIF(I(5),
+        ORIF(I(2), I(5),
             CMD_SMPL(I(5), N(1), "b")
         ),
-        ANDIF(I(10),
+        ANDIF(I(7), I(10),
             CMD_SMPL(I(10), N(1), "c")
         )
     ));
@@ -974,7 +974,7 @@ void test_subshell_with_andors(void) {
         NOIF(I(1),
             CMD_SMPL(I(1), N(1), "a")
         ),
-        ANDIF(I(6),
+        ANDIF(I(3), I(6),
             CMD_SMPL(I(6), N(1), "b")
         )
     ));
@@ -1027,7 +1027,7 @@ void test_subshell_in_end_of_andor(void) {
         NOIF(I(0),
             CMD_SMPL(I(0), N(1), "a")
         ),
-        ANDIF(I(5),
+        ANDIF(I(2), I(5),
             SUBSH(I(5), subsh)
         )
     ));
@@ -1046,7 +1046,7 @@ void test_subshell_in_beginning_of_andor(void) {
         NOIF(I(0),
             SUBSH(I(0), subsh)
         ),
-        ANDIF(I(7),
+        ANDIF(I(4), I(7),
             CMD_SMPL(I(7), N(1), "b")
         )
     ));
@@ -1061,11 +1061,11 @@ void test_subshell_with_complex_command(void) {
         NOIF(I(1),
             CMD_SMPL(I(1), N(1), "a")
         ),
-        ANDIF(I(6),
+        ANDIF(I(3), I(6),
             CMD_SMPL(I(6), N(1), "b"),
             CMD_SMPL(I(10), N(1), "c")
         ),
-        ORIF(I(15),
+        ORIF(I(12), I(15),
             CMD_SMPL_R(I(15), N(1), "d",
                 REDIR_SMPL(I(19), N(1), IO(1), APPEND_OFF, "e")
             )
@@ -1311,7 +1311,7 @@ void test_andor_connected_commands_after_io_number_redirect(void) {
                 REDIR_SMPL(I(10), N(3), IO(123), APPEND_ON, "out")
             )
         ),
-        ANDIF(I(17),
+        ANDIF(I(14), I(17),
             CMD_SMPL(I(17), N(4), "next")
         )
     ));
@@ -1436,7 +1436,7 @@ void test_list_with_andor_chains(void) {
         NOIF(I(0),
             CMD_SMPL(I(0), N(1), "a")
         ),
-        ANDIF(I(5),
+        ANDIF(I(2), I(5),
             CMD_SMPL(I(5), N(1), "b")
         )
     ));
@@ -1445,7 +1445,7 @@ void test_list_with_andor_chains(void) {
         NOIF(I(8),
             CMD_SMPL(I(8), N(1), "c")
         ),
-        ORIF(I(13),
+        ORIF(I(10), I(13),
             CMD_SMPL(I(13), N(1), "d")
         )
     ));
@@ -1589,7 +1589,7 @@ void test_negated_pipeline(void) {
     set("! foo | bar");
 
     ps_ast exp = AST(CHAIN(I(0), SYNC,
-        NEGATED(I(0),
+        NEGATED(I(0), I(0),
             CMD_SMPL(I(2), N(3), "foo"),
             CMD_SMPL(I(8), N(3), "bar")
         )
@@ -1598,12 +1598,11 @@ void test_negated_pipeline(void) {
     validate_ok(&exp);
 }
 
-/* UNCHANGED */
 void test_multiple_pipeline_negations(void) {
     set("! ! ! foo");
 
     ps_ast exp = AST(CHAIN(I(0), SYNC,
-        NEGATED(I(0),
+        NEGATED(I(0), I(0),
             CMD_SMPL(I(6), N(3), "foo")
         )
     ));

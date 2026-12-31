@@ -8,12 +8,14 @@ eventaully.
 
 ### Scratch
 
-- ***NEXT*** Generic span tracking, token colleciton, and error recovery. don't
-  advance past the last token of a construct.
+- **NEXT** Error recovery highlighting tests
+- **NEXT** Recovery to nodes (NODE_CASE and NODE_SWITCH, etc)
+- **NEXT** Instrumented token colleciton
 
+- Do we need a null token? using eof for sentinal doesn't seem it
+- change for ind and func name to ps_text
 - Do we need a node stack or can we use the instrumentation call stack?
 
-- change for ind and func name to ps_text
 - add spans in parser unit tests to cmdsub and procsub atoms
 - add run time checking tagged union accessors
 - $args needs to expand expand to multiple args (wait for arrays?)

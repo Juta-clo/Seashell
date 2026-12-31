@@ -115,10 +115,10 @@ typedef enum {
 } ps_atom_type;
 
 struct ps_ast {
+    ps_span span;
     linc_allo allo;
     da_chain chains;
     da_tok_info toks;
-    const char *src;
 
     int refs;
     ps_ast *next;
@@ -258,7 +258,6 @@ struct ps_cmd {
     ps_span span;
     ps_cmd_kind kind;
     da_redir redirs;
-    int i;
 
     union {
         ps_simple simple;
@@ -279,7 +278,6 @@ struct ps_cmd {
 struct ps_pline {
     ps_span span;
     da_cmd cmds;
-    int i;
     bool negated;
 };
 
@@ -287,14 +285,12 @@ struct ps_andor {
     ps_span span;
     ps_pline pline;
     ps_andor_op op;
-    int i;
 };
 
 struct ps_chain {
     ps_span span;
     da_andor andors;
     int bg;
-    int i;
 };
 
 typedef struct {

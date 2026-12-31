@@ -4,7 +4,15 @@
 #include "utils.h"
 #include "ast.h"
 
-#define TOK_ADV_WS   1
+static void read_hdoc(ps_parse *p);
+static void tok_advance(ps_parse *p, uint64_t flags);
+static int tok_expect(lx_kind kind, uint64_t flags, ps_parse *p);
+static ps_result parse_astp(ps_ast *ast, lx_kind a, lx_kind b, ps_parse *p);
+static ps_result parse_chain(ps_chain *chain, ps_parse *p);
+static ps_result parse_ast(ps_ast *ast, int delims[], ps_parse *p);
+
+#define ADV_KEEP_WS   1
+#define ADV_ERROR     2
 
 #define PS_RESULT(_status) \
     ((ps_result){ \
@@ -17,6 +25,8 @@
     (*((_p)->ast->source))
 #define LEX(_p) \
     ((_p)->ast->source->l)
+#define ALLO(_p) \
+    ((_p)->ast->allo)
 
 #define PUSH(_array) \
     linc_array_push((_array))
@@ -32,14 +42,24 @@
 
 #define PEEK(_p, ...) \
     (lx_peek_tok(&LEX(_p), (int){__VA_OPT__(__VA_ARGS__)}))
+#define IN(_p, ...) \
+    MODEIN(LEX(_p).mode, __VA_ARGS__)
 #define AT(_p, ...) \
     (TOKIN(PEEK(_p).kind, __VA_ARGS__))
 #define EAT_ALL(_p, ...) \
     do { while (AT(_p, __VA_ARGS__)) tok_advance(_p, 0); } while (false)
 #define EAT(_p, ...) \
     do { if (AT(_p, __VA_ARGS__)) tok_advance(_p, 0); } while (false)
+#define ADV(_p, ...) \
+    do { assert(AT(_p, __VA_ARGS__)); tok_advance(_p, 0); } while (false)
+#define ADV_SINGLE(_p, ...) \
+    do { \
+        assert(AT(_p, __VA_ARGS__)); \
+        tok_advance(_p, ADV_KEEP_WS); \
+    } while (false)
 
-#define PS_DEF_CTX(_func, _node_type, _type, _arg, _ctx_type, _ctx_arg) \
+#define PS_DEF_CTX(_func, _node_type, _type, _arg, _ctx_type, \
+                   _ctx_arg, _recover, ...) \
     static ps_result _func##_impl( \
         _type *_arg, \
         _ctx_type _ctx_arg, \
@@ -54,7 +74,10 @@
             .node_str = #_node_type, \
             .node_type = PS_NODE_##_node_type, \
             .span = &(_arg)->span, \
+            .recover = _recover, \
         }; \
+        \
+        *(_arg) = __VA_OPT__(*(_arg);) (_type){0}; \
         \
         parse_enter(&ctx, p); \
         ctx.result = _func##_impl(_arg, _ctx_arg, p); \
@@ -68,7 +91,7 @@
         ps_parse *p \
     ) \
 
-#define PS_DEF(_func, _node_type, _type, _arg) \
+#define PS_DEF(_func, _node_type, _type, _arg, _recover, ...) \
     static ps_result _func##_impl(_type *_arg, ps_parse *p); \
     \
     [[nodiscard]] \
@@ -79,7 +102,10 @@
             .node_str = #_node_type, \
             .node_type = PS_NODE_##_node_type, \
             .span = &(_arg)->span, \
+            .recover = _recover, \
         }; \
+        \
+        *(_arg) = (_type){0}; \
         \
         parse_enter(&ctx, p); \
         ctx.result = _func##_impl(_arg, p); \
@@ -87,116 +113,7 @@
         return ctx.result; \
     } \
     \
-    static ps_result _func##_impl(_type *_arg, ps_parse *p) \
-
-static void read_hdoc(ps_parse *p);
-static void err_tok(ps_parse *p);
-static bool recover_to_delim(int delims[], ps_parse *p);
-static void tok_advance(ps_parse *p, uint64_t flags);
-static int tok_expect(lx_kind kind, uint64_t flags, ps_parse *p);
-
-static ps_result parse_chain(ps_chain *chain, ps_parse *p);
-
-static ps_result parse_ast(
-    ps_ast *ast,
-    int delims[],
-    ps_parse *p
-);
-
-static ps_result parse_ast_delim(
-    ps_ast *ast,
-    int delims[],
-    bool skip_ws,
-    ps_parse *p
-);
-
-static ps_result parse_ast_pair(
-    ps_ast *ast,
-    lx_kind a,
-    lx_kind b,
-    bool skip_ws,
-    ps_parse *p
-);
-
-static void start_span(ps_span *span, ps_parse *p) {
-    span->start = PEEK(p).start;
-    span->i = PEEK(p).i;
-}
-
-static void end_span(ps_span *span, ps_parse *p) {
-    span->end = PEEK(p).end;
-    span->n = span->end - span->start;
-}
-
-static ps_span make_tok_span(ps_parse *p) {
-    lx_tok tok = PEEK(p);
-
-    ps_span span = {
-        .start = tok.start,
-        .end = tok.end,
-        .i = lx_get_i(&LEX(p)),
-        .n = TOKLEN(tok),
-    };
-
-    return span;
-}
-
-static void parse_exit(ps_instr_ctx *ctx, ps_parse *p) {
-    assert(p);
-
-    linc_array_delete(&p->node_stack, p->node_stack.size - 1, 1);
-
-    if (ctx->result.status == PS_STATUS_ERROR && !p->last_err)
-        err_tok(p);
-
-    if (p->opts.node_cb) {
-        p->opts.node_cb(&(ps_node_ctx){
-            .action_type = PS_NODE_EXIT,
-            .node_type = ctx->node_type,
-            .node_str = ctx->node_str,
-            .status = ctx->result.status,
-            .tok = PEEK(p),
-            .mode = LEX(p).mode,
-        }, p->opts.node_user);
-    }
-}
-
-static void parse_enter(ps_instr_ctx *ctx, ps_parse *p) {
-    assert(p);
-
-    *PUSH(&p->node_stack) = ctx->node_type;
-
-    if (p->opts.node_cb) {
-        p->opts.node_cb(&(ps_node_ctx){
-            .action_type = PS_NODE_ENTER,
-            .node_type = ctx->node_type,
-            .node_str = ctx->node_str,
-            .tok = PEEK(p),
-            .mode = LEX(p).mode,
-        }, p->opts.node_user);
-    }
-}
-
-static void try_trace_tok(ps_node_action type, ps_parse *p) {
-    assert(type == PS_NODE_ERROR || type == PS_NODE_ADVANCE ||
-           type == PS_NODE_MODE);
-
-    if (p->opts.node_cb) {
-        p->opts.node_cb(&(ps_node_ctx){
-            .action_type = type,
-            .node_type = *ARRLAST(&p->node_stack),
-            .tok = PEEK(p),
-            .ntok = PEEK(p, 1),
-            .mode = LEX(p).mode,
-            .recovering = p->recovering,
-        }, p->opts.node_user);
-    }
-}
-
-static void change_lex(lx_mode m, ps_parse *p) {
-    lx_set_mode(&LEX(p), m);
-    try_trace_tok(PS_NODE_MODE, p);
-}
+    static ps_result _func##_impl(_type *_arg, ps_parse *p)
 
 static void err_ctx(ps_err_ctx *ctx, ps_parse *p) {
     assert(p && ctx);
@@ -206,7 +123,7 @@ static void err_ctx(ps_err_ctx *ctx, ps_parse *p) {
     lx_lex l = lx_create(LEX(p).src, LEX(p).src_n);
     lx_tok tp = {0};
 
-    lx_set_mode(&l, LX_M_LINES);
+    lx_set_mode(&l, M(LINES));
     *ctx = (ps_err_ctx){
         .err_tok = err_tok,
         .line_n = 1,
@@ -217,16 +134,16 @@ static void err_ctx(ps_err_ctx *ctx, ps_parse *p) {
     for (int line_n = 1; line_n <= lines;) {
         lx_tok t = lx_next(&l);
 
-        if (t.kind == LX_TOK_EOF)
+        if (t.kind == T(EOF))
             break;
 
-        if (t.kind == LX_TOK_NL)
+        if (t.kind == T(NL))
             ++line_n;
 
         if (t.start <= err_tok.start && t.end >= err_tok.end) {
-            bool eof_nl = err_tok.kind == LX_TOK_EOF && t.kind == LX_TOK_NL;
+            bool eof_nl = err_tok.kind == T(EOF) && t.kind == T(NL);
 
-            if (t.kind == LX_TOK_NL && tp.kind == LX_TOK_TEXT)
+            if (t.kind == T(NL )&& tp.kind == T(TEXT))
                 t = tp;
 
             ctx->line_tok = t;
@@ -246,58 +163,191 @@ static void err_ctx(ps_err_ctx *ctx, ps_parse *p) {
     }
 }
 
-static void err_tok(ps_parse *p) {
-    if (!p->recovering)
-        try_trace_tok(PS_NODE_ERROR, p);
+static void span_start(ps_span *span, ps_parse *p) {
+    span->start = PEEK(p).start;
+    span->i = PEEK(p).i;
+}
 
-    p->had_err = true;
-    p->last_err = true;
+static void span_end(ps_span *span, ps_parse *p) {
+    span->end = p->last_end;
+    span->n = span->end - span->start;
+}
 
-    ps_err_ctx ctx = {0};
-    err_ctx(&ctx, p);
+static ps_span make_tok_span(ps_parse *p) {
+    lx_tok tok = PEEK(p);
 
-    if (p->opts.err_cb)
+    ps_span span = {
+        .start = tok.start,
+        .end = tok.end,
+        .i = lx_get_i(&LEX(p)),
+        .n = TOKLEN(tok),
+    };
+
+    return span;
+}
+
+static void report_err(ps_parse *p) {
+    if (p->last_err)
+        return;
+
+    if (p->opts.err_cb) {
+        ps_err_ctx ctx = {0};
+        err_ctx(&ctx, p);
         p->opts.err_cb(&ctx, p->opts.err_user);
+    }
+}
+
+static void try_trace_tok(ps_node_action type, ps_parse *p) {
+    assert(type == PS_NODE_ERROR || type == PS_NODE_ADVANCE ||
+           type == PS_NODE_MODE || type == PS_NODE_RECOVER);
+
+    if (p->opts.node_cb) {
+        p->opts.node_cb(&(ps_node_ctx){
+            .action_type = type,
+            .node_type = *ARRLAST(&p->node_stack),
+            .tok = PEEK(p),
+            .ntok = PEEK(p, 1),
+            .mode = LEX(p).mode,
+        }, p->opts.node_user);
+    }
+}
+
+static void change_lex(lx_mode m, ps_parse *p) {
+    lx_set_mode(&LEX(p), m);
+    try_trace_tok(PS_NODE_MODE, p);
+}
+
+[[nodiscard]]
+static lx_special get_special(ps_parse *p) {
+    if (!AT(p, T(TEXT)))
+        return LX_SP_NONE;
+
+    return lx_get_spec(PEEK(p).start, TOKLEN(PEEK(p)));
+}
+
+[[nodiscard]]
+static bool in_set(int in, int *set) {
+    for (size_t i = 0; set[i] != -1; ++i)
+        if (in == set[i])
+            return true;
+
+    return false;
+}
+
+[[nodiscard]]
+static bool check_delims(int delims[], ps_parse *p) {
+    for (int *delim = delims; *delim != -1; ++delim) {
+        if (*delim >= LX_SP_FIRST && *delim <= LX_SP_LAST) {
+            if (*delim == (int)get_special(p))
+                return true;
+        } else {
+            if (*delim == (int)PEEK(p).kind)
+                return true;
+        }
+    }
+
+    return false;
+}
+
+static void parse_exit(ps_instr_ctx *ctx, ps_parse *p) {
+    assert(p);
+
+    linc_array_delete(&p->node_stack, p->node_stack.size - 1, 1);
+
+    span_end(ctx->span, p);
+
+    if (ERR(ctx->result) && !p->last_err) {
+        p->had_err = true;
+
+        report_err(p);
+        try_trace_tok(PS_NODE_ERROR, p);
+        tok_advance(p, ADV_ERROR);
+
+        if (p->opts.cont_on_err) {
+            ctx->result.status = PS_STATUS_OK;
+
+            if (!in_set(T(EOF), ctx->recover))
+                while (!check_delims(ctx->recover, p) && !AT(p, T(EOF)))
+                    tok_advance(p, 0);
+
+            span_end(ctx->span, p);
+        }
+
+        change_lex(M(NOQ), p);
+        p->last_err = ERR(ctx->result);
+    }
+
+    if (p->opts.node_cb) {
+        p->opts.node_cb(&(ps_node_ctx){
+            .action_type = PS_NODE_EXIT,
+            .node_type = ctx->node_type,
+            .node_str = ctx->node_str,
+            .status = ctx->result.status,
+            .tok = PEEK(p),
+            .mode = LEX(p).mode,
+            .span = *ctx->span,
+        }, p->opts.node_user);
+    }
+}
+
+static void parse_enter(ps_instr_ctx *ctx, ps_parse *p) {
+    assert(p);
+
+    *PUSH(&p->node_stack) = ctx->node_type;
+
+    span_start(ctx->span, p);
+
+    if (p->opts.node_cb) {
+        p->opts.node_cb(&(ps_node_ctx){
+            .action_type = PS_NODE_ENTER,
+            .node_type = ctx->node_type,
+            .node_str = ctx->node_str,
+            .tok = PEEK(p),
+            .mode = LEX(p).mode,
+        }, p->opts.node_user);
+    }
 }
 
 [[nodiscard]]
 static bool is_func(ps_parse *p) {
-    if (!AT(p, LX_TOK_TEXT))
+    if (!AT(p, T(TEXT)))
         return false;
-    if (lx_peek_tok(&LEX(p), 1).kind != LX_TOK_LPAREN)
+    if (lx_peek_tok(&LEX(p), 1).kind != T(LPAREN))
         return false;
-    if (lx_peek_tok(&LEX(p), 2).kind != LX_TOK_RPAREN)
+    if (lx_peek_tok(&LEX(p), 2).kind != T(RPAREN))
         return false;
 
     return true;
 }
 
 static void tok_advance(ps_parse *p, uint64_t flags) {
-    if (AT(p, LX_TOK_NL) && LEX(p).mode != LX_M_HDOC) {
+    if (AT(p, T(NL)) && LEX(p).mode != M(HDOC)) {
         while (p->pend_hdocs.size > 0) {
             read_hdoc(p);
             linc_array_delete(&p->pend_hdocs, 0, 1);
         }
     }
 
-    p->last_end = PEEK(p).end;
-    try_trace_tok(PS_NODE_ADVANCE, p);
+    if (!AT(p, T(SPACE)))
+        p->last_end = PEEK(p).end;
 
-    if (!AT(p, LX_TOK_SPACE)) {
+    try_trace_tok((flags & ADV_ERROR)
+        ? PS_NODE_RECOVER
+        : PS_NODE_ADVANCE, p);
+
+    if (!AT(p, T(SPACE))) {
         ps_tok_info *tinfo = PUSH(&p->ast->toks);
 
         *tinfo = (ps_tok_info){
             .tok = PEEK(p),
             .mode = LEX(p).mode,
-            .err_tok = p->last_err,
+            .err_tok = (flags & ADV_ERROR),
         };
-
-        p->last_err = false;
     }
 
     lx_next(&LEX(p));
 
-    if (AT(p, LX_TOK_SPACE) && !(flags & TOK_ADV_WS))
+    if (AT(p, T(SPACE)) && !(flags & ADV_KEEP_WS))
         tok_advance(p, flags);
 }
 
@@ -311,200 +361,144 @@ static int tok_expect(lx_kind kind, uint64_t flags, ps_parse *p) {
     return 0;
 }
 
-[[nodiscard]]
-static lx_special get_special(ps_parse *p) {
-    if (!AT(p, LX_TOK_TEXT))
-        return LX_SP_NONE;
+PS_DEF(parse_text, TEXT, ps_text, text, LXSET(T(EOF))) {
+    assert(AT(p, T(TEXT), T(TILDE)));
 
-    return lx_get_spec(PEEK(p).start, TOKLEN(PEEK(p)));
-}
+    text->span = make_tok_span(p);
 
-PS_DEF(parse_text, TEXT, ps_text, text) {
-    assert(AT(p, LX_TOK_TEXT, LX_TOK_TILDE));
-
-    *text = (ps_text){
-        .span = make_tok_span(p),
-    };
-
-    tok_advance(p, TOK_ADV_WS);
+    ADV_SINGLE(p, T(TEXT), T(TILDE));
     return PS_RESULT(OK);
 }
 
-PS_DEF(parse_escape, ESCAPE, ps_esc, esc) {
-    assert(AT(p, LX_TOK_BACKSL));
+PS_DEF(parse_escape, ESCAPE, ps_esc, esc, LXSET(T(EOF))) {
+    assert(AT(p, T(BACKSL)));
 
-    *esc = (ps_esc){
-        .span = make_tok_span(p),
-    };
+    esc->span = make_tok_span(p);
 
-    tok_advance(p, TOK_ADV_WS);
+    ADV_SINGLE(p, T(BACKSL));
     return PS_RESULT(OK);
 }
 
-PS_DEF(parse_var, VAR, ps_var, var) {
-    assert(AT(p, LX_TOK_VAR));
+PS_DEF(parse_var, VAR, ps_var, var, LXSET(T(EOF))) {
+    assert(AT(p, T(VAR)));
 
-    *var = (ps_var){
-        .span =  make_tok_span(p),
-    };
+    var->span = make_tok_span(p);
 
-    tok_advance(p, TOK_ADV_WS);
+    ADV_SINGLE(p, T(VAR));
     return PS_RESULT(OK);
 }
 
-PS_DEF(parse_tilde, TILDE, ps_home, home) {
-    assert(AT(p, LX_TOK_TILDE));
+PS_DEF(parse_tilde, TILDE, ps_home, home, LXSET(T(EOF))) {
+    assert(AT(p, T(TILDE)));
 
-    *home = (ps_home){
-        .span = make_tok_span(p),
-    };
+    home->span = make_tok_span(p);
 
-    tok_advance(p, TOK_ADV_WS);
+    ADV_SINGLE(p, T(TILDE));
     return PS_RESULT(OK);
 }
 
-PS_DEF(parse_cmdsub, CMDSUB, ps_cmdsub, cmdsub) {
-    assert(AT(p, LX_TOK_CMDSUB));
+PS_DEF(parse_cmdsub, CMDSUB, ps_cmdsub, cmdsub, LXSET(T(RPAREN))) {
+    assert(AT(p, T(CMDSUB)));
 
-    *cmdsub = (ps_cmdsub){0};
+    lx_mode m = LEX(p).mode;
 
-    return (parse_ast_pair(
-        &cmdsub->body,
-        LX_TOK_CMDSUB,
-        LX_TOK_RPAREN,
-        false, p
-    ));
+    EAT(p, T(CMDSUB));
+    change_lex(M(NOQ), p);
+
+    if (ERR(parse_ast(&cmdsub->body, LXSET(T(RPAREN)), p)))
+        return PS_RESULT(ERROR);
+
+    if (tok_expect(T(RPAREN), ADV_KEEP_WS, p) == -1)
+        return PS_RESULT(ERROR);
+
+    change_lex(m, p);
+
+    return PS_RESULT(OK);
 }
 
-PS_DEF(parse_procsub, PROCSUB, ps_procsub, procsub) {
-    assert(AT(p, LX_TOK_PROCSUB));
+PS_DEF(parse_procsub, PROCSUB, ps_procsub, procsub, LXSET(T(RPAREN))) {
+    assert(AT(p, T(PROCSUB)));
 
-    *procsub = (ps_procsub){0};
+    lx_mode m = LEX(p).mode;
 
-    return (parse_ast_pair(
-        &procsub->body,
-        LX_TOK_PROCSUB,
-        LX_TOK_RPAREN,
-        false, p
-    ));
+    EAT(p, T(PROCSUB));
+    change_lex(M(NOQ), p);
+
+    if (ERR(parse_ast(&procsub->body, LXSET(T(RPAREN)), p)))
+        return PS_RESULT(ERROR);
+
+    if (tok_expect(T(RPAREN), ADV_KEEP_WS, p) == -1)
+        return PS_RESULT(ERROR);
+
+    change_lex(m, p);
+
+    return PS_RESULT(OK);
 }
 
-PS_DEF(parse_dblq, DBLQ, ps_part, part) {
-    assert(AT(p, LX_TOK_DBLQ));
+PS_DEF(parse_dblq, DBLQ, ps_part, part, LXSET(T(DBLQ))) {
+    assert(AT(p, T(DBLQ)));
 
-    *part = (ps_part){
-        .atoms.allo = p->ast->allo,
-        .quote = PS_Q_DOUBLE,
-    };
+    part->atoms.allo = ALLO(p);
+    part->quote = PS_Q_DOUBLE;
 
-    start_span(&part->span, p);
-    change_lex(LX_M_DBLQ, p);
-    tok_advance(p, TOK_ADV_WS);
+    change_lex(M(DBLQ), p);
+    ADV_SINGLE(p, T(DBLQ));
 
-    bool done = false;
-
-    while (!done && lx_is_word(PEEK(p).kind)) {
+    while (lx_is_word(PEEK(p).kind)) {
         switch (PEEK(p).kind) {
-        case LX_TOK_CMDSUB:
+        case T(CMDSUB):
             if (ERR(parse_cmdsub(&ATOM(CMDSUB, part)->cmdsub, p)))
-                goto fail;
+                return PS_RESULT(ERROR);
             break;
-        case LX_TOK_PROCSUB:
+        case T(PROCSUB):
             if (ERR(parse_procsub(&ATOM(PROCSUB, part)->procsub, p)))
-                goto fail;
+                return PS_RESULT(ERROR);
             break;
-        case LX_TOK_TEXT:
+        case T(TEXT):
             if (ERR(parse_text(&ATOM(TEXT, part)->text, p)))
-                goto fail;
+                return PS_RESULT(ERROR);
             break;
-        case LX_TOK_BACKSL:
+        case T(BACKSL):
             if (ERR(parse_escape(&ATOM(ESCAPE, part)->esc, p)))
-                goto fail;
+                return PS_RESULT(ERROR);
             break;
-        case LX_TOK_VAR:
+        case T(VAR):
             if (ERR(parse_var(&ATOM(VAR, part)->var, p)))
-                goto fail;
+                return PS_RESULT(ERROR);
             break;
         default:
-            done = true;
-            break;
+            goto done;
         }
     }
 
-    if (!AT(p, LX_TOK_DBLQ))
-        goto fail;
-
-    end_span(&part->span, p);
-    change_lex(LX_M_NOQ, p);
-    tok_advance(p, TOK_ADV_WS);
-
-    return PS_RESULT(OK);
-
-fail:
-    if (!p->opts.cont_on_err) {
-        end_span(&part->span, p);
-        change_lex(LX_M_NOQ, p);
+done:
+    if (!AT(p, T(DBLQ)))
         return PS_RESULT(ERROR);
-    }
 
-    bool found_delim = recover_to_delim(LXSET(LX_TOK_DBLQ), p);
-
-    if (found_delim) {
-        end_span(&part->span, p);
-        change_lex(LX_M_NOQ, p);
-        tok_advance(p, TOK_ADV_WS);
-    } else {
-        err_tok(p);
-        end_span(&part->span, p);
-        change_lex(LX_M_NOQ, p);
-    }
+    change_lex(M(NOQ), p);
+    ADV_SINGLE(p, T(DBLQ));
 
     return PS_RESULT(OK);
 }
 
-PS_DEF(parse_sglq, SGLQ, ps_part, part) {
-    assert(AT(p, LX_TOK_SGLQ));
+PS_DEF(parse_sglq, SGLQ, ps_part, part, LXSET(T(SGLQ))) {
+    assert(AT(p, T(SGLQ)));
 
-    *part = (ps_part){
-        .atoms.allo = p->ast->allo,
-        .quote = PS_Q_SINGLE,
-    };
+    part->atoms.allo = ALLO(p);
+    part->quote = PS_Q_SINGLE;
 
-    start_span(&part->span, p);
-    change_lex(LX_M_SGLQ, p);
-    tok_advance(p, 0);
+    change_lex(M(SGLQ), p);
+    ADV(p, T(SGLQ));
 
-    if (AT(p, LX_TOK_TEXT))
+    if (AT(p, T(TEXT)))
         if (ERR(parse_text(&ATOM(TEXT, part)->text, p)))
-            goto fail;
+            return PS_RESULT(ERROR);
 
-    if (!AT(p, LX_TOK_SGLQ))
-        goto fail;
-
-    end_span(&part->span, p);
-    change_lex(LX_M_NOQ, p);
-    tok_advance(p, TOK_ADV_WS);
-
-    return PS_RESULT(OK);
-
-fail:
-    if (!p->opts.cont_on_err) {
-        end_span(&part->span, p);
-        change_lex(LX_M_NOQ, p);
+    if (!AT(p, T(SGLQ)))
         return PS_RESULT(ERROR);
-    }
 
-    bool found_delim = recover_to_delim(LXSET(LX_TOK_SGLQ), p);
-
-    if (found_delim) {
-        end_span(&part->span, p);
-        change_lex(LX_M_NOQ, p);
-        tok_advance(p, TOK_ADV_WS);
-    } else {
-        err_tok(p);
-        end_span(&part->span, p);
-        change_lex(LX_M_NOQ, p);
-    }
+    change_lex(M(NOQ), p);
+    ADV_SINGLE(p, T(SGLQ));
 
     return PS_RESULT(OK);
 }
@@ -516,122 +510,91 @@ static bool can_expand_tilde(ps_part *part, bool has_parts, ps_parse *p) {
 
     lx_tok t = lx_peek_tok(&LEX(p), 1);
 
-    if (t.kind == LX_TOK_TEXT)
+    if (t.kind == T(TEXT))
         return *t.start == '/';
 
     return (!lx_is_word(t.kind));
 }
 
-PS_DEF_CTX(parse_noq, NOQ, ps_part, part, bool, has_parts) {
+PS_DEF_CTX(parse_noq, NOQ, ps_part, part, bool, has_parts, LXSET(T(EOF))) {
     assert(lx_is_word(PEEK(p).kind));
 
-    *part = (ps_part){
-        .atoms.allo = p->ast->allo,
-        .quote = PS_Q_NONE,
-    };
-
-    start_span(&part->span, p);
-
-    ps_result result = PS_RESULT(ERROR);
-    bool done = false;
-
-    while (!done && lx_is_word(PEEK(p).kind)) {
-        switch (PEEK(p).kind) {
-        case LX_TOK_CMDSUB:
-            if (ERR(parse_cmdsub(&ATOM(CMDSUB, part)->cmdsub, p)))
-                goto done;
-            break;
-        case LX_TOK_PROCSUB:
-            if (ERR(parse_procsub(&ATOM(PROCSUB, part)->procsub, p)))
-                goto done;
-            break;
-        case LX_TOK_TEXT:
-            if (ERR(parse_text(&ATOM(TEXT, part)->text, p)))
-                goto done;
-            break;
-        case LX_TOK_BACKSL:
-            if (ERR(parse_escape(&ATOM(ESCAPE, part)->esc, p)))
-                goto done;
-            break;
-        case LX_TOK_VAR:
-            if (ERR(parse_var(&ATOM(VAR, part)->var, p)))
-                goto done;
-            break;
-        case LX_TOK_TILDE:
-            if (can_expand_tilde(part, has_parts, p)) {
-                if (ERR(parse_tilde(&ATOM(HOME, part)->home, p)))
-                    goto done;
-            } else {
-                if (ERR(parse_text(&ATOM(TEXT, part)->text, p)))
-                    goto done;
-            }
-            break;
-        default:
-            done = true;
-            break;
-        }
-    }
-
-    result.status = PS_STATUS_OK;
-
-done:
-    part->span.end = p->last_end;
-    part->span.n = part->span.end - part->span.start;
-    return result;
-}
-
-PS_DEF(parse_word, WORD, ps_word, word) {
-    assert(lx_is_word(PEEK(p).kind));
-
-    *word = (ps_word){
-        .parts.allo = p->ast->allo,
-    };
-
-    start_span(&word->span, p);
+    part->atoms.allo = ALLO(p);
+    part->quote = PS_Q_NONE;
 
     while (lx_is_word(PEEK(p).kind)) {
         switch (PEEK(p).kind) {
-        case LX_TOK_DBLQ:
-            if (ERR(parse_dblq(PUSH(&word->parts), p)))
-                goto fail;
+        case T(CMDSUB):
+            if (ERR(parse_cmdsub(&ATOM(CMDSUB, part)->cmdsub, p)))
+                return PS_RESULT(ERROR);
             break;
-        case LX_TOK_SGLQ:
+        case T(PROCSUB):
+            if (ERR(parse_procsub(&ATOM(PROCSUB, part)->procsub, p)))
+                return PS_RESULT(ERROR);
+            break;
+        case T(TEXT):
+            if (ERR(parse_text(&ATOM(TEXT, part)->text, p)))
+                return PS_RESULT(ERROR);
+            break;
+        case T(BACKSL):
+            if (ERR(parse_escape(&ATOM(ESCAPE, part)->esc, p)))
+                return PS_RESULT(ERROR);
+            break;
+        case T(VAR):
+            if (ERR(parse_var(&ATOM(VAR, part)->var, p)))
+                return PS_RESULT(ERROR);
+            break;
+        case T(TILDE):
+            if (can_expand_tilde(part, has_parts, p)) {
+                if (ERR(parse_tilde(&ATOM(HOME, part)->home, p)))
+                    return PS_RESULT(ERROR);
+            } else {
+                if (ERR(parse_text(&ATOM(TEXT, part)->text, p)))
+                    return PS_RESULT(ERROR);
+            }
+            break;
+        default:
+            goto done;
+        }
+    }
+
+done:
+    return PS_RESULT(OK);
+}
+
+PS_DEF(parse_word, WORD, ps_word, word, LXSET(T(EOF))) {
+    assert(lx_is_word(PEEK(p).kind));
+
+    word->parts.allo = ALLO(p);
+
+    while (lx_is_word(PEEK(p).kind)) {
+        switch (PEEK(p).kind) {
+        case T(DBLQ):
+            if (ERR(parse_dblq(PUSH(&word->parts), p)))
+                return PS_RESULT(ERROR);
+            break;
+        case T(SGLQ):
             if (ERR(parse_sglq(PUSH(&word->parts), p)))
-                goto fail;
+                return PS_RESULT(ERROR);
             break;
         default:
             bool has_parts = (word->parts.size != 0);
             if (ERR(parse_noq(PUSH(&word->parts), has_parts, p)))
-                goto fail;
+                return PS_RESULT(ERROR);
             break;
         }
     }
 
     assert(!lx_is_word(PEEK(p).kind));
 
-    word->span.end = p->last_end;
-    word->span.n = word->span.end - word->span.start;
-
-    /* If it was a space, skip it */
-    if (PEEK(p).kind == LX_TOK_SPACE)
-        tok_advance(p, 0);
+    EAT(p, T(SPACE));
 
     return PS_RESULT(OK);
-
-fail:
-    if (!p->opts.cont_on_err)
-        return PS_RESULT(ERROR);
-
-    while (lx_is_word(PEEK(p).kind))
-        tok_advance(p, TOK_ADV_WS);
-
-    end_span(&word->span, p);
-    return PS_RESULT(ERROR);
 }
 
 [[nodiscard]]
 static bool is_io_num(ps_parse *p) {
-    if (!AT(p, LX_TOK_TEXT))
+    if (!AT(p, T(TEXT)))
         return false;
 
     if (!lx_is_redir(lx_peek_tok(&LEX(p), 1).kind))
@@ -655,11 +618,11 @@ static void read_hdoc(ps_parse *p) {
     ps_hdoc *hdoc = p->pend_hdocs.data[0];
     ps_word *delim = &hdoc->delim;
 
-    change_lex(LX_M_HDOC, p);
+    change_lex(M(HDOC), p);
     tok_advance(p, 0);
 
-    while (!AT(p, LX_TOK_EOF)) {
-        if (AT(p, LX_TOK_TEXT)) {
+    while (!AT(p, T(EOF))) {
+        if (AT(p, T(TEXT))) {
             *PUSH(&hdoc->lines) = (ps_atom){
                 .type = PS_ATOM_TEXT,
                 .text.span = make_tok_span(p),
@@ -669,7 +632,7 @@ static void read_hdoc(ps_parse *p) {
                 hdoc->delim_found = true;
                 break;
             }
-        } else if (AT(p, LX_TOK_NL)) {
+        } else if (AT(p, T(NL))) {
             *PUSH(&hdoc->lines) = (ps_atom){
                 .type = PS_ATOM_TEXT,
                 .text.span = make_tok_span(p),
@@ -679,16 +642,13 @@ static void read_hdoc(ps_parse *p) {
         tok_advance(p, 0);
     }
 
-    if (AT(p, LX_TOK_TEXT))
-        tok_advance(p, 0);
+    EAT(p, T(TEXT));
 
-    change_lex(LX_M_NOQ, p);
+    change_lex(M(NOQ), p);
 }
 
-PS_DEF(parse_hdoc, HDOC, ps_hdoc, hdoc) {
-    *hdoc = (ps_hdoc){
-        .lines.allo = p->ast->allo,
-    };
+PS_DEF(parse_hdoc, HDOC, ps_hdoc, hdoc, LXSET(T(EOF))) {
+    hdoc->lines.allo = ALLO(p);
 
     if (ERR(parse_word(&hdoc->delim, p)))
         return PS_RESULT(ERROR);
@@ -699,7 +659,7 @@ PS_DEF(parse_hdoc, HDOC, ps_hdoc, hdoc) {
 }
 
 static int read_io_num(ps_parse *p) {
-    assert(AT(p, LX_TOK_TEXT));
+    assert(AT(p, T(TEXT)));
 
     int out = 0;
 
@@ -712,10 +672,8 @@ static int read_io_num(ps_parse *p) {
     return out;
 }
 
-PS_DEF(parse_redir, REDIR, ps_redir, redir) {
+PS_DEF(parse_redir, REDIR, ps_redir, redir, LXSET(T(EOF))) {
     assert(is_io_num(p) || lx_is_redir(PEEK(p).kind));
-
-    *redir = (ps_redir){0};
 
     if (is_io_num(p)) {
         redir->io_num = read_io_num(p);
@@ -726,22 +684,22 @@ PS_DEF(parse_redir, REDIR, ps_redir, redir) {
         redir->io_num = lx_get_default_redir_fd(PEEK(p).kind);
     }
 
-    if (PEEK(p).kind == LX_TOK_HDOC)
+    if (PEEK(p).kind == T(HDOC))
         redir->is_hdoc = true;
 
-    if (PEEK(p).kind == LX_TOK_APPEND)
+    if (PEEK(p).kind == T(APPEND))
         redir->append = true;
 
-    if (AT(p, LX_TOK_FD_IN, LX_TOK_RDR_IN, LX_TOK_HDOC))
+    if (AT(p, T(FD_IN), T(RDR_IN), T(HDOC)))
         redir->rdr_in = true;
 
-    if (AT(p, LX_TOK_FD_IN, LX_TOK_FD_OUT))
+    if (AT(p, T(FD_IN), T(FD_OUT)))
         redir->fd_dup = true;
 
-    if (AT(p, LX_TOK_RDR_EXCL))
+    if (AT(p, T(RDR_EXCL)))
         redir->no_clob = true;
 
-    if (AT(p, LX_TOK_RDR_IO))
+    if (AT(p, T(RDR_IO)))
         redir->in_out = true;
 
     tok_advance(p, 0);
@@ -749,7 +707,7 @@ PS_DEF(parse_redir, REDIR, ps_redir, redir) {
     if (redir->is_hdoc) {
         if (!lx_is_word(PEEK(p).kind))
             return PS_RESULT(ERROR);
-        redir->hdoc = arena_alloc(sizeof(ps_hdoc), p->ast->allo.ctx);
+        redir->hdoc = arena_alloc(sizeof(ps_hdoc), ALLO(p).ctx);
         if (ERR(parse_hdoc(redir->hdoc, p)))
             return PS_RESULT(ERROR);
     } else {
@@ -762,65 +720,60 @@ PS_DEF(parse_redir, REDIR, ps_redir, redir) {
     return PS_RESULT(OK);
 }
 
-PS_DEF(parse_bgroup, BGROUP, ps_bgroup, bgroup) {
-    assert(AT(p, LX_TOK_LBRACE));
+PS_DEF(parse_bgroup, BGROUP, ps_bgroup, bgroup, LXSET(T(RBRACE))) {
+    assert(AT(p, T(LBRACE)));
+    assert(IN(p, M(NOQ)));
 
-    *bgroup = (ps_bgroup){0};
+    EAT(p, T(LBRACE));
 
-    return (parse_ast_pair(
-        &bgroup->body,
-        LX_TOK_LBRACE,
-        LX_TOK_RBRACE,
-        true, p
-    ));
+    if (ERR(parse_ast(&bgroup->body, LXSET(T(RBRACE)), p)))
+        return PS_RESULT(ERROR);
+
+    if (tok_expect(T(RBRACE), 0, p) == -1)
+        return PS_RESULT(ERROR);
+
+    return PS_RESULT(OK);
 }
 
-PS_DEF(parse_subsh, SUBSH, ps_subsh, subsh) {
-    assert(AT(p, LX_TOK_LPAREN));
+PS_DEF(parse_subsh, SUBSH, ps_subsh, subsh, LXSET(T(RPAREN))) {
+    assert(AT(p, T(LPAREN)));
+    assert(IN(p, M(NOQ)));
 
-    *subsh = (ps_subsh){0};
+    EAT(p, T(LPAREN));
 
-    return (parse_ast_pair(
-        &subsh->body,
-        LX_TOK_LPAREN,
-        LX_TOK_RPAREN,
-        true, p
-    ));
+    if (ERR(parse_ast(&subsh->body, LXSET(T(RPAREN)), p)))
+        return PS_RESULT(ERROR);
+
+    if (tok_expect(T(RPAREN), 0, p) == -1)
+        return PS_RESULT(ERROR);
+
+    return PS_RESULT(OK);
 }
 
-PS_DEF(parse_if_part, IF_PART, ps_if_part, part) {
+PS_DEF(parse_if_part, IF_PART, ps_if_part, part, LXSET(T(EOF))) {
     assert(get_special(p) == LX_SP_IF || get_special(p) == LX_SP_ELSE);
-
-    *part = (ps_if_part){0};
+    assert(IN(p, M(NOQ)));
 
     if (get_special(p) == LX_SP_ELSE)
-        tok_advance(p, 0);
+        ADV(p, LX_TOK_TEXT);
 
     if (get_special(p) == LX_SP_IF) {
         part->has_cond = true;
 
-        tok_advance(p, 0);
+        EAT(p, T(TEXT));
 
-        if (ERR(parse_ast_delim(&part->cond, LXSET(LX_TOK_LBRACE), true, p)))
+        if (ERR(parse_ast(&part->cond, LXSET(T(LBRACE)), p)))
             return PS_RESULT(ERROR);
     }
 
-    return (parse_ast_pair(
-        &part->body,
-        LX_TOK_LBRACE,
-        LX_TOK_RBRACE,
-        true, p
-    ));
+    return (parse_astp(&part->body, T(LBRACE), T(RBRACE), p));
 }
 
-PS_DEF(parse_if, IF, ps_if, if_st) {
+PS_DEF(parse_if, IF, ps_if, if_st, LXSET(T(EOF))) {
     assert(get_special(p) == LX_SP_IF);
+    assert(IN(p, M(NOQ)));
 
-    *if_st = (ps_if){
-        .parts = {
-            .allo = p->ast->allo,
-        },
-    };
+    if_st->parts.allo = ALLO(p);
 
     bool on_first = true;
     bool found_final = false;
@@ -843,122 +796,95 @@ PS_DEF(parse_if, IF, ps_if, if_st) {
     return PS_RESULT(OK);
 }
 
-PS_DEF(parse_while, WHILE, ps_while, while_st) {
+PS_DEF(parse_while, WHILE, ps_while, while_st, LXSET(T(EOF))) {
     assert(get_special(p) == LX_SP_WHILE);
+    assert(IN(p, M(NOQ)));
 
-    *while_st = (ps_while){0};
+    EAT(p, LX_TOK_TEXT);
 
-    tok_advance(p, 0);
-
-    if (ERR(parse_ast(&while_st->cond, LXSET(LX_TOK_LBRACE), p)))
+    if (ERR(parse_ast(&while_st->cond, LXSET(T(LBRACE)), p)))
         return PS_RESULT(ERROR);
 
-    return (parse_ast_pair(
-        &while_st->body,
-        LX_TOK_LBRACE,
-        LX_TOK_RBRACE,
-        true, p
-    ));
+    return (parse_astp(&while_st->body, T(LBRACE), T(RBRACE), p));
 }
 
-PS_DEF(parse_for, FOR, ps_for, for_st) {
+PS_DEF(parse_for, FOR, ps_for, for_st, LXSET(T(EOF))) {
     assert(get_special(p) == LX_SP_FOR);
+    assert(IN(p, M(NOQ)));
 
-    tok_advance(p, 0);
+    EAT(p, T(TEXT));
 
-    *for_st = (ps_for){
-        .vals = {
-            .allo = p->ast->allo,
-        },
-    };
-
-    if (!AT(p, LX_TOK_TEXT))
-        return PS_RESULT(ERROR);
-
+    for_st->vals.allo = ALLO(p);
     for_st->ind.type = PS_ATOM_TEXT;
+
+    if (!AT(p, T(TEXT)))
+        return PS_RESULT(ERROR);
 
     if (ERR(parse_text(&for_st->ind.text, p)))
         return PS_RESULT(ERROR);
 
-    EAT(p, LX_TOK_SPACE);
+    EAT(p, T(SPACE));
 
     if (get_special(p) != LX_SP_IN)
         return PS_RESULT(ERROR);
 
-    tok_advance(p, 0);
+    ADV(p, T(TEXT));
 
     while (lx_is_word(PEEK(p).kind)) {
         if (ERR(parse_word(PUSH(&for_st->vals), p)))
             return PS_RESULT(ERROR);
     }
 
-    EAT_ALL(p, LX_TOK_NL);
+    EAT_ALL(p, T(NL));
 
-    return (parse_ast_pair(
-        &for_st->body,
-        LX_TOK_LBRACE,
-        LX_TOK_RBRACE,
-        true, p
-    ));
+    return (parse_astp(&for_st->body, T(LBRACE), T(RBRACE), p));
 }
 
-PS_DEF(parse_func, FUNC, ps_func, func) {
-    assert(AT(p, LX_TOK_TEXT));
+PS_DEF(parse_func, FUNC, ps_func, func, LXSET(T(EOF))) {
+    assert(AT(p, T(TEXT)));
+    assert(IN(p, M(NOQ)));
 
-    *func = (ps_func){ .name.type = PS_ATOM_TEXT };
+    func->name.type = PS_ATOM_TEXT;
 
     if (ERR(parse_text(&func->name.text, p)))
         return PS_RESULT(ERROR);
-    if (tok_expect(LX_TOK_LPAREN, 0, p) == -1)
+    if (tok_expect(T(LPAREN), 0, p) == -1)
         return PS_RESULT(ERROR);
-    if (tok_expect(LX_TOK_RPAREN, 0, p) == -1)
+    if (tok_expect(T(RPAREN), 0, p) == -1)
         return PS_RESULT(ERROR);
 
-    EAT_ALL(p, LX_TOK_NL);
+    EAT_ALL(p, T(NL));
 
-    return (parse_ast_pair(
-        &func->body,
-        LX_TOK_LBRACE,
-        LX_TOK_RBRACE,
-        true, p
-    ));
+    return (parse_astp(&func->body, T(LBRACE), T(RBRACE), p));
 }
 
-PS_DEF(parse_case, CASE, ps_case, case_st) {
+PS_DEF(parse_case, CASE, ps_case, case_st, LXSET(T(EOF))) {
     assert(get_special(p) == LX_SP_CASE);
 
-    *case_st = (ps_case){
-        .patterns.allo = p->ast->allo,
-    };
+    case_st->patterns.allo = ALLO(p);
 
-    tok_advance(p, 0);
+    ADV(p, T(TEXT));
 
     while (lx_is_word(PEEK(p).kind)) {
         if (ERR(parse_word(PUSH(&case_st->patterns), p)))
             return PS_RESULT(ERROR);
     }
 
-    if (!AT(p, LX_TOK_SEMI, LX_TOK_NL))
+    if (!AT(p, T(SEMI), T(NL)))
         return PS_RESULT(ERROR);
 
-    EAT(p, LX_TOK_SEMI);
-    EAT_ALL(p, LX_TOK_NL);
+    EAT(p, T(SEMI));
+    EAT_ALL(p, T(NL));
 
-    return (parse_ast(
-        &case_st->body,
-        LXSET(LX_TOK_RBRACE, LX_SP_CASE),
-        p
-    ));
+    return (parse_ast(&case_st->body, LXSET(T(RBRACE), LX_SP_CASE), p));
 }
 
-PS_DEF(parse_switch, SWITCH, ps_switch, switch_st) {
+PS_DEF(parse_switch, SWITCH, ps_switch, switch_st, LXSET(T(EOF))) {
     assert(get_special(p) == LX_SP_SWITCH);
 
-    *switch_st = (ps_switch){
-        .cases.allo = p->ast->allo,
-    };
+    switch_st->cases.allo = ALLO(p);
 
-    tok_advance(p, 0);
+    EAT(p, T(TEXT));
 
     if (!lx_is_word(PEEK(p).kind))
         return PS_RESULT(ERROR);
@@ -966,16 +892,16 @@ PS_DEF(parse_switch, SWITCH, ps_switch, switch_st) {
     if (ERR(parse_word(&switch_st->expr, p)))
         return PS_RESULT(ERROR);
 
-    if (tok_expect(LX_TOK_LBRACE, 0, p) == -1)
+    if (tok_expect(T(LBRACE), 0, p) == -1)
         return PS_RESULT(ERROR);
 
-    EAT_ALL(p, LX_TOK_NL);
+    EAT_ALL(p, T(NL));
 
     while (get_special(p) == LX_SP_CASE)
         if (ERR(parse_case(PUSH(&switch_st->cases), p)))
             return PS_RESULT(ERROR);
 
-    if (tok_expect(LX_TOK_RBRACE, 0, p) == -1)
+    if (tok_expect(T(RBRACE), 0, p) == -1)
         return PS_RESULT(ERROR);
 
     return PS_RESULT(OK);
@@ -987,15 +913,18 @@ static bool is_simple(ps_parse *p) {
                                     || is_io_num(p);
 }
 
-PS_DEF(parse_simple, SIMPLE, ps_cmd, cmd) {
-    assert (is_simple(p));
+PS_DEF_CTX(parse_simple, SIMPLE, ps_simple, simple, da_redir *, redirs, \
+        LXSET(T(EOF))) {
+    assert(is_simple(p));
+
+    simple->words.allo = ALLO(p);
 
     while (is_simple(p)) {
         if (lx_is_redir(PEEK(p).kind) || is_io_num(p)) {
-            if (ERR(parse_redir(PUSH(&cmd->redirs), p)))
+            if (ERR(parse_redir(PUSH(redirs), p)))
                 return PS_RESULT(ERROR);
         } else if (lx_is_word(PEEK(p).kind)) {
-            if (ERR(parse_word(PUSH(&cmd->simple.words), p)))
+            if (ERR(parse_word(PUSH(&simple->words), p)))
                 return PS_RESULT(ERROR);
         }
     }
@@ -1003,18 +932,14 @@ PS_DEF(parse_simple, SIMPLE, ps_cmd, cmd) {
     return PS_RESULT(OK);
 }
 
-PS_DEF(parse_cmd, CMD, ps_cmd, cmd) {
-    *cmd = (ps_cmd){
-        .simple.words.allo = p->ast->allo,
-        .redirs.allo = p->ast->allo,
-        .i = PEEK(p).i
-    };
+PS_DEF(parse_cmd, CMD, ps_cmd, cmd, LXSET(T(EOF))) {
+    cmd->redirs.allo = ALLO(p);
 
-    if (AT(p, LX_TOK_LPAREN)) {
+    if (AT(p, T(LPAREN))) {
         cmd->kind = PS_CMD_SUBSH;
         if (ERR(parse_subsh(&cmd->subsh, p)))
             return PS_RESULT(ERROR);
-    } else if (AT(p, LX_TOK_LBRACE)) {
+    } else if (AT(p, T(LBRACE))) {
         cmd->kind = PS_CMD_BGROUP;
         if (ERR(parse_bgroup(&cmd->bgroup, p)))
             return PS_RESULT(ERROR);
@@ -1049,14 +974,13 @@ PS_DEF(parse_cmd, CMD, ps_cmd, cmd) {
         case LX_SP_NEGATE:
         case LX_SP_IN:
         case LX_SP_ELSE:
-            err_tok(p);
             return PS_RESULT(ERROR);
         default:
             assert(false && "unexpected command type");
         }
     } else if (is_simple(p)) {
         cmd->kind = PS_CMD_SIMPLE;
-        if (ERR(parse_simple(cmd, p)))
+        if (ERR(parse_simple(&cmd->simple, &cmd->redirs, p)))
             return PS_RESULT(ERROR);
     } else {
         return PS_RESULT(ERROR);
@@ -1070,23 +994,20 @@ PS_DEF(parse_cmd, CMD, ps_cmd, cmd) {
     return PS_RESULT(OK);
 }
 
-PS_DEF(parse_pline, PLINE, ps_pline, pline) {
-    *pline = (ps_pline){
-        .cmds.allo = p->ast->allo,
-        .i = PEEK(p).i,
-    };
+PS_DEF(parse_pline, PLINE, ps_pline, pline, LXSET(T(EOF))) {
+    pline->cmds.allo = ALLO(p);
 
-    while (AT(p, LX_TOK_TEXT) && get_special(p) == LX_SP_NEGATE) {
+    while (AT(p, T(TEXT)) && get_special(p) == LX_SP_NEGATE) {
         pline->negated = !pline->negated;
-        tok_advance(p, 0);
+        ADV(p, T(TEXT));
     }
 
     if (ERR(parse_cmd(PUSH(&pline->cmds), p)))
         return PS_RESULT(ERROR);
 
-    while (AT(p, LX_TOK_PIPE)) {
-        tok_advance(p, 0);
-        EAT_ALL(p, LX_TOK_NL);
+    while (AT(p, T(PIPE))) {
+        ADV(p, T(PIPE));
+        EAT_ALL(p, T(NL));
 
         if (ERR(parse_cmd(PUSH(&pline->cmds), p)))
             return PS_RESULT(ERROR);
@@ -1095,20 +1016,13 @@ PS_DEF(parse_pline, PLINE, ps_pline, pline) {
     return PS_RESULT(OK);
 }
 
-PS_DEF(parse_andor, ANDOR, ps_andor, andor) {
-    ps_andor_op op =
-        (AT(p, LX_TOK_AND_IF)) ? PS_AND_IF :
-        (AT(p, LX_TOK_OR_IF))  ? PS_OR_IF  : PS_NO_IF;
+PS_DEF(parse_andor, ANDOR, ps_andor, andor, LXSET(T(EOF))) {
+    andor->op =
+        (AT(p, T(AND_IF))) ? PS_AND_IF :
+        (AT(p, T(OR_IF))) ? PS_OR_IF  : PS_NO_IF;
 
-    if (op != PS_NO_IF)
-        tok_advance(p, 0);
-
-    EAT_ALL(p, LX_TOK_NL);
-
-    *andor = (ps_andor){
-        .op = op,
-        .i = PEEK(p).i,
-    };
+    EAT(p, T(AND_IF), T(OR_IF));
+    EAT_ALL(p, T(NL));
 
     if (ERR(parse_pline(&andor->pline, p)))
         return PS_RESULT(ERROR);
@@ -1116,63 +1030,33 @@ PS_DEF(parse_andor, ANDOR, ps_andor, andor) {
     return PS_RESULT(OK);
 }
 
-PS_DEF(parse_chain, CHAIN, ps_chain, chain) {
-    *chain = (ps_chain){
-        .andors.allo = p->ast->allo,
-        .i = PEEK(p).i,
-    };
+PS_DEF(parse_chain, CHAIN, ps_chain, chain, LXSET(T(EOF))) {
+    chain->andors.allo = ALLO(p);
 
-    if (AT(p, LX_TOK_AND_IF, LX_TOK_OR_IF))
+    if (AT(p, T(AND_IF), T(OR_IF)))
         return PS_RESULT(ERROR);
 
     if (ERR(parse_andor(PUSH(&chain->andors), p)))
         return PS_RESULT(ERROR);
 
-    while (AT(p, LX_TOK_AND_IF, LX_TOK_OR_IF))
+    while (AT(p, T(AND_IF), T(OR_IF)))
         if (ERR(parse_andor(PUSH(&chain->andors), p)))
             return PS_RESULT(ERROR);
 
-    if (AT(p, LX_TOK_AMPER)) {
+    if (AT(p, T(AMPER))) {
         chain->bg = true;
-        tok_advance(p, 0);
+        ADV(p, T(AMPER));
     }
 
     return PS_RESULT(OK);
 }
 
-[[nodiscard]]
-static bool check_delims(int delims[], ps_parse *p) {
-    for (int *delim = delims; *delim != -1; ++delim) {
-        if (*delim >= LX_SP_FIRST && *delim <= LX_SP_LAST) {
-            if (*delim == (int)get_special(p))
-                return true;
-        } else {
-            if (*delim == (int)PEEK(p).kind)
-                return true;
-        }
-    }
+PS_DEF_CTX(parse_ast, AST, ps_ast, ast, int *, delims, LXSET(T(EOF)), no_init) {
+    EAT_ALL(p, T(NL));
 
-    return false;
-}
-
-static bool recover_to_delim(int delims[], ps_parse *p) {
-    p->recovering = true;
-    while (!check_delims(delims, p) && PEEK(p).kind != LX_TOK_EOF) {
-        if (!p->last_err)
-            err_tok(p);
-        tok_advance(p, 0);
-    }
-    p->recovering = false;
-
-    return (!AT(p, LX_TOK_EOF));
-}
-
-[[nodiscard]]
-static ps_result parse_ast(ps_ast *ast, int delims[], ps_parse *p) {
-    EAT_ALL(p, LX_TOK_NL);
-
-    ast->allo = p->ast->allo;
-    ast->chains.allo = p->ast->allo;
+    ast->allo = ALLO(p);
+    ast->chains.allo = ALLO(p);
+    ast->toks.allo = ALLO(p);
 
     while (true) {
         if (ERR(parse_chain(PUSH(&ast->chains), p)))
@@ -1180,122 +1064,58 @@ static ps_result parse_ast(ps_ast *ast, int delims[], ps_parse *p) {
 
         bool found_sep = false;
 
-        if (AT(p, LX_TOK_SEMI)) {
-            tok_advance(p, 0);
+        if (AT(p, T(SEMI), T(NL))) {
+            ADV(p, T(SEMI), T(NL));
             found_sep = true;
         }
 
-        while (AT(p, LX_TOK_NL)) {
-            tok_advance(p, 0);
-            found_sep = true;
-        }
+        EAT_ALL(p, T(NL));
 
         if (check_delims(delims, p))
             break;
 
-        if (!found_sep) {
-            err_tok(p);
+        if (!found_sep)
             return PS_RESULT(ERROR);
-        }
     }
 
     return PS_RESULT(OK);
 }
 
-[[nodiscard]]
-static ps_result parse_ast_delim(ps_ast *ast, int delims[], bool skip_ws,
-        ps_parse *p) {
-    lx_mode m = LEX(p).mode;
-    change_lex(LX_M_NOQ, p);
-
-    if (ERR(parse_ast(ast, delims, p)))
-        goto fail;
-
-    if (skip_ws && AT(p, LX_TOK_SPACE))
-        tok_advance(p, TOK_ADV_WS);
-
-    change_lex(m, p);
-
-    return PS_RESULT(OK);
-
-fail:
-    if (p->opts.cont_on_err) {
-        change_lex(m, p);
-        return (recover_to_delim(delims, p))
-            ? PS_RESULT(OK)
-            : PS_RESULT(ERROR);
-    }
-
-    change_lex(m, p);
-    return PS_RESULT(ERROR);
-}
-
-[[nodiscard]]
-static ps_result parse_ast_pair(ps_ast *ast, lx_kind a, lx_kind b,
-        bool skip_ws, ps_parse *p) {
+/* TODO: Make this not skip white space, then use it in cmdsub */
+static ps_result parse_astp(ps_ast *ast, lx_kind a, lx_kind b, ps_parse *p) {
     if (tok_expect(a, 0, p) == -1)
-        goto fail;
-
-    lx_mode m = LEX(p).mode;
-    change_lex(LX_M_NOQ, p);
+        return PS_RESULT(ERROR);
 
     if (ERR(parse_ast(ast, LXSET(b), p)))
-        goto fail;
+        return PS_RESULT(ERROR);
 
-    if (!AT(p, b))
-        goto fail;
-
-    tok_advance(p, TOK_ADV_WS);
-    change_lex(m, p);
-
-    if (skip_ws && AT(p, LX_TOK_SPACE))
-        tok_advance(p, TOK_ADV_WS);
+    if (tok_expect(b, 0, p) == -1)
+        return PS_RESULT(ERROR);
 
     return PS_RESULT(OK);
-
-fail:
-    if (p->opts.cont_on_err) {
-        bool found_delim = recover_to_delim(LXSET(b), p);
-
-        tok_advance(p, TOK_ADV_WS);
-        change_lex(m, p);
-
-        if (!found_delim)
-            return PS_RESULT(ERROR);
-
-        if (skip_ws && AT(p, LX_TOK_SPACE))
-            tok_advance(p, TOK_ADV_WS);
-
-        return PS_RESULT(OK);
-    }
-
-    change_lex(m, p);
-    return PS_RESULT(ERROR);
 }
 
 [[nodiscard]]
 static int parse_single(ps_parse *p) {
-    while (!AT(p, LX_TOK_EOF)) {
+    while (!AT(p, T(EOF))) {
         if (ERR(parse_chain(PUSH(&p->ast->chains), p)))
             if (!p->opts.cont_on_err)
                 return PS_ERROR;
 
-        if (AT(p, LX_TOK_EOF))
+        if (AT(p, T(EOF)))
             return PS_OK;
 
-        if (!AT(p, LX_TOK_SEMI, LX_TOK_NL)) {
-            err_tok(p);
+        if (!AT(p, T(SEMI), T(NL))) {
+            p->had_err = true;
+            report_err(p);
 
             if (!p->opts.cont_on_err)
                 return PS_ERROR;
-
-            // TODO: investigate this
-            return -1;
-        } else if (AT(p, LX_TOK_SEMI)) {
-            tok_advance(p, 0);
-            EAT_ALL(p, LX_TOK_NL);
-        } else if (AT(p, LX_TOK_NL)) {
-            tok_advance(p, 0);
+        } else if (AT(p, T(SEMI))) {
+            ADV(p, T(SEMI));
+            EAT_ALL(p, T(NL));
+        } else if (AT(p, T(NL))) {
+            ADV(p, T(NL));
             break;
         }
     }
@@ -1305,19 +1125,20 @@ static int parse_single(ps_parse *p) {
 
 [[nodiscard]]
 static int parse_all(ps_parse *p) {
-    while (p->opts.parse_all && !AT(p, LX_TOK_EOF)) {
-        if (ERR(parse_ast(p->ast, LXSET(LX_TOK_EOF), p))) {
+    while (p->opts.parse_all && !AT(p, T(EOF))) {
+        if (ERR(parse_ast(p->ast, LXSET(T(EOF)), p))) {
             if (!p->opts.cont_on_err)
                 return PS_ERROR;
 
-            if (!AT(p, LX_TOK_EOF))
+            if (!AT(p, T(EOF)))
                 tok_advance(p, 0);
 
             continue;
         }
 
-        if (!AT(p, LX_TOK_EOF)) {
-            err_tok(p);
+        if (!AT(p, T(EOF))) {
+            p->had_err = true;
+            report_err(p);
 
             if (!p->opts.cont_on_err)
                 return PS_ERROR;
@@ -1351,9 +1172,9 @@ int ps_next(ps_parse *p, ps_ast **ast) {
     p->ast = ast_create(p->source);
 
     *PUSH(&p->node_stack) = PS_NODE_AST;
-    EAT_ALL(p, LX_TOK_NL, LX_TOK_SPACE);
+    EAT_ALL(p, T(NL), T(SPACE));
 
-    if (AT(p, LX_TOK_EOF)) {
+    if (AT(p, T(EOF))) {
         status = PS_NONE;
         ast_unref(p->ast);
         goto cleanup;
