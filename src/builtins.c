@@ -1064,7 +1064,7 @@ static void parse_trace_cb(ps_node_ctx *ctx, void *user) {
         printf(" in ");
         break;
     case PS_NODE_RECOVER:
-        printf("\x1b[33mrecover\x1b[m ");
+        printf("\x1b[33mrecover\x1b[m past");
         print_tok(ctx->tok);
         printf(" in ");
         break;

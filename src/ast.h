@@ -4,14 +4,15 @@
 #include "linc/array.h"
 #include "lexer.h"
 
-/* structure */
+/* ast */
 typedef struct ps_tok_info ps_tok_info;
 typedef struct ps_source ps_source;
-typedef struct ps_cmd ps_cmd;
-typedef struct ps_pline ps_pline;
-typedef struct ps_andor ps_andor;
+/* structure */
 typedef struct ps_ast ps_ast;
 typedef struct ps_chain ps_chain;
+typedef struct ps_andor ps_andor;
+typedef struct ps_pline ps_pline;
+typedef struct ps_cmd ps_cmd;
 /* command parts */
 typedef struct ps_hdoc ps_hdoc;
 typedef struct ps_redir ps_redir;

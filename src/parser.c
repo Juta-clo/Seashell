@@ -14,6 +14,11 @@ static ps_result parse_ast(ps_ast *ast, int delims[], ps_parse *p);
 #define ADV_KEEP_WS   1
 #define ADV_ERROR     2
 
+#define PS_EXP(_exp) \
+    ((ps_result){ \
+        .status = PS_STATUS_ERROR, \
+        .exp = _exp, \
+    })
 #define PS_RESULT(_status) \
     ((ps_result){ \
         .status = PS_STATUS_##_status, \
@@ -115,8 +120,8 @@ static ps_result parse_ast(ps_ast *ast, int delims[], ps_parse *p);
     \
     static ps_result _func##_impl(_type *_arg, ps_parse *p)
 
-static void err_ctx(ps_err_ctx *ctx, ps_parse *p) {
-    assert(p && ctx);
+static ps_err_ctx err_ctx(ps_result *result, ps_parse *p) {
+    assert(p);
 
     lx_tok err_tok = PEEK(p);
     int lines = SRC(p).nl_cnt + 1;
@@ -124,11 +129,12 @@ static void err_ctx(ps_err_ctx *ctx, ps_parse *p) {
     lx_tok tp = {0};
 
     lx_set_mode(&l, M(LINES));
-    *ctx = (ps_err_ctx){
+    ps_err_ctx ctx = (ps_err_ctx){
         .err_tok = err_tok,
         .line_n = 1,
         .col_start = 1,
         .col_end = 1,
+        .result = result,
     };
 
     for (int line_n = 1; line_n <= lines;) {
@@ -146,14 +152,14 @@ static void err_ctx(ps_err_ctx *ctx, ps_parse *p) {
             if (t.kind == T(NL )&& tp.kind == T(TEXT))
                 t = tp;
 
-            ctx->line_tok = t;
-            ctx->line_n = line_n;
-            ctx->col_start = err_tok.i - t.i;
-            ctx->col_end = (err_tok.i + err_tok.n) - t.i;
+            ctx.line_tok = t;
+            ctx.line_n = line_n;
+            ctx.col_start = err_tok.i - t.i;
+            ctx.col_end = (err_tok.i + err_tok.n) - t.i;
 
             if (eof_nl) {
-                --ctx->col_start;
-                --ctx->col_end;
+                --ctx.col_start;
+                --ctx.col_end;
             }
 
             break;
@@ -161,6 +167,8 @@ static void err_ctx(ps_err_ctx *ctx, ps_parse *p) {
 
         tp = t;
     }
+
+    return ctx;
 }
 
 static void span_start(ps_span *span, ps_parse *p) {
@@ -186,18 +194,17 @@ static ps_span make_tok_span(ps_parse *p) {
     return span;
 }
 
-static void report_err(ps_parse *p) {
+static void report_err(ps_result *result, ps_parse *p) {
     if (p->last_err)
         return;
 
     if (p->opts.err_cb) {
-        ps_err_ctx ctx = {0};
-        err_ctx(&ctx, p);
+        ps_err_ctx ctx = err_ctx(result, p);
         p->opts.err_cb(&ctx, p->opts.err_user);
     }
 }
 
-static void try_trace_tok(ps_node_action type, ps_parse *p) {
+static void trace(ps_node_action type, ps_parse *p) {
     assert(type == PS_NODE_ERROR || type == PS_NODE_ADVANCE ||
            type == PS_NODE_MODE || type == PS_NODE_RECOVER);
 
@@ -214,7 +221,7 @@ static void try_trace_tok(ps_node_action type, ps_parse *p) {
 
 static void change_lex(lx_mode m, ps_parse *p) {
     lx_set_mode(&LEX(p), m);
-    try_trace_tok(PS_NODE_MODE, p);
+    trace(PS_NODE_MODE, p);
 }
 
 [[nodiscard]]
@@ -259,8 +266,8 @@ static void parse_exit(ps_instr_ctx *ctx, ps_parse *p) {
     if (ERR(ctx->result) && !p->last_err) {
         p->had_err = true;
 
-        report_err(p);
-        try_trace_tok(PS_NODE_ERROR, p);
+        report_err(&ctx->result, p);
+        trace(PS_NODE_ERROR, p);
         tok_advance(p, ADV_ERROR);
 
         if (p->opts.cont_on_err) {
@@ -331,7 +338,7 @@ static void tok_advance(ps_parse *p, uint64_t flags) {
     if (!AT(p, T(SPACE)))
         p->last_end = PEEK(p).end;
 
-    try_trace_tok((flags & ADV_ERROR)
+    trace((flags & ADV_ERROR)
         ? PS_NODE_RECOVER
         : PS_NODE_ADVANCE, p);
 
@@ -706,13 +713,13 @@ PS_DEF(parse_redir, REDIR, ps_redir, redir, LXSET(T(EOF))) {
 
     if (redir->is_hdoc) {
         if (!lx_is_word(PEEK(p).kind))
-            return PS_RESULT(ERROR);
+            return PS_EXP("here-document delimiter");
         redir->hdoc = arena_alloc(sizeof(ps_hdoc), ALLO(p).ctx);
         if (ERR(parse_hdoc(redir->hdoc, p)))
             return PS_RESULT(ERROR);
     } else {
         if (!lx_is_word(PEEK(p).kind))
-            return PS_RESULT(ERROR);
+            return PS_EXP("redirection target");
         if (ERR(parse_word(&redir->target, p)))
             return PS_RESULT(ERROR);
     }
@@ -983,7 +990,7 @@ PS_DEF(parse_cmd, CMD, ps_cmd, cmd, LXSET(T(EOF))) {
         if (ERR(parse_simple(&cmd->simple, &cmd->redirs, p)))
             return PS_RESULT(ERROR);
     } else {
-        return PS_RESULT(ERROR);
+        return PS_EXP("command");
     }
 
     /* For any trailing redirects on non simple commands */
@@ -1075,7 +1082,7 @@ PS_DEF_CTX(parse_ast, AST, ps_ast, ast, int *, delims, LXSET(T(EOF)), no_init) {
             break;
 
         if (!found_sep)
-            return PS_RESULT(ERROR);
+            return PS_EXP("chain separator");
     }
 
     return PS_RESULT(OK);
@@ -1098,7 +1105,9 @@ static ps_result parse_astp(ps_ast *ast, lx_kind a, lx_kind b, ps_parse *p) {
 [[nodiscard]]
 static int parse_single(ps_parse *p) {
     while (!AT(p, T(EOF))) {
-        if (ERR(parse_chain(PUSH(&p->ast->chains), p)))
+        ps_result result = parse_chain(PUSH(&p->ast->chains), p);
+
+        if (ERR(result))
             if (!p->opts.cont_on_err)
                 return PS_ERROR;
 
@@ -1107,7 +1116,7 @@ static int parse_single(ps_parse *p) {
 
         if (!AT(p, T(SEMI), T(NL))) {
             p->had_err = true;
-            report_err(p);
+            report_err(&PS_EXP("chain separator"), p);
 
             if (!p->opts.cont_on_err)
                 return PS_ERROR;
@@ -1126,7 +1135,9 @@ static int parse_single(ps_parse *p) {
 [[nodiscard]]
 static int parse_all(ps_parse *p) {
     while (p->opts.parse_all && !AT(p, T(EOF))) {
-        if (ERR(parse_ast(p->ast, LXSET(T(EOF)), p))) {
+        ps_result result = parse_ast(p->ast, LXSET(T(EOF)), p);
+
+        if (ERR(result)) {
             if (!p->opts.cont_on_err)
                 return PS_ERROR;
 
@@ -1138,7 +1149,7 @@ static int parse_all(ps_parse *p) {
 
         if (!AT(p, T(EOF))) {
             p->had_err = true;
-            report_err(p);
+            report_err(&PS_EXP("chain separator"), p);
 
             if (!p->opts.cont_on_err)
                 return PS_ERROR;

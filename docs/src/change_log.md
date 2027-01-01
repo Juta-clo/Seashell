@@ -12,6 +12,10 @@ eventaully.
 - **NEXT** Recovery to nodes (NODE_CASE and NODE_SWITCH, etc)
 - **NEXT** Instrumented token colleciton
 
+- If the error token is the delimiter, don't mark it as an error
+- Give the token preceeding the expected token in err callback
+- Add token description information to the lexer token table
+- Add unexpected string, for stuff like an erroneous 'else'
 - Do we need a null token? using eof for sentinal doesn't seem it
 - change for ind and func name to ps_text
 - Do we need a node stack or can we use the instrumentation call stack?
@@ -120,6 +124,7 @@ $argv.color    # blue
       constructed at compile time.
 - [ ] Only redraw after the point of a insertion/deletion; full redraw otherwise
 - [ ] Remove self sending SIGCHLD, bad for builtins in a hot loop
+- [ ] Remove from end of pending here-document array
 
 ### 0.2.0 Language
 

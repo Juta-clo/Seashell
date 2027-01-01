@@ -2607,7 +2607,7 @@ TEST(shell, syntax_error_in_cmdsub_cancels_ast) {
     vt_send_str("echo $(echo bad; if)\n");
     assert_term_clear(4, PROMPT_LEN,
         PROMPT "echo $(echo bad; if)",
-        "sea: parse error near ')'",
+        "sea: expected a command, but found ')'",
         "echo $(echo bad; if)",
         "                   ^",
         PROMPT
@@ -2618,7 +2618,7 @@ TEST(shell, syntax_error_in_procsub_cancels_ast) {
     vt_send_str("cat <(echo bad; if)\n");
     assert_term_clear(4, PROMPT_LEN,
         PROMPT "cat <(echo bad; if)",
-        "sea: parse error near ')'",
+        "sea: expected a command, but found ')'",
         "cat <(echo bad; if)",
         "                  ^",
         PROMPT
@@ -2664,7 +2664,7 @@ TEST(shell, bad_tokens_after_semicolon) {
     vt_send_str("\n");
     assert_term_clear(4, PROMPT_LEN,
         str,
-        "sea: parse error near '}'",
+        "sea: expected a command, but found '}'",
         "{ echo x; if }",
         "             ^",
         PROMPT
@@ -2692,7 +2692,7 @@ TEST(shell, invalid_trailing_tokens) {
     vt_send_str("\n");
     assert_term_clear(4, PROMPT_LEN,
         str,
-        "sea: parse error near ')'",
+        "sea: expected a chain separator, but found ')'",
         "echo hi )",
         "        ^",
         PROMPT
@@ -2707,7 +2707,7 @@ TEST(shell, nested_commands_with_missing_separators) {
     vt_send_str("\n");
     assert_term_clear(4, PROMPT_LEN,
         str,
-        "sea: parse error near '('",
+        "sea: expected a chain separator, but found '('",
         "{ echo A (echo B) }",
         "         ^",
         PROMPT
@@ -2722,7 +2722,7 @@ TEST(shell, contiguous_semi_colons_are_rejected) {
     vt_send_str("\n");
     assert_term_clear(4, PROMPT_LEN,
         str,
-        "sea: parse error near ';'",
+        "sea: expected a command, but found ';'",
         "{ echo foo;;echo bar }",
         "           ^",
         PROMPT
@@ -2811,7 +2811,7 @@ TEST(shell, syntax_error_in_quoted_cmdsub) {
     vt_send_str("echo \"$(|)\"foo\n");
     assert_term(4, PROMPT_LEN,
         PROMPT "echo \"$(|)\"foo",
-        "sea: parse error near '|'",
+        "sea: expected a command, but found '|'",
         "echo \"$(|)\"foo",
         "        ^",
         PROMPT

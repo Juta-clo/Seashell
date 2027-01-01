@@ -13,7 +13,7 @@ bar
 bar
 99
 100
-sea: parse error near 'eof'
+sea: expected a command, but found 'eof'
 foo() {
        ^
 1

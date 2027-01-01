@@ -23,8 +23,8 @@ typedef struct {
     union {
         /* ERROR */
         struct {
-            lx_tok exp;
-            const char *msg;
+            const char *exp;
+            lx_tok prev_tok;
         };
     };
 } ps_result;
@@ -103,6 +103,7 @@ typedef struct {
     lx_tok err_tok;
     lx_tok line_tok;
     void *user;
+    ps_result *result;
 } ps_err_ctx;
 
 typedef char *(ps_input_cb)(const char *construct, size_t n);

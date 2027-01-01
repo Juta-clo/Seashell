@@ -1231,7 +1231,11 @@ void sh_on_parse_err(ps_err_ctx *ctx, const void *user) {
         fprintf(stderr, "sea: ");
     }
 
-    fprintf(stderr, "parse error near ");
+    if (ctx->result->exp) {
+        fprintf(stderr, "expected a %s, but found ", ctx->result->exp);
+    } else {
+        fprintf(stderr, "parse error near ");
+    }
 
     switch (ctx->err_tok.kind) {
     case LX_TOK_EOF:

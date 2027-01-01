@@ -7,6 +7,19 @@ about the accuracy or up to date-ness of the information.
 
 ---
 
+## 2026-12-31
+
+Good progress today. Error recovery and spans are fully instremented. Each
+parse func now just declares its synchronization points and instrumentation
+handles error recovery. That simplified the word part parsing considerably, as
+they can now just early return.
+
+The last thing before the visitor implementation is going to be tokens. It
+should be pretty simple. We'll just need to store an array on each ps_*
+structure and push every token that was advanced in a given context into it.
+
+---
+
 ## 2026-12-30
 
 A parse failing because the precondition is false is not the same thing as a

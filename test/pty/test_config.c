@@ -259,7 +259,7 @@ TEST(config, alias_with_no_value) {
     vt_send_str("alias p ''\n");
     assert_term_clear(4, PROMPT_LEN,
         PROMPT "alias p ''",
-        "sea: parse error near '}'",
+        "sea: expected a command, but found '}'",
         "p() {  }",
         "       ^",
         PROMPT
