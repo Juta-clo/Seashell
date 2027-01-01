@@ -1,6 +1,7 @@
 #include <errno.h>
 #include <fnmatch.h>
 
+#include "visitors.h"
 #include "shell.h"
 #include "builtins.h"
 #include "expander.h"
@@ -280,7 +281,7 @@ static void hl_print(const char *src, size_t src_n, bool err, bool mline) {
     input_buf ibuf = input_get_cells(s, 0);
 
     if (env.interactive)
-        input_highlight(&ibuf, s, src_n);
+        in_highlight(&ibuf, s, src_n);
     for (size_t i = 0; i < ibuf.cells.size; ++i)
         input_draw_cell(&ibuf.cells.data[i], nullptr, err, mline);
 
@@ -323,11 +324,10 @@ void print_job_event(const job_event *jev, bool verbose) {
         if (verbose)
             printf("%d ", pview->pid);
 
-        hl_print(pview->cmd, strlen(pview->cmd), false, true);
+        printf("%.*s", (int)strlen(pview->cmd), pview->cmd);
 
         if (i != jev->pviews.size - 1) {
-            printf (" ");
-            hl_print("|", 1, false, true);
+            printf (" |");
 
             if (!verbose && same_ev_type(pview, &pview[1])) {
                 printf(" ");
@@ -468,7 +468,7 @@ static int apply_redirs(da_ex_redir *redirs, bool main_shell) {
     return 0;
 }
 
-static sh_status run_if(ps_if *if_st) {
+static sh_status run_if(ps_if_st *if_st) {
     for (size_t i = 0; i < if_st->parts.size; ++i) {
         ps_if_part *part = &if_st->parts.data[i];
         sh_status status = {0};
@@ -489,7 +489,7 @@ static sh_status run_if(ps_if *if_st) {
     return (sh_status){0};
 }
 
-static sh_status run_while(ps_while *while_st) {
+static sh_status run_while(ps_while_st *while_st) {
     sh_status status = {0};
 
     env.loop_level += 1;
@@ -544,7 +544,7 @@ static sh_status run_while(ps_while *while_st) {
     return status;
 }
 
-static sh_status run_for(ex_res *res, ps_for *for_st) {
+static sh_status run_for(ex_res *res, ps_for_st *for_st) {
     sh_status status = {0};
 
     env.loop_level += 1;
@@ -716,7 +716,7 @@ int deregister_func(const char *name, size_t n) {
 int register_func(ps_cmd *cmd) {
     ASSERT(cmd && cmd->kind == PS_CMD_FUNC);
 
-    ps_span func = cmd->func.name.text.span;
+    ast_span func = cmd->func.name.span;
 
     ast_ref(cmd->ast);
     deregister_func(func.start, func.n);
@@ -819,17 +819,15 @@ static int run_pline(ps_pline *pline, bool bg, int jid, bool *intr) {
             status.val = EXIT_FAILURE;
         }
 
-        char *cmd_str = ast_cmd_str(cmd);
+        vs_str_span cmd_span = vs_str_builder(AST_NODE_CMD, cmd);
 
         if (!builtin || !STREQ("fg", builtin->name) || status.val) {
             if (status.intr) {
-                job_queue_interrupt(jid, cmd_str);
+                job_queue_interrupt(jid, cmd_span.start, cmd_span.n);
             } else {
-                job_queue_exit(jid, cmd_str, status.val);
+                job_queue_exit(jid, cmd_span.start, cmd_span.n, status.val);
             }
         }
-
-        free(cmd_str);
 
         for (size_t i = 0; i < ARRLEN(env.frame->saved_fds); ++i) {
             int *fd = &env.frame->saved_fds[i];
@@ -937,12 +935,15 @@ static int run_pline(ps_pline *pline, bool bg, int jid, bool *intr) {
 
         sh_proc *proc = linc_array_push(&pld.procs);
         proc->pid = cpid;
-        proc->cmd = ast_cmd_str(cmd);
+
+        vs_str_span cmd_span = vs_str_builder(AST_NODE_CMD, cmd);
+        proc->cmd = xstrndup(cmd_span.start, cmd_span.n);
     }
 
     job_add(jid, &pld);
 
-    char *pline_str = ast_pline_str(pline);
+    vs_str_span pline_span = vs_str_builder(AST_NODE_PLINE, cmd);
+    char *pline_str = xstrndup(pline_span.start, pline_span.n);
     LOG_INFO("started [ %s ] %d", pline_str, pld.pgid);
     free(pline_str);
 
@@ -1030,16 +1031,16 @@ sh_status sh_run_chain(ps_chain *chain) {
             int jid = job_new_id();
             sh_pgrp pld = { .pgid = subsh_pgid };
 
-            char *chain_str = ast_chain_str(chain);
+            vs_str_span chain_span = vs_str_builder(AST_NODE_CHAIN, chain);
             linc_string subsh_str = LINC_STRING_INIT;
-            linc_string_appendf(&subsh_str, "(%s)", chain_str);
+            linc_string_appendf(&subsh_str, "(%.*s)", (int)chain_span.n,
+                    chain_span.start);
 
             *linc_array_push(&pld.procs) = (sh_proc){
                 .pid = subsh_pgid,
                 .cmd = subsh_str.cstr,
             };
 
-            free(chain_str);
             job_add(jid, &pld);
 
             if (!env.subsh && env.job_ctrl && !env.frame->sourcing)
@@ -1279,7 +1280,7 @@ sh_status sh_run(const char *src, size_t n, ps_opt popts) {
 
     while ((ps_rv = ps_next(&p, &ast)) != PS_NONE) {
         if (ps_rv == PS_ERROR) {
-            status = STATUS_ERROR;
+            status = STATUS_FAIL;
             break;
         }
 

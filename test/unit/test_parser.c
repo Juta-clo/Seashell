@@ -3,7 +3,7 @@
 #include "test_common.h"
 
 static ps_parse p;
-ps_source *source;
+ast_source *source;
 
 /******************** DSL ********************/
 
@@ -28,7 +28,7 @@ ps_source *source;
 #define ANDORS(...)   EXP_DA(da_andor, ps_andor, __VA_ARGS__)
 #define CHAINS(...)   EXP_DA(da_chain, ps_chain, __VA_ARGS__)
 #define IF_PARTS(...) EXP_DA(da_if_part, ps_if_part, __VA_ARGS__)
-#define CASES(...)    EXP_DA(da_case, ps_case, __VA_ARGS__)
+#define CASES(...)    EXP_DA(da_case_st, ps_case_st, __VA_ARGS__)
 
 /******************** ATOMS ********************/
 
@@ -37,13 +37,16 @@ ps_source *source;
         TEST_ASSERT_NOT_NULL(source); \
         TEST_ASSERT_NOT_NULL(source->data); \
         TEST_ASSERT_LESS_OR_EQUAL(strlen(source->data), _i + _n); \
-        (ps_span){ \
+        (ast_span){ \
             .start = &source->data[_i], \
             .end = &source->data[_i + _n], \
             .i = _i, \
             .n = _n, \
         }; \
     })
+
+#define TEXT(_span) \
+    ((ps_text){ .span = _span })
 
 #define ATOM_TEXT(_i, _n, _text) \
     ((ps_atom){ \
@@ -201,7 +204,7 @@ ps_source *source;
         .span.i = _i, \
         .kind = PS_CMD_FUNC, \
         .func = (ps_func){ \
-            .name = ATOM_TEXT(_i, strlen(_name), _name), \
+            .name = TEXT(SPAN(_i, strlen(_name))), \
             .body = _body \
         }, \
         .redirs = (REDIRS(__VA_ARGS__)), \
@@ -211,7 +214,7 @@ ps_source *source;
     ((ps_cmd){ \
         .span.i = _i, \
         .kind = PS_CMD_FOR, \
-        .for_st = (ps_for){ \
+        .for_st = (ps_for_st){ \
             .ind = _ind, \
             .vals = WORDS(_vals), \
             .body = _body \
@@ -220,7 +223,7 @@ ps_source *source;
     })
 
 #define CASE(_body, ...) \
-    ((ps_case){ \
+    ((ps_case_st){ \
         .body = _body, \
         .patterns = WORDS(__VA_ARGS__), \
     })
@@ -229,7 +232,7 @@ ps_source *source;
     ((ps_cmd) { \
         .span.i = _i, \
         .kind = PS_CMD_SWITCH, \
-        .switch_st = (ps_switch){ \
+        .switch_st = (ps_switch_st){ \
             .expr = _expr, \
             .cases = CASES(__VA_ARGS__), \
         }, \
@@ -252,7 +255,7 @@ ps_source *source;
     ((ps_cmd){ \
         .span.i = _i, \
         .kind = PS_CMD_IF, \
-        .if_st = (ps_if){ .parts = _parts }, \
+        .if_st = (ps_if_st){ .parts = _parts }, \
         .redirs = (REDIRS(__VA_ARGS__)), \
     })
 
@@ -260,7 +263,7 @@ ps_source *source;
     ((ps_cmd){ \
         .span.i = _i, \
         .kind = PS_CMD_WHILE, \
-        .while_st = (ps_while){ .cond = _cond, .body = _body }, \
+        .while_st = (ps_while_st){ .cond = _cond, .body = _body }, \
         .redirs = (REDIRS(__VA_ARGS__)), \
     })
 
@@ -335,7 +338,7 @@ static void set(const char *s) {
     source = ast_src_create(s, strlen(s));
 }
 
-static void validate_span(const ps_span *exp, const ps_span *act) {
+static void validate_span(const ast_span *exp, const ast_span *act) {
     TEST_ASSERT_EQUAL_size_t(exp->i, act->i);
     TEST_ASSERT_EQUAL_size_t(exp->n, act->n);
     TEST_ASSERT_EQUAL_PTR(exp->start, act->start);
@@ -466,17 +469,17 @@ static void validate_if_parts(const da_if_part *exp, const da_if_part *act) {
     }
 }
 
-static void validate_case(const ps_case *exp, const ps_case *act) {
+static void validate_case(const ps_case_st *exp, const ps_case_st *act) {
     validate_words(&exp->patterns, &act->patterns);
     validate_ast(&exp->body, &act->body);
 }
 
-static void validate_cases(const da_case *exp, const da_case *act) {
+static void validate_cases(const da_case_st *exp, const da_case_st *act) {
     TEST_ASSERT_EQUAL_size_t(exp->size, act->size);
 
     for (size_t i = 0; i < act->size; ++i) {
-        const ps_case *exp_case = &exp->data[i];
-        const ps_case *case_st = &act->data[i];
+        const ps_case_st *exp_case = &exp->data[i];
+        const ps_case_st *case_st = &act->data[i];
         validate_case(exp_case, case_st);
     }
 }
@@ -511,11 +514,11 @@ static void validate_cmd(const ps_cmd *exp, const ps_cmd *act) {
     } else if (exp->kind == PS_CMD_FOR) {
         TEST_ASSERT_EQUAL(PS_CMD_FOR, act->kind);
         validate_ast(&exp->for_st.body, &act->for_st.body);
-        validate_atom(&exp->for_st.ind, &act->for_st.ind);
+        validate_text(&exp->for_st.ind, &act->for_st.ind);
         validate_words(&exp->for_st.vals, &act->for_st.vals);
     } else if (exp->kind == PS_CMD_FUNC) {
         TEST_ASSERT_EQUAL(PS_CMD_FUNC, act->kind);
-        validate_atom(&exp->func.name, &act->func.name);
+        validate_text(&exp->func.name, &act->func.name);
         validate_ast(&exp->func.body, &act->func.body);
     } else if (exp->kind == PS_CMD_SWITCH) {
         TEST_ASSERT_EQUAL(PS_CMD_SWITCH, act->kind);
@@ -580,7 +583,7 @@ static void validate_ast(const ps_ast *exp, const ps_ast *act) {
 }
 
 static int validate(ps_ast *exp[], size_t n, ps_opt opts, int status,
-        bool verify_ast, da_tok err_toks) {
+        bool verify_ast) {
     p = (ps_parse){ .opts = opts, .source = source };
     ps_ast *ast;
 
@@ -595,18 +598,6 @@ static int validate(ps_ast *exp[], size_t n, ps_opt opts, int status,
         }
 
         if (ast) {
-            size_t err_tok_n = 0;
-
-            for (size_t ai = 0, ei = 0; ai < ast->toks.size; ++ai) {
-                if (ast->toks.data[ai].err_tok) {
-                    if (ei < err_toks.size)
-                        assert_tok(err_toks.data[ei++], ast->toks.data[ai].tok);
-                    ++err_tok_n;
-                }
-            }
-
-            TEST_ASSERT_EQUAL_size_t(err_toks.size, err_tok_n);
-
             if (verify_ast) {
                 validate_ast(exp[i], ast);
                 ast_unref(ast);
@@ -619,36 +610,26 @@ static int validate(ps_ast *exp[], size_t n, ps_opt opts, int status,
 
 static void validate_all(ps_ast *exp) {
     ps_ast *asts[] = { exp };
-
-    int rv = validate(asts, 1,
-            (ps_opt){ .parse_all = true },
-            PS_OK, true, (da_tok){0});
-
+    int rv = validate(asts, 1, (ps_opt){ .parse_all = true }, PS_OK, true);
     TEST_ASSERT_EQUAL_INT(0, rv);
 }
 
 static void validate_ok(ps_ast *exp) {
     ps_ast *asts[] = { exp };
-
-    int rv = validate(asts, 1,
-            (ps_opt){0}, PS_OK, true, (da_tok){0});
-
+    int rv = validate(asts, 1, (ps_opt){0}, PS_OK, true);
     TEST_ASSERT_EQUAL_INT(0, rv);
 }
 
 static void validate_list(ps_ast *exp[], size_t n) {
-    int rv = validate(exp, n,
-            (ps_opt){0}, PS_OK, true, (da_tok){0});
-
+    int rv = validate(exp, n, (ps_opt){0}, PS_OK, true);
     TEST_ASSERT_EQUAL_INT(0, rv);
 }
 
-static void validate_after_err(ps_ast *exp, da_tok err_toks) {
+static void validate_after_err(ps_ast *exp) {
     ps_ast *asts[] = { exp };
 
     TEST_ASSERT_EQUAL_INT(0,
-        validate(asts, 1, (ps_opt){ .cont_on_err = true },
-            PS_OK, exp, err_toks)
+        validate(asts, 1, (ps_opt){ .cont_on_err = true }, PS_OK, exp)
     );
 
     p = (ps_parse){0};
@@ -656,13 +637,8 @@ static void validate_after_err(ps_ast *exp, da_tok err_toks) {
 
 static void validate_fail(const char *s) {
     set(s);
-
     ps_ast *asts[] = { nullptr };
-
-    TEST_ASSERT_EQUAL_INT(0,
-        validate(asts, 1, (ps_opt){0}, -1, false, (da_tok){0})
-    );
-
+    TEST_ASSERT_EQUAL_INT(0, validate(asts, 1, (ps_opt){0}, -1, false));
     p = (ps_parse){0};
 }
 
@@ -1545,7 +1521,7 @@ void test_parsing_for_statement(void) {
 
     ps_ast exp = AST_SMPL(I(0), SYNC,
         CMD_FOR(I(0),
-            ATOM_TEXT(I(4), N(1), "i"),
+            TEXT(SPAN(I(4), N(1))),
             WORD_SMPL(I(9), N(1), "a"),
             body
         )
@@ -1957,16 +1933,7 @@ void test_unterminated_quote_fails(void) {
         )
     );
 
-    da_tok err_toks = (da_tok){
-        .size = 1,
-        .data = &(lx_tok){
-            LX_TOK_EOF,
-            .start = &source->data[5],
-            .end = &source->data[5]
-        }
-    };
-
-    validate_after_err(&exp, err_toks);
+    validate_after_err(&exp);
 }
 
 void test_input_ends_with_unterminated_quote(void) {
@@ -1980,16 +1947,7 @@ void test_input_ends_with_unterminated_quote(void) {
         )
     );
 
-    da_tok err_toks = (da_tok){
-        .size = 1,
-        .data = &(lx_tok){
-            LX_TOK_EOF,
-            .start = &source->data[1],
-            .end = &source->data[1]
-        }
-    };
-
-    validate_after_err(&exp, err_toks);
+    validate_after_err(&exp);
 }
 
 void test_parsing_after_nested_word_syntax_error(void) {
@@ -2006,18 +1964,7 @@ void test_parsing_after_nested_word_syntax_error(void) {
         )
     );
 
-    da_tok err_toks = (da_tok){
-        .size = 1,
-        .data = (lx_tok[]){
-            (lx_tok){
-                LX_TOK_PIPE,
-                .start = &source->data[3],
-                .end = &source->data[4]
-            },
-        }
-    };
-
-    validate_after_err(&exp, err_toks);
+    validate_after_err(&exp);
 }
 
 void test_parsing_after_subshell_with_syntax_error(void) {
@@ -2028,18 +1975,7 @@ void test_parsing_after_subshell_with_syntax_error(void) {
         CMD_SMPL(I(6), N(3), "foo")
     );
 
-    da_tok err_toks = (da_tok){
-        .size = 1,
-        .data = (lx_tok[]){
-            (lx_tok){
-                LX_TOK_PIPE,
-                .start = &source->data[1],
-                .end = &source->data[2]
-            },
-        }
-    };
-
-    validate_after_err(&exp, err_toks);
+    validate_after_err(&exp);
 }
 
 void test_escaping_atom_types(void) {

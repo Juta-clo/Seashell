@@ -392,8 +392,8 @@ int expand_cmd(ps_cmd *cmd, ex_res *res) {
         *linc_array_push(&res->argv) = nullptr;
         res->argc = res->argv.size - 1;
     } else if (cmd->kind == PS_CMD_FOR) {
-        ps_atom *index_atom = &cmd->for_st.ind;
-        res->ind = xstrndup(index_atom->text.span.start, index_atom->text.span.n);
+        ps_text *index = &cmd->for_st.ind;
+        res->ind = xstrndup(index->span.start, index->span.n);
 
         for (size_t i = 0; i < cmd->for_st.vals.size; ++i)
             if (expand_word(&cmd->for_st.vals.data[i], &res->vals, res) == -1)
@@ -414,7 +414,7 @@ int expand_cmd(ps_cmd *cmd, ex_res *res) {
         argv_free_free(&expr_parts);
 
         for (size_t i = 0; i < cmd->switch_st.cases.size; ++i) {
-            ps_case *case_st = &cmd->switch_st.cases.data[i];
+            ps_case_st *case_st = &cmd->switch_st.cases.data[i];
             ex_case *case_data = linc_array_push(&res->cases);
             *case_data = (ex_case){0};
 

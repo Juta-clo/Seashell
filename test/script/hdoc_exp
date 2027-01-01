@@ -18,5 +18,5 @@ good
 all done
 hdoc data!
 world
-[1] running          sleep 100 << ...EOF
+[1] running          sleep 100 <<EOF
 final test!

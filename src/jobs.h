@@ -130,7 +130,7 @@ void job_add(int jid, struct sh_pgrp *pld);
 
 jc_job *job_lookup(int jid);
 pid_t job_lookup_pgrp(int jid);
-void job_queue_interrupt(int jid, char *cmd);
-void job_queue_exit(int jid, char *cmd, int status);
+void job_queue_interrupt(int jid, const char *cmd, size_t n);
+void job_queue_exit(int jid, const char *cmd, size_t n, int status);
 
 #endif

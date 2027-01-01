@@ -8,10 +8,21 @@ eventaully.
 
 ### Scratch
 
+- **NEXT** Ast visitor completion implementation
 - **NEXT** Error recovery highlighting tests
 - **NEXT** Recovery to nodes (NODE_CASE and NODE_SWITCH, etc)
-- **NEXT** Instrumented token colleciton
 
+- **Test list**
+    - Keywords inside strings don't highlight
+
+- Visitor for matching ( and ), { and }, etc
+- Visual mode selection *inside* delimited asts
+- Visitor that checks for runtime syntax errors? Basically check all the
+  `AST_CTX_NAME` nodes and on the first that isn't a name you can format a
+  syntax error.
+- Add per ps_* error tok validation to parser tests
+- Handle async andor chain like ZSH, makes more sense
+- Simplify PS_DEF same as AST_DEF
 - If the error token is the delimiter, don't mark it as an error
 - Give the token preceeding the expected token in err callback
 - Add token description information to the lexer token table
@@ -125,6 +136,7 @@ $argv.color    # blue
 - [ ] Only redraw after the point of a insertion/deletion; full redraw otherwise
 - [ ] Remove self sending SIGCHLD, bad for builtins in a hot loop
 - [ ] Remove from end of pending here-document array
+- [ ] Make case statements only expand when checking
 
 ### 0.2.0 Language
 
@@ -136,14 +148,9 @@ highlighting and persistent history.
 
 - [ ] Proper Arrays
 - [ ] Expressions; expansion token type; separate RD expression parser
-
-- [ ] Make test file for read and history builtins
-- [ ] Ast parse tree dump builtin; node callback plus depth tracking?
-- [ ] Parser should take ownership of lexer tokens
-- [ ] Make case statements only expand when checking
 - [ ] /\[TAB\] is busted again
 - [ ] completion with variable expansion is bugged.
-- [ ] ~ should should be expanded more smartly; reference bash tests
+- [ ] read builtin should work in non interactive mode
 
 **Shell language and scripting**
 
@@ -168,6 +175,7 @@ highlighting and persistent history.
 - [x] Word splitting
 - [x] Use system globbing with `glob(3)`
 - [x] Main shell output captures
+- [x] Smarter `~` expansion
 
 **Redirections**
 
@@ -181,7 +189,7 @@ highlighting and persistent history.
 **Builtins**
 
 - [x] Added `source`, `break`, `continue`, `return`, `wait`, `true`, `false`,
-  `ulimit`, `umask`, `history`, `read`, `exec`, `trap`, `eval`, `type`
+  `ulimit`, `umask`, `history`, `read`, `exec`, `trap`, `eval`, `type`, `trace`
 - `cd`: No argument defaults to `HOME`; Update `PWD`
 - [x] Positional parameters for sourced scripts
 - [x] Shell function removal through `unset`

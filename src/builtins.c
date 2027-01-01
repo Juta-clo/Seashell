@@ -773,7 +773,7 @@ static sh_status run_history_builtin(int argc, char **argv, shell_env *_) {
         for (size_t i = 0; i < linc_hda_size(hist); ++i) {
             input_buf ibuf = input_get_cells(hist[i], 0);
             if (!opts[NOHL].found)
-                input_highlight(&ibuf, hist[i], strlen(hist[i]));
+                in_highlight(&ibuf, hist[i], strlen(hist[i]));
 
             for (size_t y = 0; y < ibuf.cells.size; ++y)
                 input_draw_cell(&ibuf.cells.data[y], nullptr, false, true);
@@ -1039,54 +1039,55 @@ static void print_mode(lx_mode mode) {
     }
 }
 
-static void parse_trace_cb(ps_node_ctx *ctx, void *user) {
+static void parse_trace_cb(ps_trace_ctx *ctx, void *user) {
     trace_ctx *trace = (trace_ctx *)user;
 
-    if (ctx->action_type == PS_NODE_ENTER || ctx->action_type == PS_NODE_EXIT)
-        if (ctx->node_type == PS_NODE_CHAIN ||
-            ctx->node_type == PS_NODE_ANDOR ||
-            ctx->node_type == PS_NODE_PLINE ||
-            ctx->node_type == PS_NODE_CMD   ||
-            ctx->node_type == PS_NODE_TEXT  ||
-            ctx->node_type == PS_NODE_AST)
+    if (ctx->action_type == AST_NODE_ENTER || ctx->action_type == AST_NODE_EXIT)
+        if (ctx->node_type == AST_NODE_CHAIN ||
+            ctx->node_type == AST_NODE_ANDOR ||
+            ctx->node_type == AST_NODE_PLINE ||
+            ctx->node_type == AST_NODE_CMD   ||
+            // ctx->node_type == AST_NODE_TEXT  ||
+            ctx->node_type == AST_NODE_AST)
             return;
 
-    if (ctx->action_type == PS_NODE_EXIT)
+    if (ctx->action_type == AST_NODE_EXIT)
         --trace->parse_depth;
 
     for (int i = 0; i < trace->parse_depth; ++i)
         printf("  ");
 
     switch (ctx->action_type) {
-    case PS_NODE_ERROR:
+    case AST_NODE_ERROR:
         printf("\x1b[31merror\x1b[m ");
         print_tok(ctx->tok);
         printf(" in ");
         break;
-    case PS_NODE_RECOVER:
+    case AST_NODE_RECOVER:
         printf("\x1b[33mrecover\x1b[m past");
         print_tok(ctx->tok);
         printf(" in ");
         break;
-    case PS_NODE_ADVANCE:
+    case AST_NODE_ADVANCE:
         printf("\x1b[34madvance\x1b[m past ");
         print_tok(ctx->tok);
         printf(" in ");
         break;
-    case PS_NODE_ENTER:
+    case AST_NODE_ENTER:
         printf("\x1b[37menter(%s)\x1b[m at ", ctx->node_str);
         print_tok(ctx->tok);
         printf(" in ");
         ++trace->parse_depth;
         break;
-    case PS_NODE_EXIT:
-        printf("\x1b[37mexit(%s)\x1b[m %s at ",
-            ctx->node_str, (ctx->status == PS_OK) ? "OK" : "FAIL");
+    case AST_NODE_EXIT:
+        printf("\x1b[37mexit(%s)\x1b[m %s at ", ctx->node_str,
+            (ctx->status == PS_OK) ? "OK" : "FAIL");
         print_tok(ctx->tok);
-        printf(" [i=%zu,n=%zu]", ctx->span.i, ctx->span.n);
+        printf(" collected %zu toks", ctx->span.toks.size);
+        // printf(" [i=%zu,n=%zu]", ctx->span.i, ctx->span.n);
         printf(" in ");
         break;
-    case PS_NODE_MODE:
+    case AST_NODE_MODE:
         printf("\x1b[36mmode\x1b[m to ");
         break;
     }
@@ -1095,8 +1096,8 @@ static void parse_trace_cb(ps_node_ctx *ctx, void *user) {
     printf("\n");
 }
 
-static void parse_reconstruct_cb(ps_node_ctx *ctx, void *_) {
-    if (ctx->action_type != PS_NODE_ADVANCE)
+static void parse_reconstruct_cb(ps_trace_ctx *ctx, void *_) {
+    if (ctx->action_type != AST_NODE_ADVANCE)
         return;
     if (ctx->tok.kind == LX_TOK_SPACE) {
         printf(" ");

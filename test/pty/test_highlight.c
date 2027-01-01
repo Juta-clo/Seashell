@@ -81,7 +81,7 @@ TEST(highlight, long_option) {
 TEST(highlight, command_name_with_directory_prefix) {
     vt_send_str("/bin/echo");
     assert_term_attr(0, PROMPT_LEN + 9,
-        PROMPT HL_CMD(/bin/echo)
+        PROMPT HL_CMD_PATH("/bin/echo")
     );
 }
 
@@ -134,14 +134,14 @@ TEST(highlight, subshell_redirect) {
     );
 }
 
-IGNORE_TEST(highlight, command_not_found) {
+TEST(highlight, command_not_found) {
     vt_send_str("non-existant");
     assert_term_attr(0, PROMPT_LEN + 12,
         PROMPT HL_SYNTAX(non-existant)
     );
 }
 
-IGNORE_TEST(highlight, partially_quoted_command) {
+TEST(highlight, partially_quoted_command) {
     vt_send_str("'ec'ho");
     assert_term_attr(0, PROMPT_LEN + 6,
         PROMPT HL_CMD_RAW("'ec'ho")
@@ -189,7 +189,7 @@ TEST(highlight, builtin_in_command_position) {
     );
 }
 
-IGNORE_TEST(highlight, after_unsetting_path) {
+TEST(highlight, after_unsetting_path) {
     vt_send_str("unset PATH\n");
     assert_term_attr_clear(1, PROMPT_LEN,
         PROMPT HL_CMD(unset) " PATH",
@@ -224,14 +224,14 @@ TEST(highlight, partially_quoted_file_path) {
     );
 }
 
-IGNORE_TEST(highlight, pipe_error) {
+TEST(highlight, pipe_error) {
     vt_send_str("|");
     assert_term_attr(0, PROMPT_LEN + 1,
         PROMPT HL_SYNTAX(|)
     );
 }
 
-IGNORE_TEST(highlight, andor_error) {
+TEST(highlight, andor_error) {
     vt_send_str("&&");
     assert_term_attr(0, PROMPT_LEN + 2,
         PROMPT HL_SYNTAX(&&)
@@ -253,23 +253,7 @@ IGNORE_TEST(highlight, error_after_initial_error) {
     );
 }
 
-TEST(highlight, job_control_message_with_quotes) {
-    vt_send_str("sleep '100' &\n");
-    assert_term_clear(2, PROMPT_LEN,
-        PROMPT "sleep '100' &",
-        JOB_START(1),
-        PROMPT
-    );
-
-    vt_send_str("jobs\n");
-    assert_term_attr(2, PROMPT_LEN,
-        PROMPT HL_CMD(jobs),
-        JOB_RUNNING(1, HL_CMD(sleep) " " HL_STR("'100'")),
-        PROMPT
-    );
-}
-
-IGNORE_TEST(highlight, subshell_errors_are_contained) {
+TEST(highlight, subshell_errors_are_contained) {
     vt_send_str("(&&) > out");
     assert_term_attr(0, PROMPT_LEN + 10,
         PROMPT HL_LPAREN HL_SYNTAX(&&) HL_RPAREN " " HL_RDR_OUT " out"
@@ -307,7 +291,7 @@ IGNORE_TEST(highlight, quoted_for_ind_highlighted_as_error) {
     );
 }
 
-IGNORE_TEST(highlight, trailing_slash_on_unreadable_directory) {
+TEST(highlight, trailing_slash_on_unreadable_directory) {
     vt_send_str("mkdir -p -m 0300 /tmp/unreadable\n");
     assert_term_clear(1, PROMPT_LEN,
         PROMPT "mkdir -p -m 0300 /tmp/unreadable",
@@ -328,25 +312,26 @@ IGNORE_TEST(highlight, completion_works_after_parse_error) {
     );
 }
 
-IGNORE_TEST(highlight, nested_subshell_in_cmdsub) {
+TEST(highlight, nested_subshell_in_cmdsub) {
     vt_send_str("$(())");
     assert_term_attr(0, PROMPT_LEN + 5,
         PROMPT HL_CMDSUB HL_LPAREN HL_SYNTAX_RAW(")") HL_RPAREN
     );
 }
 
-IGNORE_TEST(highlight, error_recovery_after_error_in_if_cond) {
+TEST(highlight, error_recovery_after_error_in_if_cond) {
     vt_send_str("if && { true } else");
     assert_term_attr(0, PROMPT_LEN + 19,
-        PROMPT HL_SPEC(if) " " HL_SYNTAX(&&) " " HL_LBRACE " true " HL_RBRACE
+        PROMPT HL_SPEC(if) " " HL_SYNTAX(&&) " " HL_LBRACE " "
+            HL_CMD(true) " " HL_RBRACE
             " " HL_SPEC(else)
     );
 }
 
-IGNORE_TEST(highlight, simple_command_arg_after_syntax_is_not_error) {
+TEST(highlight, simple_command_arg_after_syntax_is_not_error) {
     vt_send_str("foo $(&&) arg");
     assert_term_attr(0, PROMPT_LEN + 13,
-        PROMPT "foo " HL_CMDSUB HL_SYNTAX(&&) HL_RPAREN " arg"
+        PROMPT HL_SYNTAX(foo) " " HL_CMDSUB HL_SYNTAX(&&) HL_RPAREN " arg"
     );
 }
 
@@ -381,7 +366,6 @@ TEST_GROUP_RUNNER(highlight) {
     RUN_TEST_CASE(highlight, andor_error);
     RUN_TEST_CASE(highlight, error_in_subshell);
     RUN_TEST_CASE(highlight, error_after_initial_error);
-    RUN_TEST_CASE(highlight, job_control_message_with_quotes);
     RUN_TEST_CASE(highlight, subshell_errors_are_contained);
     RUN_TEST_CASE(highlight, path_hl_on_last_col_does_not_extend_to_next_row);
     RUN_TEST_CASE(highlight, for_val_and_ind_do_not_highlight_options);

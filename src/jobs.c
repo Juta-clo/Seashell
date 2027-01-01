@@ -350,7 +350,7 @@ bool job_set_running(int jid, job_event *jev) {
     return change;
 }
 
-void job_queue_interrupt(int jid, char *cmd) {
+void job_queue_interrupt(int jid, const char *cmd, size_t n) {
     job_event jev = {
         .jid = jid,
         .type = JEXITED,
@@ -363,14 +363,14 @@ void job_queue_interrupt(int jid, char *cmd) {
         .term_sig = SIGINT
     };
 
-    pview->cmd = xstrdup(cmd);
+    pview->cmd = xstrndup(cmd, n);
     jev.last = &jev.pviews.data[0];
     add_job_event(jev);
 
     xkill(getpid(), SIGCHLD);
 }
 
-void job_queue_exit(int jid, char *cmd, int status) {
+void job_queue_exit(int jid, const char *cmd, size_t n, int status) {
     job_event jev = {
         .jid = jid,
         .type = JEXITED
@@ -382,7 +382,7 @@ void job_queue_exit(int jid, char *cmd, int status) {
         .exit_stat = status
     };
 
-    pview->cmd = xstrdup(cmd);
+    pview->cmd = xstrndup(cmd, n);
     jev.last = &jev.pviews.data[0];
     add_job_event(jev);
 

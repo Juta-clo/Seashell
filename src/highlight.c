@@ -1,17 +1,37 @@
+#include "builtins.h"
+#include "glob.h"
 #include "input.h"
 #include "printty.h"
 #include "shell.h"
+#include "ast.h"
+#include "state.h"
+#include "visitors.h"
 
-/*
-static bool is_path(const char *text) {
-    if (*text == '\0')
+#define HL_BOLD  1
+#define HL_UNDER 2
+
+#define HL_SPAN(_span, _fg, _attrs, _ibuf) \
+    do { \
+        add_highlight(\
+            (_span)->i, (_span)->i + ((_span)->n - 1), \
+            _fg, -1, _attrs, _ibuf \
+        ); \
+    } while (false)
+
+typedef struct {
+    input_buf *ibuf;
+    uint32_t attrs;
+} hl_visitor_ctx;
+
+static bool is_path(const char *text, int n) {
+    if (n == 0)
         return false;
 
     da_charp hits = {0};
     linc_string glob = LINC_STRING_INIT;
     bool path_found = false;
 
-    linc_string_appendf(&glob, "%s*", text);
+    linc_string_appendf(&glob, "%.*s*", n, text);
     glob_sys(glob.cstr, &hits);
 
     for (size_t i = 0; i < hits.size; ++i) {
@@ -41,69 +61,8 @@ static bool is_name(const char *text) {
         name_found = in_path(text);
     }
 
-    if (mp_lookup(&env.aliases, text, strlen(text), nullptr))
-        name_found = true;
-
     return name_found;
 }
-
-[[maybe_unused]]
-static void highlight_arg(ps_word *word, input_buf *ibuf, bool hl_opt) {
-    char *arg = expand_word_input(word);
-    bool path_found = is_path(arg);
-
-    for (size_t i = 0; i < word->parts.size; ++i) {
-        ps_part *part = &word->parts.data[i];
-
-        int fg = -1;
-        bool under = (path_found);
-        bool bold = false;
-
-        int start = part->i;
-        int end = part->i + (part->n - 1);
-
-        if (part->quote == PS_Q_NONE) {
-            if (hl_opt) {
-                if (part->raw[0] == '-' && part->raw[1] != '-')
-                    fg = PRINTTY_CYAN;
-
-                if (part->raw[0] == '-' && part->raw[1] == '-')
-                    fg = PRINTTY_BLUE;
-            }
-        } else {
-            fg = PRINTTY_GREEN + 8;
-        }
-
-        add_highlight(start, end, fg, -1, bold, under, ibuf);
-    }
-}
-
-[[maybe_unused]]
-static void highlight_command(ps_word *word, input_buf *ibuf) {
-    ASSERT(word && ibuf);
-
-    char *arg = expand_word_input(word);
-    bool name_found = is_name(arg);
-    bool path_found = is_path(arg);
-
-    int start = word->i;
-    int end = word->i + (word->n - 1);
-    int fg = -1;
-    bool bold = false;
-    bool under = false;
-
-    if (name_found) {
-        fg = PRINTTY_GREEN;
-    } else if (path_found) {
-        under = true;
-    } else {
-        highlight_err(start, end, ibuf);
-        return;
-    }
-
-    add_highlight(start, end, fg, -1, bold, under, ibuf);
-}
-*/
 
 static int cell_index(int *start, int *end, input_buf *ibuf) {
     ASSERT(start);
@@ -128,8 +87,8 @@ static int cell_index(int *start, int *end, input_buf *ibuf) {
     return -1;
 }
 
-static void add_highlight(int start, int end, int fg, int bg, bool bold,
-        bool under, input_buf *ibuf) {
+static void add_highlight(int start, int end, int fg, int bg, uint32_t attrs,
+        input_buf *ibuf) {
     ASSERT(ibuf);
 
     if (cell_index(&start, &end, ibuf) == -1)
@@ -140,94 +99,142 @@ static void add_highlight(int start, int end, int fg, int bg, bool bold,
         .hl = true,
         .fg = fg,
         .bg = bg,
-        .bold = bold,
-        .under = under
+        .bold = (attrs & HL_BOLD),
+        .under = (attrs & HL_UNDER)
     };
 
-    cell = linc_array_insert(&ibuf->cells, end + 1, 1);
-    *cell = (input_cell){
+    input_cell *cell2 = linc_array_insert(&ibuf->cells, end + 1, 1);
+    *cell2 = (input_cell){
         .hl = true,
-        .attr_off = true
+        .attr_off = true,
+        .fg = fg,
+        .bg = bg,
+        .bold = (attrs & HL_BOLD),
+        .under = (attrs & HL_UNDER)
     };
 }
 
-void input_highlight_tok(int start, int end, lx_kind kind, input_buf *ibuf) {
-    int fg = -1;
-    int bg = -1;
-    int bold = false;
-    bool under = false;
+static void hl_tok(ast_node_info *ninfo, ast_tinfo *tinfo, hl_visitor_ctx *ctx) {
+    int fg = -1, bg = -1;
+    uint32_t attrs = ctx->attrs;
+    lx_tok tok = tinfo->tok;
 
-    if (kind == LX_TOK_PIPE || kind == LX_TOK_AND_IF ||
-        kind == LX_TOK_OR_IF) {
-        fg = PRINTTY_YELLOW;
-    } else if (kind == LX_TOK_LPAREN || kind == LX_TOK_RPAREN ||
-               kind == LX_TOK_LBRACE || kind == LX_TOK_RBRACE) {
-        fg = PRINTTY_MAGENTA;
-    } else if (lx_is_redir(kind)) {
-        fg = PRINTTY_CYAN;
-    } else if (kind == LX_TOK_AMPER) {
-        fg = PRINTTY_CYAN;
-        bold = true;
-    } else if (kind == LX_TOK_SEMI) {
-        fg = PRINTTY_MAGENTA;
-    } else if (kind == LX_TOK_CMDSUB || kind == LX_TOK_PROCSUB) {
-        fg = PRINTTY_MAGENTA;
-    } else if (kind == LX_TOK_VAR) {
-        fg = PRINTTY_CYAN;
-    } else if (kind == LX_TOK_BACKSL) {
-        fg = PRINTTY_YELLOW;
-    } else if (TOKIN(kind, LX_TOK_DBLQ, LX_TOK_SGLQ)) {
-        fg = PRINTTY_GREEN + 8;
-    }
-
-    add_highlight(start, end, fg, bg, bold, under, ibuf);
-}
-
-static void highlight_err(int start, int end, input_buf *ibuf) {
-    int fg = PRINTTY_RED;
-    int bg = -1;
-    int bold = true;
-    int under = false;
-
-    add_highlight(start, end, fg, bg, bold, under, ibuf);
-}
-
-void node_higlight(ast_node_info node, void *ctx) {
-    input_buf *ibuf = ctx;
-
-    if (node.tok_kind == LX_TOK_EOF)
+    if (tok.kind == LX_TOK_EOF)
         return;
 
-    if (node.err_tok) {
-        highlight_err(node.i, node.i + (node.n - 1), ibuf);
-    } else if (node.tok_spec != LX_SP_NONE) {
-        add_highlight(node.i, node.i + (node.n - 1),
-            PRINTTY_YELLOW, -1, false, false, ibuf);
-    } else {
-        if (node.tok_kind == LX_TOK_TEXT && node.mode != LX_M_NOQ) {
-            add_highlight(node.i, node.i + (node.n - 1), PRINTTY_GREEN + 8,
-                    -1, false, false, ibuf);
-        } else {
-            input_highlight_tok(node.i, node.i + (node.n - 1),
-                node.tok_kind, ibuf);
-        }
+    if (tinfo->err_tok) {
+        fg = PRINTTY_RED;
+        attrs |= HL_BOLD;
+        add_highlight(tok.i, tok.i + (tok.n - 1), fg, bg, attrs, ctx->ibuf);
+        return;
     }
+
+    switch (tok.kind) {
+    case LX_TOK_PIPE:
+    case LX_TOK_AND_IF:
+    case LX_TOK_OR_IF:
+    case LX_TOK_BACKSL:
+        fg = PRINTTY_YELLOW;
+        break;
+
+    case LX_TOK_LPAREN:
+    case LX_TOK_RPAREN:
+    case LX_TOK_LBRACE:
+    case LX_TOK_RBRACE:
+    case LX_TOK_SEMI:
+    case LX_TOK_CMDSUB:
+    case LX_TOK_PROCSUB:
+        fg = PRINTTY_MAGENTA;
+        break;
+
+    case LX_TOK_AMPER:
+        fg = PRINTTY_CYAN;
+        attrs |= HL_BOLD;
+        break;
+
+    case LX_TOK_TEXT:
+        if (ninfo->ctx != AST_CTX_NONE)
+            fg = PRINTTY_GREEN + 8;
+        else if (tinfo->keyword)
+            fg = PRINTTY_YELLOW;
+        break;
+
+    case LX_TOK_DBLQ:
+    case LX_TOK_SGLQ:
+        fg = PRINTTY_GREEN + 8;
+        break;
+
+    case LX_TOK_VAR:
+        fg = PRINTTY_CYAN;
+        break;
+
+    default:
+        if (lx_is_redir(tok.kind))
+            fg = PRINTTY_CYAN;
+        break;
+    }
+
+    add_highlight(tok.i, tok.i + (tok.n - 1), fg, bg, attrs, ctx->ibuf);
 }
 
-void input_highlight(input_buf *ibuf, const char *line, size_t n) {
+static ast_directive hl_visitor(ast_node_info *ninfo, ast_visitor *v) {
+    hl_visitor_ctx *ctx = v->user;
+    ast_span *span = &ninfo->span;
+
+    switch (ninfo->type) {
+    case AST_NODE_WORD:
+        int fg = -1;
+        ctx->attrs = 0;
+
+        char *text = try_expand_word(ninfo->node, nullptr);
+
+        if (text && is_path(text, strlen(text)))
+            ctx->attrs |= HL_UNDER;
+
+        if (text && ninfo->ctx == AST_CTX_NAME) {
+            bool found_path = is_path(text, strlen(text));
+            bool found_name = is_name(text);
+
+            if (found_name) {
+                fg = PRINTTY_GREEN;
+            } else if (!found_path) {
+                fg = PRINTTY_RED;
+                ctx->attrs |= HL_BOLD;
+            }
+
+            HL_SPAN(span, fg, ctx->attrs, ctx->ibuf);
+            free(text);
+            ctx->attrs = 0;
+            return AST_SKIP;
+        }
+
+        free(text);
+        break;
+    default:
+        for (size_t i = 0; i < span->toks.size; ++i)
+            hl_tok(ninfo, &span->toks.data[i], ctx);
+        break;
+    }
+
+    return AST_DESCEND;
+}
+
+void in_highlight(input_buf *ibuf, const char *line, size_t n) {
     ASSERT(ibuf && line);
 
     if (n == 0)
         return;
 
     ps_ast *ast;
-    ps_opt popts = { .cont_on_err = true, .parse_all = true, };
-    ps_parse p = ps_create(line, n, popts);
+    ps_parse p = ps_create(line, n, (ps_opt){.cont_on_err=1,.parse_all=1});
+    int rv = ps_next(&p, &ast);
+    ps_destroy(&p);
 
-    if (ps_next(&p, &ast) != PS_OK)
+    if (rv != PS_OK)
         return;
 
-    ps_destroy(&p);
-    ast_visitor(ast, node_higlight, ibuf);
+    hl_visitor_ctx ctx = { .ibuf = ibuf, };
+
+    ast_visit(AST_NODE_AST, ast, &(ast_visitor){.cb=hl_visitor,.user=&ctx});
     ast_unref(ast);
 }

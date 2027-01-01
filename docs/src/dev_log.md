@@ -7,6 +7,71 @@ about the accuracy or up to date-ness of the information.
 
 ---
 
+## 2026-1-1
+
+New year, new visitor api. And it's pretty nice too.
+
+Highlighting is now basically back to how it was, but with full recursive word
+highlighting, and a much strong foundation for more highlighting features. The
+input module is the main pain point, it definitely needs some architectural
+work. Highlighting needs to store directives instead of just the raw ansii
+escape sequneces. Those can be applied at the end. That lets coalescing of
+attributes work better.
+
+Currently whenever we parse a word we reset a attribute bit mask stored in
+the visitors user pointer, then when a word is found to be a file path we OR
+the underline attribute into it. This gives every successive token underneath
+it underline highlighting.
+
+The reason we have to do this is because each highlight we add creates a start
+and end highlight CSI which results in something like this:
+
+```
+[UNDER] "/bin"echo [~UNDER]
+...
+[UNDER] [~STRING] "/bin" [~] echo [CSI OFF]
+```
+
+As you can see we would lose highlighting for echo. That's the reason behind
+the attrs member in `hl_visitor_ctx`. Will need to improve this.
+
+The visitor itself is a pretty light abstraction. Im stil figuring out what
+should or should not belong inside of it. Keywords for example might not, but
+it seemed simple enough to add, just needed to flag `tok_advance()` on keyword
+tokens which seems like the right place for it. More descriptive too.
+
+The visitor controlled descent made command name highlighting natural. If we
+can expand the text (currently that means no command or process substutions
+because we can't reasonably evaluate those statically) then the name either
+gets highlighted red or green if a name was found, and underlined if it is a
+path. Then we simply return the `AST_SKIP` directive, and none of the lower
+down tokens need to run.
+
+If we can't expand the word statically then we simply recursively highlight it
+like normal. That gives pretty natural highlighting, for example if you open
+with a command substitution, it doesn't just highlight the entire argument red.
+
+```zsh
+$(echo foo) # Highlighted like an arg
+echo"foo"   # Highlighted entirely red; can be statically expanded
+```
+
+Also decided to switch to ast slices for job control messages. It fits the
+architecture better, is simpler, and might even be more intuitive. We are
+starting to rely on immutable source for a lot of things so it seems like a
+natural simplification. The visitor for string creation might not need to exist
+though as it basically just returns the span and doesn't descend at all.
+
+One nice thing about using the visitor api for string creation is that we can
+reuse the `ast_node_type` generic dispatch switch. That lets the api simply be
+a single function that takes a `void *` and the node type.
+
+```c
+vs_str_span vs_str_builder(ast_node_type type, void *node);
+```
+
+---
+
 ## 2026-12-31
 
 Good progress today. Error recovery and spans are fully instremented. Each

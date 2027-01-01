@@ -37,15 +37,6 @@
 typedef char * linc_hds;
 
 typedef struct {
-    size_t i;
-    da_charp hits;
-    ps_word *word;
-    ps_ast *ast;
-    bool saved;
-    bool cycling;
-} input_comp;
-
-typedef struct {
     char **lines;
     char *saved;
     size_t i;
@@ -153,7 +144,12 @@ void input_draw_hl(input_cell *cell) {
     ASSERT(cell->hl);
 
     if (cell->attr_off) {
-        xprintty_write(pt, unibi_exit_attribute_mode);
+        if (cell->under)
+            xprintty_write(pt, unibi_exit_underline_mode);
+        if (cell->bold)
+            printf("%s", "\x1b[22m"); /* no unibi wrapper */
+
+        xprintty_write(pt, unibi_orig_pair);
     } else {
         xprintty_set_color(pt, cell->fg, cell->bg);
 
@@ -330,7 +326,7 @@ static void input_update(bool add_shadow) {
     input_buf ibuf = input_get_cells(input.line, input.start_i);
 
     if (input_syntax_hl)
-        input_highlight(&ibuf, lstart(), line_len());
+        in_highlight(&ibuf, lstart(), line_len());
 
     if (input_syntax_hl && add_shadow) {
         char *shadow = history_get_shadow();

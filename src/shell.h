@@ -80,14 +80,12 @@ typedef struct sh_status sh_status;
 
 LINC_ARRAY_TYPE(da_sh_proc, sh_proc);
 
-#define STATUS_ERROR   (sh_status){ .val = EXIT_FAILURE, .err = true }
 #define STATUS_FAIL    (sh_status){ .val = EXIT_FAILURE }
 #define STATUS_SUCCESS (sh_status){0}
 
 struct sh_status {
     int val;
     bool intr;
-    bool err;
 };
 
 struct sh_pgrp {

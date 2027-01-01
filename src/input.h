@@ -2,14 +2,18 @@
 #define INPUT_H
 
 #include <sys/signal.h>
+#include "ast.h"
 #include "linc/array.h"
+#include "utils.h"
 
 typedef void (*input_cb)(void);
 extern void (*input_sig_cb)(void);
 
 extern bool input_syntax_hl;
 
-typedef struct {
+typedef struct input_cell input_cell;
+
+struct input_cell {
     char *data;
     int i;
     int n;
@@ -19,7 +23,17 @@ typedef struct {
     int bg;
     bool bold;
     bool under;
-} input_cell;
+    size_t first;
+};
+
+typedef struct {
+    size_t i;
+    da_charp hits;
+    ps_word *word;
+    ps_ast *ast;
+    bool saved;
+    bool cycling;
+} input_comp;
 
 LINC_ARRAY_TYPE(da_cell, input_cell);
 
